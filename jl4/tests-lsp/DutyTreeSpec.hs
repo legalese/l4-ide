@@ -263,6 +263,21 @@ spec = describe "l4/dutyTree" do
       , ""
       , "#TRACE (`the plan` (twice 3 8)) RAND (`the plan` (once 4)) AT 0 WITH" ]
     map lanes (items (at ["run", "stages", "0", "way"] plans)) `shouldBe` [[Number 1, Number 1], [Number 0]]
+    -- one that is settled before there is any duty
+    late <- traced
+      [ "GIVEN late IS A BOOLEAN, price IS A NUMBER"
+      , "GIVETH DEONTIC Party Act"
+      , "`the sale` late price MEANS"
+      , "  IF late"
+      , "  THEN IF price GREATER THAN `the limit`"
+      , "       THEN BREACH BY Buyer"
+      , "       ELSE BREACH BY Seller"
+      , "  ELSE PARTY Buyer MUST pay x WITHIN 5"
+      , "`the limit` MEANS 10"
+      , ""
+      , "#TRACE `the sale` TRUE 3 AT 0 WITH" ]
+    at ["run", "stages", "0", "standing"] late `shouldBe` String "breached"
+    lanes (at ["run", "stages", "0", "way"] late) `shouldBe` [Number 0, Number 1]
 
   it "follows a duty that a #TRACE has written in it" do
     tree <- traced

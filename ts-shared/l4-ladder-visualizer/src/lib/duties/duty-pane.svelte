@@ -141,7 +141,19 @@
   const scene = $derived(
     measure ? layoutDuties({ tree, folded, when, measure }) : undefined
   )
-  const look = $derived(paint(tree.root, picture))
+  const look = $derived(paint(tree.root, picture, standing?.as === 'breached'))
+  /** What a breached contract ends in. */
+  const breach = $derived(
+    standing?.as === 'breached'
+      ? [
+          'BREACH',
+          standing.by && `BY ${plain(standing.by)}`,
+          standing.because && `BECAUSE ${plain(standing.because)}`,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : undefined
+  )
   const duties = $derived(new Map(dutiesOf(tree.root).map((d) => [d.id, d])))
 
   onMount(() => {
@@ -230,12 +242,23 @@
     scene?.shows.get(id) ??
     scene?.items.find((i) => i.id === id && (i.k === 'end' || i.k === 'box'))
 
-  /** What the stage is about. Once the contract is fulfilled that is its end, with what led
-   *  there when there is room for both. */
+  /** What the stage is about. Once the contract is settled that is the end it came to, with
+   *  what led there when there is room for both. */
   function subject(zoom: number): readonly Item[] {
     const boxes = picture.about.flatMap((id) => boxOf(id) ?? [])
-    if (standing?.as !== 'fulfilled' || !scene?.end) return boxes
-    const all = [...boxes, scene.end]
+    const end =
+      standing?.as === 'fulfilled'
+        ? scene?.end
+        : standing?.as === 'breached'
+          ? scene?.items.find(
+              (i) =>
+                i.k === 'end' &&
+                i.text.as === 'breach' &&
+                look.reached.has(i.id)
+            )
+          : undefined
+    if (!end) return boxes
+    const all = [...boxes, end]
     const span = (from: (b: Item) => number, size: (b: Item) => number) =>
       Math.max(...all.map((b) => from(b) + size(b))) -
       Math.min(...all.map(from))
@@ -249,7 +272,7 @@
         (b) => b.y,
         (b) => b.h
       ) * zoom
-    return w <= width - 40 && h <= room - 40 ? all : [scene.end]
+    return w <= width - 40 && h <= room - 40 ? all : [end]
   }
 
   /** The view moved so that what the stage is about, or these boxes, are in it; nothing when
@@ -537,19 +560,10 @@
         ? () => onreveal(tree.line!, tree.file ?? uri)
         : undefined}
     />
-    <span
-      class="standing {standing?.as ?? ''}"
-      role="status"
-      aria-live="polite"
-    >
-      {#if standing?.as === 'fulfilled'}
-        <!-- to be seen at the end of the tree -->
-        <span class="sr-only">FULFILLED</span>
-      {:else if standing?.as === 'breached'}
-        <Sign as="no" />
-        <b>BREACH{standing.by ? ' BY' : ''}</b>
-        {standing.by ? plain(standing.by) : ''}
-        {#if standing.because}<b>BECAUSE</b> {plain(standing.because)}{/if}
+    <span class="standing" role="status" aria-live="polite">
+      {#if standing?.as === 'fulfilled' || breach}
+        <!-- to be seen in the tree -->
+        <span class="sr-only">{breach ?? 'FULFILLED'}</span>
       {:else}
         {#each picture.loose as o, i (i)}
           <span class="loose"
@@ -732,6 +746,8 @@
                       role={acts ? undefined : 'presentation'}
                       class="callbox {i.as}"
                       class:live={look.live.has(i.id) || here}
+                      class:lost={look.lost.has(i.id)}
+                      title={look.lost.has(i.id) ? breach : undefined}
                       aria-expanded={i.as === 'folded' ? false : undefined}
                       onclick={() => {
                         if (i.as === 'folded') void toggle(i.id)
@@ -924,9 +940,6 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .standing.breached {
-    color: var(--no-ink);
-  }
   .arrow {
     width: 1px;
     height: 1px;
@@ -1111,10 +1124,15 @@
     border-color: var(--emut);
   }
   .callbox.other.live,
-  .callbox.folded.live {
+  .callbox.folded.live,
+  .callbox.lost {
     background: var(--casebg);
     border: 2px solid var(--case);
     padding: 5px 11px;
+  }
+  .callbox.lost {
+    background: var(--nobg);
+    border-color: var(--no);
   }
   button:focus-visible {
     outline: 2px solid var(--case);

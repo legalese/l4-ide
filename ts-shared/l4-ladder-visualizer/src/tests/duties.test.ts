@@ -418,6 +418,63 @@ describe('a run followed through the tree', () => {
     expect(m.stages[1]!.picture.about).toEqual([other.id])
   })
 
+  it('says in which calls and boxes a contract was breached', () => {
+    const call = (name: string, body: DutyNode | null): DutyNode => ({
+      kind: 'call',
+      id: ids++,
+      rule: ids,
+      name,
+      args: [],
+      body,
+    })
+    const missed = (root: DutyNode, ...sites: number[]) => {
+      const m = dutyModel(
+        treeOf(root, [
+          stage({
+            at: 0,
+            cause: 'start',
+            owing: { all: [0, 1].map((s) => owes(s, 5)) },
+          }),
+          stage({
+            at: 6,
+            standing: 'breached',
+            moves: sites.map((site) => ({
+              site,
+              did: 'expired' as const,
+              to: 'breach' as const,
+              at: 5,
+            })),
+          }),
+        ])
+      )
+      const { picture } = m.stages[1]!
+      // what is missed is no breach while the contract goes on
+      expect(paint(root, m.stages[0]!.picture).lost.size).toBe(0)
+      return [...paint(root, picture, true).lost]
+    }
+    // around a duty that was missed, and not around one that was not
+    const inner = call('inner', duty(0, 'Tenant'))
+    const outer = call('outer', inner)
+    const other = call('other', duty(1, 'Tenant'))
+    const both: DutyNode = { kind: 'all', id: ids++, parts: [outer, other] }
+    expect(missed(both, 0)).toEqual([inner.id, outer.id])
+    // a ROR is breached once each alternative is
+    const any = call('any', {
+      kind: 'any',
+      id: ids++,
+      parts: [duty(0, 'Tenant'), duty(1, 'Tenant')],
+    })
+    expect(missed(any, 0)).toEqual([])
+    expect(missed(any, 0, 1)).toEqual([any.id])
+    // one that is not written out, when nothing else says so
+    const box: DutyNode = { kind: 'other', id: ids++, text: 'foldr both' }
+    const only = dutyModel(
+      treeOf(box, [stage({ at: 0, cause: 'start', standing: 'breached' })])
+    ).stages[0]!.picture
+    expect([...paint(box, only, true).lost]).toEqual([box.id])
+    expect([...paint(box, only).lost]).toEqual([])
+  })
+
   it('knows whether the stage picked still holds after an edit', () => {
     const stages = [0, 5, 10, 20].map((at) => stage({ at }))
     expect(holdsAt(stages, 3, 20)).toBe(true)

@@ -24,18 +24,19 @@
 </div>
 
 <style>
+  /* faint until the contract comes to it */
   .end {
     box-sizing: border-box;
     padding: 4px 12px;
-    border: 1px solid var(--yes);
+    border: 1px solid color-mix(in srgb, var(--yes) 45%, transparent);
     border-radius: 14px;
     color: var(--yes-ink);
-    background: var(--yesbg);
+    background: color-mix(in srgb, var(--yesbg) 35%, transparent);
   }
   .breach {
-    border-color: var(--no);
+    border-color: color-mix(in srgb, var(--no) 45%, transparent);
     color: var(--no-ink);
-    background: var(--nobg);
+    background: color-mix(in srgb, var(--nobg) 35%, transparent);
   }
   .tall {
     border-radius: 10px;
