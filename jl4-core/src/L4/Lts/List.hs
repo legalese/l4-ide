@@ -400,7 +400,8 @@ aheadLines inst a = said <> [ crowded | a.ahCrowded > 0 ]
     <> " obligations in force " <> (if a.ahCrowded == 1 then "was" else "were") <> " not looked into"
   byWhom who = if null who then "" else " (by " <> Text.intercalate " or " (toList who) <> ")"
   deadEnds = [ "once " <> pathText path <> ", it can only end in breach" | path <- take 3 (nubOrdOn (fmap stepText . listToMaybe . reverse) a.ahDeadEnds) ]
-  notFound = "no way to end fulfilled was found in " <> count a.ahLooked "situation" <> ", each act tried once, as early as it can be done"
+  notFound = "no way to end fulfilled was found in " <> count a.ahLooked "situation" <> ", each act tried once, "
+    <> (if a.ahPlain then "as early as it can be done" else "at once, so one that can be done only later was not seen to help")
   pathText = Text.intercalate ", then " . map stepText
   stepText = candidateLine inst
 

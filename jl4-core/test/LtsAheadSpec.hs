@@ -47,6 +47,11 @@ spec = describe "what a contract can still come to" do
             _ -> fail "nothing was looked at"
         doomed a = toList <$> a.ahDoomed
         fulfilled a = length <$> a.ahFulfilled
+        textAhead contract = do
+          reports <- reportsAhead 40 (module' contract ["#TRACE c AT 0 WITH"])
+          case reports of
+            [r] -> pure (renderReport False r)
+            _ -> fail "no such trace"
     it "finds the steps that fulfil it, however many" do
       a <- aheadOf rent []
       (fulfilled a, doomed a, length a.ahDeadEnds, a.ahFinished) `shouldBe` (Just 2, Nothing, 0, True)
@@ -72,3 +77,32 @@ spec = describe "what a contract can still come to" do
       a <- aheadOf [ "c MEANS PARTY Alice MAY deliver HENCE BREACH BY Alice BECAUSE \"x\"" ] []
       doomed a `shouldBe` Nothing
 
+    -- What this branch's language adds: an act that is of no use when it is
+    -- tried can be what fulfils the contract later. Each contract has the events
+    -- that keep it.
+    let never title contract events = it ("does not say so " <> title) do
+          a <- aheadOf contract []
+          (fulfilled a, doomed a, length a.ahDeadEnds, a.ahPlain) `shouldBe` (Nothing, Nothing, 0, False)
+          txt <- textAt False 0 (module' contract ("#TRACE c AT 0 WITH" : events))
+          txt `shouldSatisfy` has "Standing: FULFILLED"
+    never "before a window opens"
+      [ "c MEANS PARTY Alice MUST deliver AFTER 10 WITHIN 5" ]
+      [ "  PARTY Alice DOES deliver AT 12" ]
+    never "where the condition reads the time of the action"
+      [ "c MEANS PARTY Alice MUST deliver PROVIDED THE TIME OF THE ACTION AT LEAST 10 WITHIN 30" ]
+      [ "  PARTY Alice DOES deliver AT 12" ]
+    it "does not call a step a dead end where the window of what follows is not open" do
+      let c = [ "c MEANS"
+              , "  PARTY Bob MUST deliver WITHIN 3"
+              , "  HENCE (PARTY Alice MUST deliver AFTER 10 WITHIN 5)"
+              , "  LEST FULFILLED" ]
+      a <- aheadOf c []
+      (doomed a, length a.ahDeadEnds) `shouldBe` (Nothing, 0)
+      txt <- textAt False 0 (module' c [ "#TRACE c AT 0 WITH", "  PARTY Bob DOES deliver AT 1", "  PARTY Alice DOES deliver AT 13" ])
+      txt `shouldSatisfy` has "Standing: FULFILLED"
+    it "says how the acts were tried, where one that can be done only later may help" do
+      txt <- textAhead [ "c MEANS PARTY Bob MUST deliver WITHIN 3 HENCE (PARTY Alice MUST deliver AFTER 10 WITHIN 5)" ]
+      txt `shouldSatisfy` has "each act tried once, at once, so one that can be done only later was not seen to help"
+    it "still says so of a duty whose condition is never met" do
+      a <- aheadOf [ "c MEANS PARTY Alice MUST deliver PROVIDED FALSE WITHIN 3" ] []
+      (doomed a, a.ahPlain) `shouldBe` (Just ["Alice"], True)

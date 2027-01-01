@@ -7,7 +7,9 @@
 -- as it can be done, now and after each deadline, and for one value where its
 -- party chooses one. A way to fulfilment is one whatever was not tried. That
 -- everything ends in breach is said only where nothing else could be:
--- 'speaksForAll'.
+-- 'speaksForAll', and only of a contract whose duties are all 'plain', since an
+-- act that is no use now may be later where a duty has a window that opens, or
+-- a condition that reads when the act is done.
 --
 -- The way in which everybody does what they must is followed first, and then
 -- the others by how many deadlines pass in them. So a contract that can be
@@ -23,11 +25,14 @@ import Data.IntMap.Strict (IntMap)
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import Optics (cosmosOf, gplate, toListOf)
 
 import L4.Annotation (emptyAnno)
 import L4.Lts.Marking (Blame (..), Countdown (..), LiveNorm (..), NormPlacement (..))
 import L4.Lts.WhatIf hiding (Operand (Open))
 import L4.Syntax
+import qualified L4.TypeCheck as TC
+import L4.TypeCheck.Types (CheckEntity (..))
 
 -- | What was seen from a position in progress. A path is the steps taken, each
 -- with what it did.
@@ -36,6 +41,9 @@ data Ahead = MkAhead
     -- ^ how many situations were looked at, this one included
   , ahFinished  :: !Bool
     -- ^ there was no other to look at
+  , ahPlain     :: !Bool
+    -- ^ every duty of the contract is 'plain'; where not, 'ahDoomed' and
+    -- 'ahDeadEnds' have nothing
   , ahFulfilled :: !(Maybe [Outcome])
     -- ^ a path that ends fulfilled, with as few missed deadlines as any seen
   , ahDoomed    :: !(Maybe (Set Text))
@@ -108,6 +116,7 @@ lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 
     { ahLooked = IntMap.size seen
     , ahFinished = finished
     , ahCrowded = crowded
+    , ahPlain = certain
     , ahFulfilled = case fate 0 of Fulfils path -> Just path; _ -> Nothing
     , ahDoomed = case fate 0 of Doomed who -> Just (fromMaybe Set.empty (traverseSet who)); _ -> Nothing
     , ahDeadEnds =
@@ -123,10 +132,12 @@ lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 
     isDoomed = \case Doomed _ -> True; _ -> False
     traverseSet who = Set.fromList <$> sequence (Set.toList who)
 
+  certain = plain rig tr.trContract
+
   fateOf known si
     | path : _ <- sortOn (\p -> (length (filter isDeadline p), length p)) [ p | Fulfils p <- each ] = Fulfils path
     -- time ends a situation only where a deadline does
-    | any isDeadline [ o | (o, _) <- si.siNext ], Just whos <- traverse (\case Doomed who -> Just who; _ -> Nothing) each = Doomed (Set.unions whos)
+    | certain, any isDeadline [ o | (o, _) <- si.siNext ], Just whos <- traverse (\case Doomed who -> Just who; _ -> Nothing) each = Doomed (Set.unions whos)
     | otherwise = Open
    where
     each = [ ofStep o child | (o, child) <- si.siNext, not (changesNothing o) ]
@@ -151,3 +162,49 @@ lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 
     InEffect n | UnforcedDeadline _ _ <- n.lnDue -> True
     _ -> False
   changesNothing o = case o.ocVerdict of PassedOver _ -> True; _ -> False
+
+-- | Is the contract written with nothing but duties of one named party, due
+-- @WITHIN@ a time from when they begin, and their @HENCE@, @LEST@, @PROVIDED@,
+-- @RAND@ and @ROR@? Of those, an act that is passed over now is passed over at
+-- any other moment too, and the moment of an act matters only as 'lookAhead'
+-- says. @AFTER@, @BEFORE@, @EVERY@, @ONCE@, @UNTIL@, @EXPIRES@, a deadline counted from
+-- another event, @THE TIME OF THE ACTION@ and the ledger are not among them, and
+-- a contract of another file is not read, so it counts as one that has them.
+plain :: Rig -> Expr Resolved -> Bool
+plain rig contract = go Set.empty [contract]
+ where
+  go _ [] = True
+  go seen (e : rest)
+    | any special parts || any foreign' names = False
+    | otherwise = go (seen <> Set.fromList new) (mapMaybe (`Map.lookup` definitions) new <> rest)
+   where
+    parts = toListOf (cosmosOf (gplate @(Expr Resolved))) e
+    names = nubOrd (map getUnique (toListOf (gplate @Resolved) e))
+    new = filter (`Set.notMember` seen) names
+
+  definitions = Map.fromList
+    [ (getUnique n, body) | MkDecide _ _ (MkAppForm _ n _ _) body <- toListOf (gplate @(Decide Resolved)) rig.rigModule ]
+
+  special = \case
+    Regulative _ d -> not (plainDuty d)
+    Ended {} -> True
+    Lifecycle {} -> True
+    ReadCell {} -> True
+    ReadNorm {} -> True
+    Record {} -> True
+    _ -> False
+  plainDuty d = isNothing d.opens && isNothing d.until && isNothing d.join
+    && (case d.subject of Party {} -> True; _ -> False)
+    && (case d.due of Nothing -> True; Just (MkDeadline _ _ Nothing) -> True; _ -> False)
+
+  -- a name of another module that stands for a contract, or makes one
+  MkModule _ here _ = rig.rigModule
+  foreign' u = u.moduleUri /= here && case entity u of
+    Just (KnownTerm ty _) -> ofContracts Set.empty ty
+    _ -> False
+  ofContracts seen ty = flip any (toListOf (gplate @Resolved) ty) \r ->
+    let v = getUnique r
+     in v == TC.contractUnique || Set.notMember v seen && case entity v of
+          Just (KnownType _ _ (Just synonym)) -> ofContracts (Set.insert v seen) synonym
+          _ -> False
+  entity u = snd <$> Map.lookup u rig.rigEntityInfo
