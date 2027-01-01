@@ -478,14 +478,18 @@ export interface Paint {
   readonly reached: ReadonlySet<number>
   /** The calls and groups with a duty owed inside. */
   readonly live: ReadonlySet<number>
+  /** The calls and boxes that a breached contract was breached in. */
+  readonly lost: ReadonlySet<number>
   /** The lanes of cases it did not take: `node/lane`. */
   readonly shut: ReadonlySet<string>
 }
 
-export function paint(root: DutyNode, p: Picture): Paint {
+/** `breached`: that is how the contract stands. */
+export function paint(root: DutyNode, p: Picture, breached = false): Paint {
   const off = new Set<number>()
   const reached = new Set<number>()
   const live = new Set<number>()
+  const lost = new Set<number>()
   const shut = new Set<string>()
   const touched = (n: DutyNode) =>
     dutiesOf(n).some((d) => p.due.has(d.id) || p.marks.has(d.id))
@@ -550,5 +554,35 @@ export function paint(root: DutyNode, p: Picture): Paint {
     }
   }
   go(root, false, true)
-  return { off, reached, live, shut }
+
+  /** Whether it was breached here. `unsaid`: in the box of a contract that is not written out. */
+  const fell = (n: DutyNode | null, unsaid: number | undefined): boolean => {
+    if (!n) return false
+    const on = (n: DutyNode | null) => fell(n, unsaid)
+    switch (n.kind) {
+      case 'fulfilled':
+        return false
+      case 'breach':
+        return reached.has(n.id)
+      case 'duty': {
+        const to = p.due.has(n.id) ? undefined : p.marks.get(n.id)?.to
+        return to === 'breach' || (!!to && on(n[to]))
+      }
+      case 'all':
+        return n.parts.map(on).includes(true)
+      case 'any':
+        return n.parts.length > 0 && !n.parts.map(on).includes(false)
+      case 'cases':
+        return on(n.lanes[p.lanes.get(n.id) ?? -1]?.body ?? null)
+      default: {
+        const is = n.kind === 'call' && n.body ? on(n.body) : n.id === unsaid
+        if (is) lost.add(n.id)
+        return is
+      }
+    }
+  }
+  // when no card or end says so it was in such a box, which is known when there is but one
+  if (breached && !fell(root, undefined) && p.ends.size === 1)
+    fell(root, [...p.ends][0])
+  return { off, reached, live, lost, shut }
 }

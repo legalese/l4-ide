@@ -743,7 +743,8 @@ execEvalExprInContextOfModule evalConfig entityInfo expr (env, m) = do
 -- are while the module is evaluated, so that @TODAY@ and @CURRENTTIME@ mean
 -- what they meant there. That is not the environment of the expression: an
 -- obligation of a rule from an imported file has the imported file's, which
--- holds neither the zone's name nor the main file's names.
+-- holds neither the zone's name nor the main file's names. What is built in
+-- (@TRUE@, say) is known in any of them.
 -- The state is made as every entry point makes it, so the configuration and
 -- the limits (the frame limit among them) are the module's own. An exception
 -- of the evaluator comes back as its message, on one line.
@@ -756,7 +757,10 @@ evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) doc
   st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
   let MkSection sann sresolved maka _ = section
       timezones = MkModule ann moduleUri (MkSection sann sresolved maka (timezoneDecls section))
-  r <- runEval st0 (tryEval (evalModule docEnv timezones *> runConfig (ForwardMachine env expr) >>= nf))
+  r <- runEval st0 $ tryEval do
+    builtIn <- initialEnvironment
+    _ <- evalModule docEnv timezones
+    runConfig (ForwardMachine (env <> builtIn) expr) >>= nf
   pure (either (Left . Text.unwords . concatMap Text.words . prettyEvalException) Right r)
   where
     timezoneDecls (MkSection _ _ _ decls) = concatMap timezoneDecl decls
