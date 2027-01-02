@@ -2552,7 +2552,7 @@ jobs:
         run: |
           set -e
           fail=0
-          for f in test datetime-probe datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
+          for f in test datetime-probe datetime-input datetime-input-none datetime-input-chicago datetime-input-sgt clock-edges list-probe either-probe implies-probe deontic-sale deontic-seatbelt deontic-breach; do
             p="jl4-mlir/test/fixtures/$f.l4"
             if [ ! -s "$p" ]; then echo "MISSING/EMPTY fixture: $p" >&2; fail=1; fi
           done
@@ -2571,6 +2571,11 @@ jobs:
             p="jl4-mlir/test/fixtures/$f.cases.json"
             if [ ! -s "$p" ]; then echo "MISSING/EMPTY cases sidecar: $p" >&2; fail=1; fi
           done
+          # clock-edges.cases.json guards a second 60 and a TIME of a day or
+          # more: without it no case has either.
+          if [ ! -s "jl4-mlir/test/fixtures/clock-edges.cases.json" ]; then
+            echo "MISSING/EMPTY cases sidecar: jl4-mlir/test/fixtures/clock-edges.cases.json" >&2; fail=1
+          fi
           # The interpreter's answers the runtime's reader is tested against
           # (runtime/datetime-reader.test.mjs).
           if [ ! -s "jl4-mlir/test/fixtures/datetime-reader.expected.json" ]; then
@@ -2737,6 +2742,7 @@ jobs:
             jl4-mlir/test/fixtures/datetime-input-none.l4 \
             jl4-mlir/test/fixtures/datetime-input-chicago.l4 \
             jl4-mlir/test/fixtures/datetime-input-sgt.l4 \
+            jl4-mlir/test/fixtures/clock-edges.l4 \
             jl4-mlir/test/fixtures/list-probe.l4 \
             jl4-mlir/test/fixtures/either-probe.l4 \
             jl4-mlir/test/fixtures/implies-probe.l4 \

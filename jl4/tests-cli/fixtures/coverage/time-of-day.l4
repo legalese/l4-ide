@@ -1,5 +1,4 @@
--- The solver may take a time of day that cannot be written in L4, such as the
--- leap second 12:30:60, where another would do that can be.
+-- What a TIME can be: any number of days, and no second 60 within the day.
 IMPORT prelude
 
 -- past the day it is 23:59 and more seconds, and each combination that there is has a time that can be written
@@ -7,7 +6,7 @@ GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is past the last minute` t IF TIME_HOUR t EQUALS 23 AND TIME_MINUTE t EQUALS 59 AND TIME_SERIAL t AT LEAST 1
 
--- a leap second at noon is the only one that is both, and TOTIME reads it
+-- there is none in the hour from noon, as TOTIME reads 12:30:60 as 12:31:00
 GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is a leap second at noon` t IF TIME_SECOND t AT LEAST 60 AND TIME_HOUR t EQUALS 12
@@ -17,7 +16,7 @@ GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is from nine to ten` t IF TIME_HOUR t AT LEAST 10 AND TIME_SERIAL t AT LEAST 0.375
 
--- a time before the day has no leap second, so that its hour is below 0 only where its serial number is
+-- the hour of a time is below 0 only where its serial number is
 GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is before the day` t IF TIME_SERIAL t LESS THAN 0 AND TIME_HOUR t LESS THAN 0

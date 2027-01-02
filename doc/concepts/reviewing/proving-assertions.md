@@ -202,10 +202,8 @@ Dates can also make a proof rest on a choice you did not notice: see [Dates](#da
 `l4 prove` follows your rules, and the rules of the files you import, wherever the assertion calls them.
 It reads `BOOLEAN`, `NUMBER` (exactly, never rounded), `DATE`, `TIME`, `DATETIME`, `STRING`, `MAYBE`, `LIST`, records and choices (yours too, including types that take a parameter), `IF`, `BRANCH`, `CONSIDER`, `WHERE` and `LET`.
 A `DATETIME` that comes in is in the file's `TIMEZONE`, or in UTC if there is none.
-A `TIME` that comes in need not be within one day, and it can be a leap second, as `TIME_FROM_SERIAL` and `TOTIME` can make such times.
-If your claim is about ordinary times only, say so in it: `TIME_SECOND t LESS THAN 60 AND TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1 IMPLIES ...`.
-A claim that is FALSE only of a leap second such as 12:30:60 is `unknown`, because L4 has no way to write that time in a counterexample.
-The report says so, and `TIME_SECOND t LESS THAN 60 IMPLIES ...` is enough to add.
+A `TIME` that comes in need not be within one day, as `TIME_FROM_SERIAL` can make one of several days or one below zero.
+If your claim is about the times of one day only, say so in it: `TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1 IMPLIES ...`.
 Do not rely on a proof about a `TIME` whose hour has more than 18 digits: for those `l4 run` itself gives a wrong answer today ([#1658](https://github.com/legalese/l4-ide/issues/1658)).
 
 Like `l4 run`, it looks only at the parts of a record that the claim reads.

@@ -1,0 +1,25 @@
+`the last second` is equal to `midnight of the new year`
+`DATETIME_SERIAL` with `the last second` is equal to `DATETIME_SERIAL` with `midnight of the new year`
+`JUST` with `the last second` is equal to `JUST` with `midnight of the new year`
+`the last second` is one of list of `midnight of the new year`
+`JSONENCODE` with `the last second` is equal to `JSONENCODE` with `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2016-12-31 23:59:60 UTC is equal to `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2016-12-31 23:59:60 GMT is equal to `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2017-01-01T07:59:60+08:00 is equal to `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2016-12-31T18:59:60-05:00 is equal to `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2017-01-01T07:59:60+08:00[Asia/Singapore] is equal to `midnight of the new year`
+`the moment in JSON` with 2016-12-31T23:59:60Z is equal to `RIGHT` with `midnight of the new year`
+`TODATETIME` with 2016-12-31T23:59:60Z is equal to `JUST` with `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2016-12-31T23:59:60Z and Asia/Singapore is equal to `JUST` with `midnight of the new year`
+`DATETIME_FROM_TEXT` with 2016-12-31T23:59:60.5Z is equal to `DATETIME_FROM_TEXT` with 2017-01-01T00:00:00.5Z
+`TODATETIME` with 2016-12-31T23:59:60 is equal to `NOTHING`
+`TODATETIME` with 2016-12-31T23:59:60[Asia/Singapore] is equal to `NOTHING`
+`the last second`
+`JSONENCODE` with `the last second`
+`TOTIME` with 12:30:60 is equal to `TOTIME` with 12:31:00
+`TOTIME` with 12:59:60 is equal to `JUST` with the time 13 hours
+`TOTIME` with 12:30:60.5 is equal to `TOTIME` with 12:31:00.5
+`the time in JSON` with 12:30:60 is equal to `RIGHT` with the time 12 hours and 31 minutes
+`TOTIME` with 12:30:60
+`TOTIME` with 23:59:60 is equal to `JUST` with `TIME_FROM_SERIAL` with 1
+executing contract `the buyer must pay` with `Buyer` with `the last second` at 0 with the following events: party `Buyer` with `midnight of the new year` did `pay` at 10

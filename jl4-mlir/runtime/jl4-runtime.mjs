@@ -2644,10 +2644,12 @@ function buildConsChain(events, idx, forced, actionForced) {
 // changes its clocks. Decided by Claude 2026-12-05, pending Meng's review.
 //
 // Some forms the interpreter reads are not read here and are refused, for a
-// refusal is never a wrong time: a year that is not four digits, a second 60
-// with Z, an offset or UTC (a leap second), a fraction of a second of more than
-// six digits (a double cannot hold it exactly), and a zone whose name this
-// host's Intl cannot work with.
+// refusal is never a wrong time: a year that is not four digits, a fraction of a
+// second of more than six digits (a double cannot hold it exactly), and a zone
+// whose name this host's Intl cannot work with.
+//
+// A second 60 with Z, an offset, UTC or GMT is the second after it, as it is in
+// the interpreter (legalese/l4-ide#1739); as a local time it is refused.
 // ===========================================================================
 
 // BEGIN GENERATED: the zone names the interpreter's list has (what knownTZ
@@ -3128,8 +3130,8 @@ const INSTANT_FORMATS = [
   },
 ];
 function ymdhms(y, mo, d, h, mi, s) {
-  // a second 60 (a leap second) is not read here; see the note at the top
-  if (!validYmd(+y, +mo, +d) || +h > 23 || +mi > 59 || +s > 59) return null;
+  // a second 60 is the second after it; see the note at the top
+  if (!validYmd(+y, +mo, +d) || +h > 23 || +mi > 59 || +s > 60) return null;
   return daysFromCivil(+y, +mo, +d) * 86400 + +h * 3600 + +mi * 60 + +s;
 }
 function parseDatetimeInstant(raw) {
@@ -3252,9 +3254,7 @@ function unbracketedClock(s) {
   if (zone === "")
     return { kind: "clock", localSec, frac: clock.frac, sec: clock.sec };
   if (["Z", " UTC", " GMT", "UTC"].includes(zone))
-    return clock.sec >= 60 || clock.fracDigits > 6
-      ? null
-      : { kind: "instant", utcSec: localSec + clock.frac };
+    return { kind: "instant", utcSec: localSec + clock.frac };
   if (zone.startsWith(" ") && clock.hasSeconds) {
     const name = zone.slice(1);
     if (KNOWN_ZONES.has(name)) {
@@ -3323,16 +3323,11 @@ function readDatetimeText(raw) {
   }
   // no offset before the name: the text reads as a local time
   const asZ = parseDatetimeInstant(core + "Z");
-  if (!asZ) {
-    // parseDatetimeInstant does not read a second 60 (a leap second), and the
-    // interpreter refuses it here in its own words, before it looks at the name
-    if (
-      /:60(?:\.\d+)?$/.test(core) &&
-      parseDatetimeInstant(core.replace(/:60(?=(?:\.\d+)?$)/, ":59") + "Z")
-    )
-      throw refuse(raw, LEAP_SECOND_REFUSAL);
-    throw bracketFormat();
-  }
+  if (!asZ) throw bracketFormat();
+  // parseDatetimeInstant reads a second 60 as the second after it, which a local
+  // time has not: it is refused here before the name is looked at, as the
+  // interpreter refuses it
+  if (/:60(?:\.\d*)?$/.test(core)) throw refuse(raw, LEAP_SECOND_REFUSAL);
   if (!KNOWN_ZONES.has(name)) throw notAZone(raw, name);
   if (noAreaCity(name)) throw refuse(raw, abbreviationRefusal(name));
   zoneOrRefuse(raw, name);

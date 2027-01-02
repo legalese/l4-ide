@@ -1,5 +1,5 @@
--- A TIME need not be within one day, nor its seconds below 60: TOTIME reads a
--- leap second, after any minute, and TIME_FROM_SERIAL takes any number.
+-- A TIME need not be within one day, as TIME_FROM_SERIAL takes any number. Within
+-- the day no second is 60: TOTIME reads 12:30:60 as 12:31:00.
 IMPORT prelude
 IMPORT daydate
 IMPORT datetime
@@ -10,7 +10,7 @@ ASSUME h IS A NUMBER
 #ASSERT TIME_SERIAL t LESS THAN 1
 #ASSERT TIME_SECOND t LESS THAN 60
 #ASSERT TIME_SERIAL t AT LEAST 0
--- FALSE of 12:30:60, which no L4 but TOTIME writes, and of it and 12:31:00
+-- these hold, as 12:30:60 is no TIME but another way to write 12:31:00 (#1739)
 #ASSERT NOT (TIME_MINUTE t EQUALS 30 AND TIME_SECOND t AT LEAST 60)
 #ASSERT TIME_SERIAL t EQUALS TIME_SERIAL u IMPLIES t EQUALS u
 -- these hold of every TIME, but where the hour passes 64 bits, some 10^17 days away, `l4 run` gives a wrong one (#1658)

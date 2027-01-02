@@ -1,0 +1,79 @@
+-- Now and then a minute has a 61st second, a leap second, which is written 60:
+-- 31 December 2016 ended with 23:59:60 UTC. L4 reads a second 60 as the second after
+-- it, so 23:59:60 UTC on that day is midnight, the start of 1 January 2017, and no
+-- question tells the two apart. (EQUALS said that they were two moments, where the
+-- date, the time and the serial number were the same: legalese/l4-ide#1739.)
+IMPORT prelude
+IMPORT time
+IMPORT datetime
+
+TIMEZONE IS "Etc/UTC"
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATETIME
+`the moment in JSON` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING TIME
+`the time in JSON` s MEANS JSONDECODE (JSONENCODE s)
+
+GIVETH A DATETIME
+`the last second` MEANS DATETIME_FROM_TEXT "2016-12-31T23:59:60Z"
+
+GIVETH A DATETIME
+`midnight of the new year` MEANS DATETIME_FROM_TEXT "2017-01-01T00:00:00Z"
+
+§ `A moment`
+
+#ASSERT `the last second` EQUALS `midnight of the new year`
+#ASSERT DATETIME_SERIAL `the last second` EQUALS DATETIME_SERIAL `midnight of the new year`
+#ASSERT JUST `the last second` EQUALS JUST `midnight of the new year`
+#ASSERT elem `the last second` (LIST `midnight of the new year`)
+#ASSERT JSONENCODE `the last second` EQUALS JSONENCODE `midnight of the new year`
+
+-- however the text says that it is UTC, or how far from UTC it is
+#ASSERT DATETIME_FROM_TEXT "2016-12-31 23:59:60 UTC" EQUALS `midnight of the new year`
+#ASSERT DATETIME_FROM_TEXT "2016-12-31 23:59:60 GMT" EQUALS `midnight of the new year`
+#ASSERT DATETIME_FROM_TEXT "2017-01-01T07:59:60+08:00" EQUALS `midnight of the new year`
+#ASSERT DATETIME_FROM_TEXT "2016-12-31T18:59:60-05:00" EQUALS `midnight of the new year`
+#ASSERT DATETIME_FROM_TEXT "2017-01-01T07:59:60+08:00[Asia/Singapore]" EQUALS `midnight of the new year`
+#ASSERT `the moment in JSON` "2016-12-31T23:59:60Z" EQUALS RIGHT `midnight of the new year`
+#ASSERT TODATETIME "2016-12-31T23:59:60Z" EQUALS JUST `midnight of the new year`
+#ASSERT DATETIME_FROM_TEXT "2016-12-31T23:59:60Z" "Asia/Singapore" EQUALS JUST `midnight of the new year`
+
+-- part of a second is kept
+#ASSERT DATETIME_FROM_TEXT "2016-12-31T23:59:60.5Z" EQUALS DATETIME_FROM_TEXT "2017-01-01T00:00:00.5Z"
+
+-- a local time has no second 60, and is refused as before
+#ASSERT TODATETIME "2016-12-31T23:59:60" EQUALS NOTHING
+#ASSERT TODATETIME "2016-12-31T23:59:60[Asia/Singapore]" EQUALS NOTHING
+
+#EVAL `the last second`
+#EVAL JSONENCODE `the last second`
+
+§ `A time of day`
+
+#ASSERT TOTIME "12:30:60" EQUALS TOTIME "12:31:00"
+#ASSERT TOTIME "12:59:60" EQUALS JUST (Time 13)
+#ASSERT TOTIME "12:30:60.5" EQUALS TOTIME "12:31:00.5"
+#ASSERT `the time in JSON` "12:30:60" EQUALS RIGHT (Time 12 31)
+#EVAL TOTIME "12:30:60"
+
+-- the second after the last of the day is one whole day after the day began
+#ASSERT TOTIME "23:59:60" EQUALS JUST (TIME_FROM_SERIAL 1)
+
+§ `The party to a contract`
+
+-- a buyer is known by the moment they registered, and a duty of theirs is theirs however that is written
+DECLARE Buyer HAS `registered at` IS A DATETIME
+DECLARE Act IS ONE OF pay
+
+GIVEN buyer IS A Buyer
+GIVETH A DEONTIC Buyer Act
+`the buyer must pay` buyer MEANS
+  PARTY buyer
+  MUST pay
+  WITHIN 30
+
+#TRACE `the buyer must pay` (Buyer `the last second`) AT 0 WITH
+  PARTY Buyer `midnight of the new year` DOES pay AT 10

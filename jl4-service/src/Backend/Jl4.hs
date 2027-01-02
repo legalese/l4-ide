@@ -1026,9 +1026,13 @@ nonEitherValue mi ctx path ty = \case
         in pure (App emptyAnno TypeCheck.dateFromDMYRef
                     [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))])
     | isTypeUnique TypeCheck.timeUnique ty, Just tod <- directTimeText s ->
-        pure (App emptyAnno TypeCheck.timeFromHMSRef
+        pure $ if Time.todSec tod < 60
+          then App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
-                 , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
+                 , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ]
+          -- "23:59:60" is one whole day, which TIME_FROM_HMS refuses
+          else App emptyAnno (Def TypeCheck.timeFromSerialUnique TypeCheck.timeFromSerialName)
+                 [Lit emptyAnno (NumericLit emptyAnno (toRational (Time.timeOfDayToTime tod) / 86400))]
     -- A DATETIME is read by the evaluator, as TODATETIME and JSONDECODE read
     -- it: DATETIME_FROM_TEXT is handed the text itself, so it is the instant
     -- the text names, and the zone the text names or the document's, which

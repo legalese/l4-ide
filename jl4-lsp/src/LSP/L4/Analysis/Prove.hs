@@ -1010,12 +1010,9 @@ bySolver desk chain q ob said0 = do
     -- a value that cannot be written may not be the only one
     GotSat pairs -> case point pairs of
       Right p -> replay (saysOf pairs) p
-      Left why -> others inOtherValues
-       where
-        others [] = searched (Unknown why [])
-        others (values : more) = among values >>= \case
-          GotSat pairs' | Right p <- point pairs' -> replay (saysOf pairs') p
-          _ -> others more
+      Left why -> among inPlainValues >>= \case
+        GotSat pairs' | Right p <- point pairs' -> replay (saysOf pairs') p
+        _ -> searched (Unknown why [])
     NoAnswer why -> searched (Unknown why (slow why <> open))
     Unreadable why -> pure (Defect why)
     GotUnsat -> proof Proved

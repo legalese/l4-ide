@@ -108,7 +108,7 @@ for (const [zone, doc] of Object.entries(expected.documents)) {
     rows++;
   }
   // read by the interpreter, refused here by design (a year that is not four
-  // digits, a second 60 with Z, an offset or UTC, more than six digits of fraction)
+  // digits, more than six digits of fraction)
   for (const [text, want] of Object.entries(doc.readByTheInterpreterOnly)) {
     eq(
       `${zone || "no TIMEZONE"}: ${JSON.stringify(text)} is refused here`,

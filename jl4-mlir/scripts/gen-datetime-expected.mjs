@@ -122,6 +122,17 @@ const texts = [
   "2026-01-31 10:30:60 Asia/Tokyo",
   "2026-01-31T10:30:60[Asia/Singapore]",
   "2026-01-31T23:59:60[America/Chicago]",
+  // and with Z, an offset, UTC or GMT it is the second after it
+  "2026-07-01T23:59:60Z",
+  "2026-07-01T10:30:60+08:00",
+  "2026-07-01 23:59:60 UTC",
+  "2026-12-31T23:59:60Z",
+  "2026-12-31T23:59:60.5Z",
+  "2026-12-31 23:59:60 GMT",
+  "2026-12-31T23:59:60UTC",
+  "2027-01-01T07:59:60+08:00",
+  "2026-12-31T18:59:60-05:00",
+  "2027-01-01T07:59:60+08:00[Asia/Singapore]",
   // the year 0000
   "0000-01-01T00:00:00Z",
   "0000-01-01T00:00:00+08:00",
@@ -195,14 +206,10 @@ const texts = [
 ];
 
 // The texts the interpreter reads and the JS reader refuses, by design: a year
-// that is not four digits, a second 60 with Z, an offset or UTC, a fraction of
-// more than six digits. The test checks the JS reader refuses each.
+// that is not four digits, a fraction of more than six digits. The test checks the JS reader refuses each.
 const refusedHere = [
   "26-01-31T10:30:00Z",
   "20261-01-31T10:30:00Z",
-  "2026-07-01T23:59:60Z",
-  "2026-07-01T10:30:60+08:00",
-  "2026-07-01 23:59:60 UTC",
   "2026-07-01T10:30:00.1234567Z",
   "2026-07-01T10:30:00.5000000009+08:00",
   "2026-07-01T10:30:00.1234567",

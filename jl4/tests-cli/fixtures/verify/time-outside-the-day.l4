@@ -1,5 +1,5 @@
--- A TIME need not be within one day, nor its seconds below 60. TOTIME reads a
--- leap second, after any minute, and TIME_FROM_SERIAL takes any number.
+-- A TIME need not be within one day, as TIME_FROM_SERIAL takes any number. Within
+-- the day no second is 60: TOTIME reads 12:30:60 as 12:31:00 (#1739).
 IMPORT prelude
 
 GIVEN t IS A TIME
@@ -21,7 +21,7 @@ GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is within the day` t IF TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1
 
--- two times with one serial number
+-- there are no two times with one serial number
 GIVEN t IS A TIME
       u IS A TIME
 GIVETH A BOOLEAN
