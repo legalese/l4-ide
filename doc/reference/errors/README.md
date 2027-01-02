@@ -1828,7 +1828,7 @@ Between a rule's `GIVETH` and its name is not one of them, so the rule above is 
 The rest of the file is read as usual.
 
 The first line of the warning says where the annotation stands.
-It can also be in a rule's body, inside a `DECLARE` or an `ASSUME`, at the end of a definition's last line, above or inside a directive such as `#EVAL`, inside the `GIVEN` of a heading, above a heading or an `IMPORT` or at the end of its line, or above a definition but far to its right.
+It can also be in a rule's body, inside a `DECLARE` or an `ASSUME`, at the end of a definition's last line, above or inside a directive such as `#EVAL`, inside an input or a field, above the `GIVEN` of a heading, above a heading or an `IMPORT` or at the end of its line, below the last definition of the file, at an input or a field (an `@export`), or above something but indented more than it.
 An `@nonexhaustive` in such a place gets the same warning.
 
 Earlier versions of L4 gave no warning, and could give the annotation to the next definition.
@@ -1845,9 +1845,28 @@ DECIDE `the bonus` `the salary` IS `the salary` TIMES 0.1
 ```
 
 - **For a rule:** above its `GIVEN`. If it has no `GIVEN`, above its `GIVETH`, and if it has neither, above the line with its name.
-- **For a type:** an `@desc` goes above its `DECLARE`. A value of a type, such as `Red` in `IS ONE OF Red, Green`, takes none.
-- **For an input, or a field of a type:** an `@desc` goes on the line above it, or at the end of its line.
+  A `GIVEN` that comes first below a `§` heading and is indented more than it belongs to the heading. The rule begins below it, and so does the place for its annotation.
+- **For a type:** an `@desc` goes above its `DECLARE`, or above its `GIVEN` if it has one, and not at the end of the line with `HAS`. A value of a type, such as `Red` in `IS ONE OF Red, Green`, takes none.
+- **For an input, or a field of a type:** an `@desc` goes on the line above it, beginning exactly where the input or the field does, or at the end of its last line.
+  At the end of a line with several inputs, it is the last one's.
+  Above the line of a rule's `GIVEN`, beginning where the `GIVEN` does, it is the rule's. Above the `GIVEN` of a heading, such an `@desc` is nobody's, and gets this warning.
 - **For a definition in a `WHERE` or a `LET`:** an `@desc` goes above it, as for a rule. Such a definition cannot be published.
+
+On a line of its own an annotation is for what stands below it, never for what stands above it.
+It must begin no further right than the line below it does, or exactly where the thing it is for begins.
+In this type both descriptions are indented more than the fields, as if they were for the field above.
+L4 uses neither, and gives a warning at both:
+
+```l4
+DECLARE Parcel HAS
+  weight IS A NUMBER
+    @desc the weight in kilos
+  height IS A NUMBER
+    @desc the height in metres
+```
+
+Of two annotations at one input, field or rule, only one is used, and there is no warning about the other.
+An input of a function that is written in place, as in `GIVEN x IS A NUMBER YIELD x PLUS 1`, takes none.
 
 Above the second or a later clause of a rule written as clauses, the warning is [another one](#annotation-above-a-later-clause).
 

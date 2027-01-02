@@ -216,6 +216,23 @@ descNotUsedMessage (MkDesc ann _) place = Text.intercalate "\n" $ case place of
     ("This " <> mark <> " is inside a directive, where it is not used.") : whatItIsFor
   NotDirectlyAbove name ->
     ("This " <> mark <> " is above " <> quoted name <> ", but not on a line of its own directly above it, so it is not used.") : whatItIsFor
+  BelowTheLast ->
+    ("This " <> mark <> " is below the last definition of the file, where it is not used.") : whatItIsFor
+  AtItem called name ->
+    ("This " <> mark <> " is at the " <> called <> " " <> quoted name <> ", where it is not used.") : whatItIsFor
+  InsideItem called name ->
+    ("This " <> mark <> " is inside the " <> called <> " " <> quoted name <> ", where it is not used.")
+      : if mark == "@desc" then ["If it is for " <> quoted name <> ", put it on the line above, exactly where " <> quoted name <> " begins, or, if nothing follows " <> quoted name <> " on its last line, at the end of that line.", "If not, move it to the one it is for, or remove it."] else whatItIsFor
+  RightOfItem called name ->
+    [ "This " <> mark <> " is above the " <> called <> " " <> quoted name <> ", but begins further right, so it is not used."
+    , "If it is for " <> quoted name <> ", begin it where " <> quoted name <> " begins."
+    , "If it is for the last " <> called <> " of the line above it, put it at the end of that line."
+    ]
+  AboveSectionGiven ->
+    [ "This " <> mark <> " is above the GIVEN of a heading, where it is not used."
+    , "That GIVEN is indented more than the heading, so it is the heading's, and the rule begins below it."
+    , if mark == "@desc" then "If it is for the rule, move it to above the rule's first line. If it is for an input, begin it exactly where that input begins, or, if the input is the last on its line, put it at the end of the line." else "Move it to above the rule's first line, or remove it."
+    ]
   InSectionGiven ->
     ("This " <> mark <> " is inside the GIVEN of a heading, where it is not used.") : whatItIsFor
   Above what ->
