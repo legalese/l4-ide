@@ -1,0 +1,36 @@
+-- A name written with a heading before it says where the thing is defined, so it
+-- is never a new name. In the action of a duty, a name that nothing answers to
+-- is a placeholder, which any act meets. With the heading misspelled, or not
+-- written in full, L4 used to read the whole as a placeholder: the duty was
+-- fulfilled by whatever the party did, with no message (legalese/l4-ide#1720).
+
+DECLARE Person IS ONE OF Seller, Buyer
+
+DECLARE Act HAS `what is done` IS A STRING
+
+§ `The contract`
+
+§§ `Sale`
+
+ship MEANS Act WITH `what is done` IS "ship"
+
+§§ `Duties`
+
+-- the heading is misspelled
+`duty 1` MEANS PARTY Seller MUST `The contract`.`Salle`.ship WITHIN 5
+
+-- the act is misspelled
+`duty 2` MEANS PARTY Seller MUST `The contract`.`Sale`.shipp WITHIN 5
+
+-- only the last of the two headings is written
+`duty 3` MEANS PARTY Seller MUST `Sale`.ship WITHIN 5
+
+-- a prohibition, which would have forbidden every act
+`duty 4` MEANS PARTY Seller SHANT `The contract`.`Salle`.ship WITHIN 5
+
+-- an input of the act: this was met by any price
+DECLARE Payment IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Payment
+`duty 5` MEANS PARTY Buyer MUST pay `The contract`.`Price`.`the price` WITHIN 5

@@ -3291,6 +3291,32 @@ spec = describe "integration" do
         gone <- httpGet mgr (baseUrl <> "/deployments/untyped-assume")
         statusCode' gone `shouldBe` 404
 
+    -- A name that nothing defines is taken for an input of the exported rules,
+    -- and a file that reads one is deployed. An act under a heading that is
+    -- misspelled is no such input: it would be asked of every caller, and the
+    -- duty would be met by any act (legalese/l4-ide#1720).
+    it "rejects a file with a duty whose act stands under a misspelled heading" do
+      let misspelled = Text.unlines
+            [ "DECLARE Person IS ONE OF Seller"
+            , "DECLARE Act IS ONE OF ship, dance"
+            , ""
+            , "§ `Duties`"
+            , "`the duty` MEANS PARTY Seller MUST `Salle`.ship WITHIN 5"
+            , ""
+            , "§ `Fees`"
+            , "@export Add one"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`addOne` n MEANS n PLUS 1"
+            ]
+      withEmptyService \baseUrl mgr -> do
+        resp <- (`httpLbs` mgr) =<< buildMultipartRequest (baseUrl <> "/deployments") "misspelled-heading"
+          (createZipBundle [("misspelled.l4", misspelled)])
+        statusCode' resp `shouldBe` 202
+        (st, err) <- pollUpdate baseUrl mgr "misspelled-heading" resp
+        st `shouldBe` "rejected"
+        err `shouldSatisfy` maybe False (Text.isInfixOf "I could not find an act or a value called")
+
     it "answers an MCP call to the refused export with why, and names it under the tool list's _meta" do
       withServiceFromSources "refused-mcp" [("mixed.l4", mixed)] \baseUrl mgr -> do
         let rpc method' params = do
