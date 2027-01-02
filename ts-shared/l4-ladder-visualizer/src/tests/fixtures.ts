@@ -39,6 +39,15 @@ export const falseE = (id: number): IRExpr => ({
   name: nm('FALSE', 900 + id),
 })
 
+/** A condition as the language server sends it: a rule of its own. */
+export const guard = (body: IRExpr): VizFunDecl => ({
+  $type: 'FunDecl',
+  id: iid(0),
+  name: nm('TRUE', 0),
+  params: [],
+  body,
+})
+
 export const arm = (
   id: number,
   unique: number,

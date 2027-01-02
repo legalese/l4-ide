@@ -21,7 +21,7 @@ On `main` neither had ended after 15 and 60 seconds.
   | `--max-eval-memory-mb MB` | all memory asked for, also what was given back                                                                     | no limit                                   | `eval/over-memory-limit`                                          |
 
   `none` lifts the first two; 0 is refused.
-  The depth of 1,000,000 that `main` has (`eval/stack-overflow`) stays, and no flag lifts it.
+  The depth of 1,000,000 that `main` has (`eval/stack-overflow`) stays; only `--max-memory` moves it (B5a).
 
 - B2. The message names the limit, the rule and place reached, and the flag.
   It is an error, also after an [unknown fact](unknown-facts.md), with `"limit": "steps"` (`"obligations"`, `"breaches"`, `"time"`, `"memory"`) in `--json` and `list-exports`; a batch row has only the text.
@@ -34,6 +34,8 @@ On `main` neither had ended after 15 and 60 seconds.
 - B5. Those commands, `verify` and the REPL take the flags; `coverage` counts 100,000 steps for each candidate.
   `prove`, `lts` and `explore` also stop at 2,048 MB in use (`--max-memory-mb`).
   The editor has the two counts, and no flag.
+- B5a (from `main`'s #1687, 2027-01-02). `--max-memory MB` on `check`, `run`, `lts`, `trace` and `batch` raises or lowers together the duties open at once, the depth of calls, and the branches listed for a `CONSIDER`; at 500 each is as it is without the flag.
+  A limit named by itself wins, `--max-steps` is not changed, and the memory of the program is not limited by it.
 
 ### Who decided
 

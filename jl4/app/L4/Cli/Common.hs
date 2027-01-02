@@ -37,7 +37,8 @@ module L4.Cli.Common
   , noteLeftOut
   , depthOption
   , obligationsOption
-  , obligationsOptionGiven
+  , maxMemoryOption
+  , withMaxMemory
   , hasBlockingError
   , refuseUnlessClosureChecks
 
@@ -144,11 +145,12 @@ import L4.EvaluateLazy
   , maximumObligations
   )
 import L4.Evaluate.ValueLazy (NF (..), Term (..), Value (..), termNames)
-import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
+import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumFrameDepth, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
 import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
 import L4.Print (prettyLayout)
 import qualified L4.TracePolicy as TracePolicy
+import L4.TypeCheck (ListCaps (..), usualListCaps)
 import L4.TracePolicy
   ( TraceDestination(..)
   , TraceLevel(..)
@@ -207,7 +209,7 @@ evalLimitsParserNoting :: String -> Options.Parser EvalLimits
 evalLimitsParserNoting = evalLimitsParserWith Nothing Nothing
 
 -- | 'evalLimitsParserNoting' for @l4 lts@, whose limit on open obligations is
--- @--max-obligations@ unless @--max-open@ says otherwise ('obligationsOptionGiven').
+-- @--max-obligations@ unless @--max-open@ says otherwise ('obligationsOption').
 evalLimitsParserObligations :: String -> Options.Parser EvalLimits
 evalLimitsParserObligations =
   evalLimitsParserWith (Just ("--max-obligations, " <> show maximumObligations)) Nothing
@@ -542,24 +544,59 @@ depthOption = option (eitherReader readDepth)
     [(n, "")] | n > 0 && n <= maxDepth -> Right n
     _ -> Left ("--depth must be a whole number between 1 and " <> show maxDepth <> ", not " <> s)
 
--- | @--max-obligations@, for the commands that run contracts.
-obligationsOption :: Options.Parser Int
-obligationsOption = option (eitherReader readMostObligations)
+-- | @--max-obligations@, for the commands that run contracts: 'Nothing' where it
+-- is not given, so that another option can stand in for its default. The text
+-- names those that do.
+obligationsOption :: String -> Options.Parser (Maybe Int)
+obligationsOption others = optional $ option (eitherReader readMostObligations)
   ( long "max-obligations"
  <> metavar "N"
- <> Options.value maximumObligations
- <> Options.showDefault
- <> help "Stop a contract that has more than N obligations in force at once"
+ <> help ("Stop a contract that has more than N obligations in force at once (default: " <> show maximumObligations <> ", unless " <> others <> " says another number)")
   )
 
--- | @--max-obligations@ as @l4 lts@ reads it: 'Nothing' where it is not given, so
--- that @--max-open@ can stand in for its default.
-obligationsOptionGiven :: Options.Parser (Maybe Int)
-obligationsOptionGiven = optional $ option (eitherReader readMostObligations)
-  ( long "max-obligations"
- <> metavar "N"
- <> help ("Stop a contract that has more than N obligations in force at once (default: " <> show maximumObligations <> ", unless --max-open says another number)")
+-- | @--max-memory@, in megabytes, for the commands that check rules or run them
+-- ('withMaxMemory').
+maxMemoryOption :: Options.Parser Int
+maxMemoryOption = option (eitherReader readMegabytes)
+  ( long "max-memory"
+ <> metavar "MB"
+ <> Options.value usualMemory
+ <> Options.showDefault
+ <> help ("Raise or lower together the limits on what can grow without end, in proportion to this number of megabytes: the obligations open at once, "
+       <> "how deep a rule may call itself, and how many missing branches a warning lists. It does not limit the memory of the program")
   )
+ where
+  readMegabytes s = case reads s of
+    [(n, "")] | n > 0 && n <= (1_048_576 :: Integer) -> Right (fromInteger n)
+    _ -> Left ("--max-memory must be a whole number of megabytes from 1 to 1048576, not " <> s)
+
+-- | The @--max-memory@ at which every limit is the usual one.
+usualMemory :: Int
+usualMemory = 500
+
+-- | The configuration with the limits that @--max-memory@ sets. The flag says
+-- whether @--max-obligations@ or @--max-open@ was given: then the obligations are
+-- left as they say. It comes after 'withEvalLimits', which sets their default.
+--
+-- Where the check for missing branches gives up without a word, a lower number
+-- would hide a warning, so those two caps only go up.
+withMaxMemory :: Int -> Bool -> EvalConfig -> EvalConfig
+withMaxMemory megabytes obligationsGiven cfg = bounded
+  { maxFrames = scaled maximumFrameDepth
+  , listCaps = MkListCaps
+      { uncoveredSets = max usualListCaps.uncoveredSets (scaled usualListCaps.uncoveredSets)
+      , missingListed = max usualListCaps.missingListed (scaled usualListCaps.missingListed)
+      , firstListed   = scaled usualListCaps.firstListed
+      }
+  }
+ where
+  scaled usual = max 1 (usual * megabytes `div` usualMemory)
+  bounded
+    | obligationsGiven = cfg
+    | otherwise = cfg
+        { maxObligations = scaled maximumObligations
+        , maxOpenObligations = Just (scaled maximumOpenObligations)
+        }
 
 readMostObligations :: String -> Either String Int
 readMostObligations s = case reads s of

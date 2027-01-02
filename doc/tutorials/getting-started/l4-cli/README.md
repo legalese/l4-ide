@@ -171,6 +171,30 @@ Result:
 
 See the [library reference](../../../reference/libraries/README.md) for what each library provides.
 
+## Very large rules
+
+Some rules grow without end: a contract whose duties double every round, or a rule that keeps calling itself.
+L4 stops them and says so.
+`--max-memory` raises or lowers these limits together, in proportion:
+
+| What grows                                                                                                        | Stops at, by default                                          | With `--max-memory 2000` |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------ |
+| duties open at once in a contract                                                                                 | 10,000                                                        | 40,000                   |
+| a rule that calls itself                                                                                          | 1,000,000 waiting steps, about 500,000 calls of a simple rule | 4,000,000 waiting steps  |
+| [missing branches](../../../concepts/type-system/exhaustiveness.md#very-large-tables) listed for a `CONSIDER`     | 128                                                           | 512                      |
+| [missing clauses](../../../concepts/type-system/exhaustiveness.md#very-large-tables) of a rule written as clauses | 64                                                            | 256                      |
+
+```bash
+l4 run contract.l4 --max-memory 2000
+```
+
+- The number is in megabytes, and 500 is the default.
+- `check`, `run`, `lts`, `trace` and `batch` take it.
+- `--max-open` and `--max-obligations`, where you give one, set the number of duties instead, and `JL4_MAX_FRAME_DEPTH` the depth of calls.
+- A rule written as clauses gets no warning past its number, so a lower `--max-memory` leaves that number at 64.
+- It is a guide, and does not limit the memory of the program. To stop a line by the memory that it takes, use `--max-memory-mb` or `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
+- It does not change the number of steps, which `--max-steps` sets.
+
 ## Environment variables
 
 | Variable                         | What it sets                                                                   |

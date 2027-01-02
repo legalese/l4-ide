@@ -1,0 +1,65 @@
+-- In a #TRACE, the time after WAITUNTIL is any expression, as the time after
+-- the AT of an event is: it needs no brackets. The next line is the next event.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A NUMBER
+`the start` MEANS Day (Sep 1 2026)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`days later` n MEANS `the start` PLUS n
+
+GIVEN n IS A NUMBER
+      from IS A NUMBER
+GIVETH A NUMBER
+n `days after` from MEANS from PLUS n
+
+GIVETH A DEONTIC Person Action
+`the sale` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN 10
+
+-- Each of these waits until the deadline has passed, so each is a breach.
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL (Day (Sep 21 2026))
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL Day (Sep 21 2026)
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL OF Day (Sep 21 2026)
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL `the start` PLUS 20
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL `days later` 20
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL 20 `days after` `the start`
+
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL
+    `the start`
+      PLUS 20
+
+-- These wait until before the deadline, and Alice pays in time.
+#TRACE `the sale` AT `the start` WITH
+  WAITUNTIL Day (Sep 6 2026)
+  PARTY Alice DOES pay AT Day (Sep 7 2026)
+
+#TRACE `the sale` AT `the start` WITH
+  PARTY Bob DOES deliver AT `days later` 1
+  WAITUNTIL `the start` PLUS 2
+  WAITUNTIL `days later` 5
+  PARTY Alice DOES pay AT `days later` 6
+
+-- Outside a #TRACE, WAITUNTIL is applied like any other function.
+#EVAL EVALTRACE `the sale` `the start` (LIST (WAITUNTIL `the start`), (WAITUNTIL (`days later` 20)))
+#EVAL EVALTRACE `the sale` `the start` (map WAITUNTIL (LIST `the start`, `days later` 20))
+#EVAL EVALTRACE `the sale` `the start` (WAITUNTIL `the start` FOLLOWED BY EMPTY)

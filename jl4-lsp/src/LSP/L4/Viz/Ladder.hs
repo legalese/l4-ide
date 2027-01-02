@@ -161,7 +161,7 @@ data VizConfig = MkVizConfig
   , memberPhrases  :: !Bool
   -- ^ Say what a call of the prelude's @elem@ asks as a phrase ('memberPhrase',
   -- 'V.UBoolVar' @phrase@). Off by default. The phrase is in the editor's
-  -- drawing only ('LSP.L4.Actions.visualise' turns it on); the ladder in the
+  -- drawing only ('LSP.L4.Actions.vizConfigOf' turns it on); the ladder in the
   -- service's query plan has the call as it prints.
   , readBackByIdentity :: !Bool
   -- ^ Read a call of an operator back as the built-in's node only if its callee IS the built-in

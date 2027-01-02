@@ -1,0 +1,22 @@
+-- A branch can look at more than one item of a list. The check for branches
+-- that are never reached keeps the items apart: none of these gets a warning.
+
+DECLARE Outcome IS ONE OF Granted, Refused, Withdrawn
+
+GIVEN decisions IS A LIST OF Outcome
+GIVETH A STRING
+`what the last two decisions mean` MEANS
+  CONSIDER decisions
+  WHEN EMPTY THEN "no decision yet"
+  WHEN Granted FOLLOWED BY earlier THEN "granted"
+  WHEN Refused FOLLOWED BY EMPTY THEN "refused the first time"
+  WHEN Refused FOLLOWED BY (Granted FOLLOWED BY earlier) THEN "granted before, now refused"
+  WHEN Refused FOLLOWED BY (Refused FOLLOWED BY earlier) THEN "refused twice"
+  WHEN Refused FOLLOWED BY (Withdrawn FOLLOWED BY earlier) THEN "withdrawn, then refused"
+  WHEN Withdrawn FOLLOWED BY earlier THEN "withdrawn"
+
+#EVAL `what the last two decisions mean` EMPTY
+#EVAL `what the last two decisions mean` (LIST Refused)
+#EVAL `what the last two decisions mean` (LIST Refused, Granted)
+#EVAL `what the last two decisions mean` (LIST Refused, Refused)
+#EVAL `what the last two decisions mean` (LIST Refused, Withdrawn, Granted)
