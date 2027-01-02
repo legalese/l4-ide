@@ -73,6 +73,7 @@ library
     FileBrowser
     ExplorerPage
     Ledger
+    Ledger.Kept
     Ledger.Mcp
     Ledger.Service
     Ledger.Store.Config
@@ -174,6 +175,7 @@ test-suite jl4-service-test
     ImportRingSpec
     ImportUnderHeadingSpec
     IntegrationSpec
+    KeptContractsSpec
     L4Source
     LadderTruthSpec
     LedgerMcpSpec

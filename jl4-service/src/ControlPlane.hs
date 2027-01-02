@@ -25,7 +25,9 @@ import Compatibility (FnIface, ifaceFromFunction, ifaceFromSummary, detectBreaki
 import Compiler (compileBundle, computeVersion)
 import qualified Version
 import DeploymentLoader (triggerCompilationIfPending, withCompileMemoryLimit)
-import Ledger (refuseIfInstancesHeld, withCreationLock)
+import Ledger (refuseIfInstancesHeld, whyHeld, withCreationLock)
+import Ledger.Kept (KeptReport (..), keptUnderOtherRules, refusalText, reportFields)
+import Ledger.Service (LedgerService (..))
 import Logging (logInfo, logWarn)
 import Options (Options (..))
 import Shared (jsonError, encodeMetadataCache, visibleRefused)
@@ -33,8 +35,9 @@ import Types
 
 import Control.Applicative ((<|>))
 import Control.Concurrent.Async (async)
+import Control.Concurrent.MVar (withMVar)
 import Control.Concurrent.STM (atomically, modifyTVar', readTVar, readTVarIO, retry)
-import Control.Monad (when)
+import Control.Monad (forM_, unless, when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Reader (asks)
 import qualified Codec.Archive.Zip as Zip
@@ -105,6 +108,10 @@ data UpdateStatusResponse = UpdateStatusResponse
   , usRefusedExports :: ![RefusedExport]
   -- ^ On an applied job, the @\@export@s the deploy left out, and why. The
   -- deployment's own metadata carries the same list.
+  , usKeptContracts :: !(Maybe Aeson.Value)
+  -- ^ The contracts that a PUT put under other rules, or was refused for, and
+  -- the files that differ ('reportFields'). Left out when there is nothing of
+  -- the kind to say.
   }
   deriving stock (Show, Generic)
 
@@ -116,6 +123,7 @@ instance ToJSON UpdateStatusResponse where
     , "notices"      .= u.usNotices
     ] <> maybe [] (\e -> ["error" .= e]) u.usError
       <> (if null u.usRefusedExports then [] else ["refusedExports" .= u.usRefusedExports])
+      <> maybe [] (\k -> ["keptContracts" .= k]) u.usKeptContracts
 
 instance FromJSON UpdateStatusResponse where
   parseJSON = Aeson.withObject "UpdateStatusResponse" $ \o ->
@@ -126,6 +134,7 @@ instance FromJSON UpdateStatusResponse where
       <*> o Aeson..:? "error"
       <*> (o Aeson..:? "notices" Aeson..!= [])
       <*> o Aeson..:? "refusedExports" Aeson..!= []
+      <*> o Aeson..:? "keptContracts"
 
 -- | The control plane API for managing deployments.
 type ControlPlaneApi =
@@ -133,7 +142,7 @@ type ControlPlaneApi =
   :<|> "deployments" :> QueryParam "functions" Text :> QueryParam "scope" Text :> Get '[JSON] [DeploymentStatusResponse]
   :<|> "deployments" :> Capture "deploymentId" Text :> "updates" :> Capture "updateId" Text :> Get '[JSON] UpdateStatusResponse
   :<|> "deployments" :> Capture "deploymentId" Text :> QueryParam "functions" Text :> Get '[JSON] DeploymentStatusResponse
-  :<|> "deployments" :> Capture "deploymentId" Text :> MultipartForm Mem (MultipartData Mem) :> Verb 'PUT 202 '[JSON] DeploymentStatusResponse
+  :<|> "deployments" :> Capture "deploymentId" Text :> QueryParam "applyToKeptContracts" Bool :> MultipartForm Mem (MultipartData Mem) :> Verb 'PUT 202 '[JSON] DeploymentStatusResponse
   :<|> "deployments" :> Capture "deploymentId" Text :> DeleteNoContent
 
 -- | Combined handler for the control plane.
@@ -143,7 +152,7 @@ controlPlaneHandler vis =
   :<|> getDeploymentsHandler vis
   :<|> getUpdateStatusHandler vis
   :<|> getDeploymentHandler vis
-  :<|> putDeploymentHandler
+  :<|> putDeploymentHandler vis
   :<|> deleteDeploymentHandler
 
 -- | POST /deployments — create or overwrite a deployment.
@@ -213,9 +222,9 @@ postDeploymentHandler vis multipart = do
         throwError err400 { errBody = jsonError "Maximum deployment limit reached" }
       -- A POST with the id of a deployment the instance ledger holds
       -- instances of would put another contract under their rows, ungated
-      -- (OPERATIONAL-LOWERING-SPEC R-O5). Checked when the POST arrives: an
-      -- instance created while this job compiles is not looked for again.
-      refuseIfInstancesHeld deployId.unDeploymentId "overwritten by an ungated POST (PUT updates it through the compatibility check)"
+      -- (OPERATIONAL-LOWERING-SPEC R-O5). Asked when the POST arrives, and again
+      -- when its job is about to save, for an instance that was made meanwhile.
+      refuseIfInstancesHeld deployId.unDeploymentId overwritten
 
       now <- liftIO getCurrentTime
       let storedMeta = BundleStore.StoredMetadata
@@ -229,7 +238,7 @@ postDeploymentHandler vis multipart = do
             }
       jobId <- liftIO $ newJob env deployId
       _ <- liftIO $ async $
-        runDeployJob env deployId jobId sourceMap storedMeta mDesc Nothing
+        runDeployJob env deployId jobId sourceMap storedMeta mDesc Nothing False
       pure DeploymentStatusResponse
         { dsId = deployId.unDeploymentId
         , dsStatus = "compiling"
@@ -329,18 +338,25 @@ getUpdateStatusHandler vis deployIdText jobId = do
         , usDeploymentId = j.ujDeploymentId
         , usStatus = case j.ujStatus of
             JobCompiling      -> "compiling"
-            JobApplied _ _    -> "applied"
-            JobRejected _ _   -> "rejected"
+            JobApplied {}     -> "applied"
+            JobRejected {}    -> "rejected"
+            JobRefusedForKept {} -> "rejected"
         , usError = case j.ujStatus of
             JobRejected m _ -> Just m
+            JobRefusedForKept report _ -> Just (refusalText vis.showFiles report)
             _               -> Nothing
         , usNotices = case j.ujStatus of
-            JobApplied _ ns  -> ns
-            JobRejected _ ns -> ns
-            JobCompiling     -> []
+            JobApplied _ ns _ -> ns
+            JobRejected _ ns  -> ns
+            JobRefusedForKept _ ns -> ns
+            JobCompiling      -> []
         , usRefusedExports = case j.ujStatus of
-            JobApplied rs _ -> visibleRefused vis rs
-            _               -> []
+            JobApplied rs _ _ -> visibleRefused vis rs
+            _                 -> []
+        , usKeptContracts = reportFields vis.showFiles <$> case j.ujStatus of
+            JobApplied _ _ kept -> kept
+            JobRefusedForKept report _ -> Just report
+            _                   -> Nothing
         }
     _ -> throwError err404
 
@@ -349,8 +365,13 @@ getUpdateStatusHandler vis deployIdText jobId = do
 -- Enforces the backwards-compatibility gate. Runs as an async job (202
 -- + updateId to poll); the old version keeps serving and nothing is
 -- persisted or swapped unless the new bundle compiles and is compatible.
-putDeploymentHandler :: Text -> MultipartData Mem -> AppM DeploymentStatusResponse
-putDeploymentHandler deployIdText multipart = do
+--
+-- While the instance ledger keeps a contract of the deployment, an update that
+-- differs in any rule file is a 409 before anything is compiled, unless the
+-- caller insists with @applyToKeptContracts=true@, as a query parameter or a
+-- field of the upload ("Ledger.Kept"). The job asks again before it saves.
+putDeploymentHandler :: Visibility -> Text -> Maybe Bool -> MultipartData Mem -> AppM DeploymentStatusResponse
+putDeploymentHandler vis deployIdText mInsist multipart = do
   env <- asks id
   let deployId = DeploymentId deployIdText
 
@@ -358,6 +379,7 @@ putDeploymentHandler deployIdText multipart = do
     [("deploymentId", toJSON deployIdText)]
 
   validateDeploymentId deployIdText
+  insist <- (fromMaybe False mInsist ||) <$> extractInsist multipart
 
   -- Must already exist. Capture its description (so a source-only PUT
   -- preserves it) and its current interface (for the compat gate).
@@ -378,6 +400,16 @@ putDeploymentHandler deployIdText multipart = do
   sourceMap <- extractSourcesFromMultipart multipart
   let mDesc = extractDescription multipart <|> existingDesc
 
+  unless insist $
+    liftIO (keptUnderOtherRules env.ledger env.bundleStore deployIdText sourceMap) >>= mapM_ \report -> do
+      liftIO $ logWarn env.logger "Deployment update refused: it has kept contracts"
+        [("deploymentId", toJSON deployIdText), ("keptContracts", reportFields False report)]
+      -- not known which contracts there are: a 503, as for a DELETE
+      throwError (either (const err503) (const err409) report.contracts)
+        { errBody = Aeson.encode (Aeson.object
+            ["error" .= refusalText vis.showFiles report, "keptContracts" .= reportFields vis.showFiles report])
+        , errHeaders = [("Content-Type", "application/json")] }
+
   now <- liftIO getCurrentTime
   let version = computeVersion sourceMap
       storedMeta = BundleStore.StoredMetadata
@@ -390,7 +422,7 @@ putDeploymentHandler deployIdText multipart = do
   jobId <- liftIO $ newJob env deployId
   _ <- liftIO $ async $
     runDeployJob env deployId jobId sourceMap storedMeta mDesc
-      (Just (fromMaybe [] mOldIfaces))
+      (Just (fromMaybe [] mOldIfaces)) insist
   pure DeploymentStatusResponse
     { dsId = deployId.unDeploymentId
     , dsStatus = "compiling"
@@ -469,6 +501,13 @@ setJob env jobId st = do
 --
 -- @mGate@: 'Just' old interfaces ⇒ enforce the compat gate (PUT);
 -- 'Nothing' ⇒ ungated (POST create/overwrite).
+--
+-- Whether a contract is kept is asked here too, last, and under the lock that
+-- an instance is made under, so that none is made between the answer and the
+-- new rules. An event takes no such lock: one that is being decided while an
+-- update that the caller insisted on goes live can have been decided under the
+-- old rules, and is read under the new ones from then on, like all that came
+-- before it.
 runDeployJob
   :: AppEnv
   -> DeploymentId
@@ -477,8 +516,9 @@ runDeployJob
   -> BundleStore.StoredMetadata
   -> Maybe Text                  -- ^ description to stamp into metadata
   -> Maybe [FnIface]             -- ^ compat gate (PUT) or Nothing (POST)
+  -> Bool                        -- ^ insist: a PUT goes live over kept contracts too
   -> IO ()
-runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate = do
+runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate insist = do
   let cfg = env.options
       compileTimeoutMicros = cfg.compileTimeout * 1_000_000
       -- The limit is lifted when the compile ends: everything below runs on
@@ -521,7 +561,7 @@ runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate = do
         (_:_) ->
           reject notices $ "Update rejected — it would break existing integrations: "
                      <> Text.intercalate "; " breaking
-        [] -> do
+        [] -> unlessKept (reject notices) (setJob env jobId . (`JobRefusedForKept` notices)) \kept -> do
           -- Compute the deployment version from the previously-deployed
           -- metadata (read live from the registry — the old deployment keeps
           -- serving until we swap below). RUNNING bumps on every applied
@@ -570,16 +610,37 @@ runDeployJob env deployId jobId sourceMap storedMeta mDesc mGate = do
                 ]
           atomically $ modifyTVar' env.deploymentRegistry $
             Map.insert deployId (DeploymentReady fns meta)
-          setJob env jobId (JobApplied meta.metaRefusedExports notices)
+          setJob env jobId (JobApplied meta.metaRefusedExports notices kept)
+          forM_ kept \report ->
+            logWarn env.logger "New rules applied to kept contracts, because the caller insisted"
+              [ ("deploymentId", toJSON deployId.unDeploymentId)
+              , ("jobId", toJSON jobId)
+              , ("keptContracts", reportFields False report)
+              ]
           logInfo env.logger "Deploy job applied"
             [ ("deploymentId", toJSON deployId.unDeploymentId)
             , ("jobId", toJSON jobId)
             , ("defaultsChanged", toJSON (length notices))
             ]
+ where
+  did = deployId.unDeploymentId
+  unlessKept refuseOverwrite refuseUpdate goLive = locked case mGate of
+    Nothing -> whyHeld env did overwritten >>= maybe (goLive Nothing) (refuseOverwrite . snd)
+    Just _ -> keptUnderOtherRules env.ledger env.bundleStore did sourceMap >>= \case
+      Just report | not insist -> do
+        logWarn env.logger "Deploy job refused: the deployment has kept contracts"
+          [("deploymentId", toJSON did), ("jobId", toJSON jobId), ("keptContracts", reportFields False report)]
+        refuseUpdate report
+      kept -> goLive kept
+  locked act = maybe act (\ldg -> withMVar ldg.creationLock (const act)) env.ledger
 
 -- ----------------------------------------------------------------------------
 -- Helpers
 -- ----------------------------------------------------------------------------
+
+-- | What a @POST@ would do to a deployment that is there, for the refusal.
+overwritten :: Text
+overwritten = "overwritten by an ungated POST (PUT updates it through the compatibility check)"
 
 -- | Parse the BREAKING and RUNNING components out of a
 -- @MAJOR.BREAKING.RUNNING@ deployment-version string. Returns @(0, 0)@ for an
@@ -712,6 +773,15 @@ extractDescription multipart =
            then Nothing
            else Just (Text.take maxDescriptionLength trimmed)
     Left _ -> Nothing
+
+-- | The field @applyToKeptContracts@ of the upload: @true@ or @false@, and
+-- @false@ when it is absent or empty. Anything else is a 400, so that a slip is
+-- not taken for a no.
+extractInsist :: MultipartData Mem -> AppM Bool
+extractInsist multipart = case Text.toLower . Text.strip <$> lookupInput "applyToKeptContracts" multipart of
+  Right "true" -> pure True
+  Right t | t `notElem` ["false", ""] -> throwError err400 { errBody = jsonError "applyToKeptContracts is true or false" }
+  _ -> pure False
 
 -- | The operator-supplied description currently associated with a
 -- deployment state, if any. Used to preserve the description across a

@@ -58,7 +58,13 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
 - B10. Rows outlast a restart or a kill, in `ledger.sqlite3` beside the deployments.
 - B11. While a deployment has an instance, even a finished one, `DELETE`, and `POST` with other rules, are 409.
   Nor may `PUT` change the rules under one silently.
-  Ours does (#1632): with 200 for 100, a fulfilled sale owed its payment again.
+  Ours did (#1632): with 200 for 100, a fulfilled sale owed its payment again, and the answer said nothing.
+  Since 2027-01-02, with the change for #1632, a `PUT` is 409 while a contract is kept and any `.l4` file of the deployment differs as text, a comment included; the answer has the contracts and the files that differ.
+  Nothing is worked out about which contracts would come to another answer: a comparison that tried missed a case three times, the last a second name given with `AKA`.
+  With `applyToKeptContracts=true` it is applied, and every contract, its past too, is read under the new rules; the answer and the log name them.
+  It is asked again under the lock that an instance is made under, just before the new rules are saved; so it is for a `POST`.
+  Not covered: a library that comes with a new version of the service, files edited in the store by hand, and an instance made by another process on the same store in the last moment.
+  Tested in `jl4-service/test/KeptContractsSpec.hs`.
 - B12. No request lists or removes an instance.
 
 When `main` has `COMMIT`: an event that leads to one counts now, whatever it claims.
@@ -81,6 +87,7 @@ The better mend, not built: run each event on the day on which it was told, whic
    To refuse it means that the timely buyer is in breach because somebody else reported first.
    Neither is built: ours has her in breach without Bob too.
 2. Which rules does a running contract keep after a `PUT` (B11)?
+   Decided by Claude 2027-01-02, pending Meng's review: the ones it was made under, which is not built; until then a `PUT` of other rules is refused unless the caller insists (D-O9).
 
 ### Who decided, and what it needs
 

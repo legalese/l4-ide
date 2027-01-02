@@ -111,7 +111,7 @@ Manage deployment lifecycle.
 | `GET`    | `/deployments`                    | List all deployments (`?functions=simple\|full\|none`, `?scope=id`)                                   |
 | `GET`    | `/deployments/{id}`               | Get the **live** deployment status (`?functions=simple\|full\|none`; triggers compilation if pending) |
 | `GET`    | `/deployments/{id}/updates/{job}` | Poll an async deploy/update job (see below)                                                           |
-| `PUT`    | `/deployments/{id}`               | Update an existing deployment, enforcing the backwards-compatibility gate                             |
+| `PUT`    | `/deployments/{id}`               | Update an existing deployment, behind the compatibility gate (`?applyToKeptContracts=true`, below)    |
 | `DELETE` | `/deployments/{id}`               | Remove a deployment                                                                                   |
 
 Deployment states: `pending` (lazy-load, not yet compiled), `compiling` (compilation in progress), `ready` (compiled and serving), `failed` (compilation error stored). `GET /deployments/{id}` always reflects the **live** deployment only — an in-flight `POST`/`PUT` never changes it.
@@ -136,7 +136,17 @@ Its one kind of notice, `default-changed`, reported a published default that an 
 
 While the [instance ledger](#instance-ledger) holds instances of a deployment, `DELETE` and an overwriting `POST` are refused with `409`, naming the instances, and with `503` when the ledger's store cannot say whether it holds any.
 A `POST` of the same bytes is no overwrite and is still answered `ready`.
-`PUT` is not refused: it changes the rule the instances replay against, which is an open question.
+
+**A `PUT` is refused while the ledger holds an instance, a finished one included, and any `.l4` file differs from what is deployed**, because every instance is read under the live rules, its past too.
+The ordinary way is to deploy the new rules under another id; the instances then go on under the old one.
+The answer is `409` at once, without a job (`503` when the ledger's store cannot say which instances it holds); nothing is saved.
+Files are compared as text: a comment is enough, and the service does not work out which instances would come to another answer.
+`error` says it for a person, and `keptContracts` has `held`, `instances` (the first 100), `files` with the first lines that differ, and `notKnown` for what could not be read.
+`applyToKeptContracts=true`, as a query parameter or a field of the upload, applies the update all the same; the job's `keptContracts` and the log then name the instances.
+Insisting does not pass the compatibility gate.
+The job asks again before it saves, so an instance that was made while the update compiled makes the job `rejected`, with the same fields.
+A library that comes with a new version of this service is not compared.
+[New rules for a deployment with contracts](../doc/reference/regulative/ledger.md#new-rules-for-a-deployment-with-contracts) has an example, and every way in which the rules of a deployment can change.
 
 **An annotation line the compiler ignores is a compile failure here.** `l4 check` and the editor lex an `@name` that is none of the annotations L4 knows as a comment and warn about it, so that a file written for a newer L4 still opens. A deployment is what this service publishes, and a misspelt `@export` is a rule that silently is not, so a deploy (`POST` or `PUT`) of a bundle that holds one is `rejected`, with the file, the line and the column, and the warning's own text, which names the annotation and suggests the known one. The same goes for a known annotation without the form it needs, such as a bare `@lang`. A service older than the file it is given therefore refuses an annotation it cannot honour, and names it. This is what the service always did with such a line, as a lexer error, now with a better message; nothing already stored can hold one, so a restart refuses nothing it accepted before. Each ignored line is also logged at warn level (`Ignored annotation`, with the deployment and the file).
 
