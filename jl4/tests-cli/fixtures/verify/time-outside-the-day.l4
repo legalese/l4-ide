@@ -1,0 +1,60 @@
+-- A TIME need not be within one day, nor its seconds below 60. TOTIME reads a
+-- leap second, after any minute, and TIME_FROM_SERIAL takes any number.
+IMPORT prelude
+
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is a leap second` t IF TIME_SECOND t AT LEAST 60
+
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is a leap second at noon` t IF TIME_SECOND t AT LEAST 60 AND TIME_HOUR t EQUALS 12
+
+GIVEN m IS A MAYBE TIME
+GIVETH A BOOLEAN
+DECIDE `is perhaps a leap second` m IF
+  CONSIDER m
+    WHEN JUST t THEN TIME_SECOND t AT LEAST 60
+    OTHERWISE FALSE
+
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is within the day` t IF TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1
+
+-- two times with one serial number
+GIVEN t IS A TIME
+      u IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is another with the same serial` t u IF NOT (t EQUALS u) AND TIME_SERIAL t EQUALS TIME_SERIAL u
+
+GIVEN t IS A TIME
+GIVETH A STRING
+`the kind of second` t MEANS
+  BRANCH
+    IF TIME_SECOND t LESS THAN 60 THEN "ordinary second"
+    IF TIME_SECOND t AT LEAST 60  THEN "leap second"
+    OTHERWISE "none"
+
+-- there is no such hour all the same, but where the hour passes 64 bits, some 10^17 days away, `l4 run` gives a wrong one (#1658)
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is at hour 24` t IF TIME_HOUR t AT LEAST 24
+
+GIVEN t IS A TIME
+GIVETH A BOOLEAN
+DECIDE `is at minute 60` t IF TIME_MINUTE t AT LEAST 60
+
+GIVEN s IS A STRING
+GIVETH A TIME
+`the time` s MEANS fromMaybe (TIME_FROM_HMS 0 0 0) (TOTIME s)
+
+#EVAL `is a leap second` (`the time` "23:59:60")
+#EVAL `is a leap second at noon` (`the time` "12:30:60")
+#EVAL `is perhaps a leap second` (TOTIME "12:30:60")
+#EVAL `is within the day` (TIME_FROM_SERIAL 1.5)
+#EVAL `is within the day` (TIME_FROM_SERIAL (0 MINUS 0.5))
+#EVAL `is another with the same serial` (`the time` "12:30:60") (TIME_FROM_HMS 12 31 0)
+#EVAL `the kind of second` (`the time` "23:59:60")
+#EVAL TIME_HOUR (TIME_FROM_SERIAL 1.5)
+#EVAL TIME_SECOND (TIME_FROM_SERIAL 1)
+#EVAL `is a leap second` (TIME_FROM_SERIAL 1)

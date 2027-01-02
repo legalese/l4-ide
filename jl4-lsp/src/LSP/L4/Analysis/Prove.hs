@@ -1007,7 +1007,15 @@ bySolver desk chain q ob said0 = do
     <> [ if allRead then whereItAnswers else "wherever the rules answer, and no value they build has a part that REFUSEs" | ob.obRefuses ]
 
   onward = \case
-    GotSat pairs -> either (\why -> searched (Unknown why [])) (replay (saysOf pairs)) (point pairs)
+    -- a value that cannot be written may not be the only one
+    GotSat pairs -> case point pairs of
+      Right p -> replay (saysOf pairs) p
+      Left why -> others inOtherValues
+       where
+        others [] = searched (Unknown why [])
+        others (values : more) = among values >>= \case
+          GotSat pairs' | Right p <- point pairs' -> replay (saysOf pairs') p
+          _ -> others more
     NoAnswer why -> searched (Unknown why (slow why <> open))
     Unreadable why -> pure (Defect why)
     GotUnsat -> proof Proved
@@ -1112,12 +1120,14 @@ bySolver desk chain q ob said0 = do
   easiest same start
     | all (isPlain . snd) (fst start) = simplest desk q same start
     | otherwise = do
-        let easy = ob { obPreamble = ob.obPreamble <> [ SList [Atom "assert", x] | x <- inPlainValues ob ] }
-        out <- chain.chFirst.solverRun (min 2 cfg.timeout) (scriptText easy (if ob.obDeep then Within else Anywhere) q.range q.text)
-        again <- case readReply False ob out of
+        again <- among inPlainValues >>= \case
           GotSat pairs | Right p <- point pairs -> fmap (p,) . same <$> evalFor allowed p
           _ -> pure Nothing
         simplest desk q same (fromMaybe start again)
+
+  -- the same question, of these values only
+  among values = readReply False ob <$> chain.chFirst.solverRun (min 2 cfg.timeout)
+    (scriptText ob { obPreamble = ob.obPreamble <> [ SList [Atom "assert", x] | x <- values ob ] } (if ob.obDeep then Within else Anywhere) q.range q.text)
 
   exact = null ob.obGaps && not ob.obCautious
   unreadable ty = Reason ("a rule here reads a value of the type " <> ty <> ", which there is no way to try") Nothing

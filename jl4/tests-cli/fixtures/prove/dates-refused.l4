@@ -48,7 +48,7 @@ GIVETH A NUMBER
 #ASSERT `the month of the first link` c AT LEAST 1
 
 -- unknown: nor is the sort TIME
-#ASSERT (DATE_DAY d AT LEAST 1) AND `the hour of` t AT LEAST 0
+#ASSERT (DATE_DAY d AT LEAST 1) AND `the hour of` t LESS THAN 24
 
 -- unknown: the rule `Date` counts the days before a month with, called on its own, calls
 -- itself once for each month: recursion, and refused as it is
