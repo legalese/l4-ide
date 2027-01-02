@@ -696,6 +696,15 @@ spec bin = describe "l4 verify" $ do
     counts [] `shouldReturn` [3, 1]
     counts ["--no-coalesce-atoms"] `shouldReturn` [1, 0]
 
+  it "shows a finding in the words that stand at its place, and says what is so of a case" $ withZ3 $
+    forM_ saidTable \(name, expected) -> do
+      (_, env) <- verifyJson ["--fixed-now", "2026-01-01T12:00:00Z", verifyFixture name]
+      let said = [ (line', column, condition, message)
+                 | d <- arrayAt "decisions" env, f <- arrayAt "findings" d
+                 , Just at <- [field "at" f], Just line' <- [intAt "line" at], Just column <- [intAt "column" at]
+                 , Just condition <- [stringAt "condition" f], Just message <- [stringAt "message" f] ]
+      (name, said) `shouldBe` (name, expected)
+
   it "quotes a condition up to a comment, and not up to a -- inside a string" $ do
     (_, sout, _) <- l4 ["verify", "--color", "never", verifyFixture "comment-in-string"]
     sout `shouldSatisfy` ("s EQUALS \"x--y\" AND b AND NOT s EQUALS \"x--y\"" `isInfixOf`)
@@ -752,6 +761,13 @@ comparedFindingsTable =
       , ("`the most a lawyer is paid of`", "never-reached"), ("`the nested fee`", "never-reached")
       , ("`the sign for`", "never-reached") ])
   , ("clauses-read-twice", [("`a case that is never met`", "never-reached"), ("`an alternative that is never met`", "dead-branch")])
+  , ("case-after-an-error", [ (rule, "never-reached") | rule <- ["`the desk for`", "`the door for`", "`the hall for`", "`the queue for`"] ])
+  , ("case-never-true",
+      [ ("`is old`", "dead-branch"), ("`is small`", "dead-branch"), ("`is warm`", "dead-branch")
+      , ("`is warm, one case less`", "unreachable-outcome"), ("`may pass`", "dead-branch") ])
+  , ("clause-names",
+      [ ("`is in range`", "dead-branch"), ("`is in range`", "vacuous-guard"), ("`is let in`", "dead-branch")
+      , ("`may go`", "dead-branch"), ("`may go`", "vacuous-guard"), ("`the band of`", "never-reached") ])
   , ("clause-table", [("`either rule by hand`", "dead-branch"), ("`either rule`", "dead-branch")])
   , ("definitions-in-a-chain", [])
   , ("numbers",
@@ -794,10 +810,45 @@ evaluatedTable =
   , ("two-values-of-one-name", ["33", "33", "33", "1", "1", "TRUE", "TRUE"])
   ]
 
+-- | Where each finding of a fixture is, its condition, which is the text at that
+-- place wherever there is one, and what it says.
+saidTable :: [(String, [(Int, Int, String, String)])]
+saidTable =
+  [ ("clause-names",
+      [ (14, 40, "y", dead)
+      , (22, 68, "y AT LEAST 5", dead)
+      , (22, 31, "x LESS THAN 5", "already implied by the conditions beside it, so it excludes nothing")
+      , (29, 85, "(m PLUS 1) TIMES 2 EQUALS (4) AND m EQUALS 3", dead)
+      , (29, 26, "k EQUALS green", covered)
+      , (29, 44, "NOT (k EQUALS red OR k EQUALS blue)", covered)
+      , (44, 29, "age AT LEAST limit", "the cases before it take every input that meets this test, so this case is never reached") ])
+  , ("case-never-true",
+      [ (12, 5, "c EQUALS blue AND c EQUALS red", neverTrue)
+      , (19, 3, "c EQUALS red OR NOT c EQUALS red", "TRUE for every input: its conditions do not affect the answer")
+      , (27, 5, "n AT LEAST 10 AND n LESS THAN 5", neverTrue)
+      , (29, 5, "NOT n AT LEAST 10 AND NOT n AT LEAST 5 AND n EQUALS 7", neverTrue)
+      , (36, 30, "n EQUALS 0 AND NOT (0 LESS THAN 1 OR c EQUALS red)", neverTrue)
+      , (46, 5, "NOT n AT LEAST 18 AND n AT LEAST 65", notReached)
+      , (47, 5, "NOT n AT LEAST 18 AND NOT n AT LEAST 65 AND n AT LEAST 70 AND n LESS THAN 80", notReached) ])
+  , ("case-after-an-error",
+      [ (20, 8, "l EQUALS charity", "every input that meets this test stops the rule first, with an error or a refusal, so this case is never reached")
+      , (29, 8, "NOT l EQUALS trader", "every input that meets this test is taken by a case before it, or stops the rule first, with an error or a refusal, so this case is never reached")
+      , (39, 8, "l EQUALS charity", "the cases before it take every input that meets this test, so this case is never reached")
+      , (49, 8, "l EQUALS charity", "every input that comes to these cases and meets this test stops the rule first, with an error or a refusal, so this case is never reached") ])
+  ]
+ where
+  dead = "can never hold here; the rule reads the same without it"
+  covered = "already covered by the alternatives beside it, so it admits nothing new"
+  neverTrue = "this case never makes the rule TRUE; the rule reads the same with FALSE as its answer"
+  notReached = "no input gets to this case; the rule reads the same without it"
+
 -- | The results of the files whose rules have a part that seems to do nothing.
 neededTable :: [(String, [String])]
 neededTable =
-  [ ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
+  [ ("case-after-an-error", ["no answer", "\"first\"", "no answer", "\"first\"", "\"first\"", "no answer", "\"any\""])
+  , ("case-never-true", ["FALSE", "TRUE", "FALSE", "FALSE", "FALSE"])
+  , ("clause-names", ["FALSE", "TRUE", "TRUE", "TRUE", "\"old\""])
+  , ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
   , ("keeps-from-an-error", concat [ [answer, "no answer"] | answer <- ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"] ])
   , ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
   , ("true-where-it-answers", ["no answer", "no answer", "no answer", "TRUE"])

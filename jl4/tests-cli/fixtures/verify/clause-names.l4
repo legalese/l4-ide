@@ -1,0 +1,50 @@
+-- Each clause of a rule gives the inputs names of its own.
+-- A finding is shown in the words that stand at its own place, and not in those of
+-- an earlier clause, where the same name can be another input.
+
+DECLARE Colour IS ONE OF red, blue, green
+
+-- In the second clause y can never hold beside NOT y. Without x, which stands
+-- after it, the second answer below would be FALSE.
+GIVEN `the case` IS A NUMBER
+      `has paid` IS A BOOLEAN
+      `is a member` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is let in` 1 x y IF x AND y
+DECIDE `is let in` n y x IF NOT y AND (y OR x)
+
+-- ... and with no number in its first clause but the second input's.
+GIVEN n IS A NUMBER
+      a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is in range` 1 x y IF x AT LEAST 5 AND y AT LEAST 5
+DECIDE `is in range` n y x IF x LESS THAN 5 AND y LESS THAN 3 AND (y AT LEAST 5 OR x LESS THAN 4)
+
+-- A condition with brackets in it, and one that ends with a bracket around it.
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `may go` red 1 IF FALSE
+DECIDE `may go` k   m IF k EQUALS green OR NOT (k EQUALS red OR k EQUALS blue) OR ((m PLUS 1) TIMES 2 EQUALS (4) AND m EQUALS 3)
+
+-- The same input under one name in the test of a case, and another in a local rule.
+GIVEN n IS A NUMBER
+GIVETH A STRING
+`the band of` n MEANS
+  BRANCH
+    IF n AT LEAST 65      THEN "old"
+    IF `is over` 70 n     THEN "very old"
+    IF n AT LEAST 18      THEN "grown up"
+    OTHERWISE "young"
+ WHERE
+  GIVEN limit IS A NUMBER
+        age IS A NUMBER
+  GIVETH A BOOLEAN
+  `is over` limit age MEANS age AT LEAST limit
+
+#EVAL `is let in` 1 FALSE TRUE
+#EVAL `is let in` 2 FALSE TRUE
+#EVAL `is in range` 2 1 3
+#EVAL `may go` green 1
+#EVAL `the band of` 71

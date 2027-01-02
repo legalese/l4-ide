@@ -443,7 +443,7 @@ analyseDecide silentIn askAbout mayRefuse mayNotAnswer cfg source tc inputs call
     | cfg.coalesceAtoms = rewriting draw answers body0 body told space
     | otherwise = \_ _ -> Nothing
   known meanings space silent = Known
-    { knLabels = spaceLabels source space
+    { knWords = wordsOf source
     , knDefs = meanings.cmDefs
     , knListed = meanings.cmListed
     , knRefusals = silent <> Map.keysSet (Map.filter isRefusal space.spAtoms)
@@ -492,10 +492,9 @@ analyseDecide silentIn askAbout mayRefuse mayNotAnswer cfg source tc inputs call
       | null cases = skipped (NoConditions False)
       | sum (map (nodeCount cfg.maxNodes) tests) > cfg.maxNodes = tooBig
       | otherwise = do
-          let space = meanings.cmSpace
           silent <- silentIn (asked meanings space)
-          (findings, unclear) <- checking meanings space silent (neverReached (known meanings space silent) read')
-          pure $ report meanings space Analysis
+          (findings, unclear) <- checking meanings space silent (neverReached (known meanings space silent) tests')
+          pure $ report meanings meanings.cmSpace Analysis
             { anAtoms = length (concatMap atomsOf tests)
             , anAtomClasses = length (spaceOrder space1)
             , anNodes = sum (map (nodeCount cfg.maxNodes) tests)
@@ -504,10 +503,11 @@ analyseDecide silentIn askAbout mayRefuse mayNotAnswer cfg source tc inputs call
             , anSilent = False
             } unclear
      where
-      (drawnCases, reading1) = runState (traverse (traverse (\e -> (testStart e,) <$> skeletonOf False e)) cases) reading0
+      (drawnCases, reading1) = runState (traverse (traverse (\e -> (e,) <$> skeletonOf False e)) cases) reading0
       tests = concatMap (map snd . toList) drawnCases
-      (read', space1) = runState (traverse (traverse (traverse (\n -> state (`toBool` n)))) drawnCases) (emptySpace cfg.coalesceAtoms)
-      meanings = fst (meaningsIn space1 reading1)
+      (read', space1) = runState (traverse (traverse (\(e, n) -> (e,) . (`Drawn` n) <$> state (`toBool` n))) drawnCases) (emptySpace cfg.coalesceAtoms)
+      (meanings, reading2) = meaningsIn space1 reading1
+      (tests', (_, space)) = runState (traverse (traverse (\(e, drawn) -> Test (testStart e) drawn <$> whereItAnswers mayNotAnswer e)) read') (reading2, meanings.cmSpace)
 
 -- | A rule drawn: its names told apart, and then its skeleton.
 drawnFrom :: Bool -> Expr Resolved -> State Reading Node
@@ -566,12 +566,26 @@ toBool sp0 n0 = runState (go n0) sp0
     SConst False -> pure FFalse
     SAtom _ a -> FVar <$> state \sp -> varFor sp a
 
--- | Each variable's label: the atom in its author's words where the source
--- can be read, else as printed.
-spaceLabels :: Maybe Text -> Space -> Map Int Text
-spaceLabels source sp = Map.map atomText sp.spAtoms
+-- | An atom in its author's words, as they stand at its own place, where the
+-- source can be read, else as printed. One condition can be written in other words
+-- elsewhere: each clause of a rule gives the inputs names of its own.
+wordsOf :: Maybe Text -> Atom -> Text
+wordsOf source a = oneLine (fromMaybe (prettyLayout a.expr) (source >>= \src -> writtenWords src a.expr))
+
+-- | A formula that was read off this part of a drawing, each variable with the
+-- words of its atom there.
+inWords :: (Atom -> Text) -> Node -> Formula Int -> Formula (Int, Text)
+inWords wording = go
  where
-  atomText a = oneLine (fromMaybe (prettyLayout a.expr) (source >>= \src -> writtenText src a.expr))
+  go n e = case (n.skel, e) of
+    (SAnd xs, FAnd es) -> FAnd (zipWith go xs es)
+    (SOr xs, FOr es) -> FOr (zipWith go xs es)
+    (SNot x, FNot e') -> FNot (go x e')
+    (SImplies a b, FImplies p q) -> FImplies (go a p) (go b q)
+    -- a scope and a requirement that nobody in it meets
+    (SImplies a b, FAnd [p, q]) -> FAnd [go a p, go b q]
+    (SAtom _ a, FVar v) -> FVar (v, wording a)
+    _ -> (\v -> (v, tshow v)) <$> e
 
 ----------------------------------------------------------------------------
 -- Calls to other rules
@@ -880,7 +894,7 @@ lowerFormula defs = lower expanded
     FImplies x y -> BDQ.BOr [BDQ.BNot (lower var x), lower var y]
   expanded v = maybe (BDQ.BVar v) (lower BDQ.BVar) (Map.lookup v defs)
 
-varsOf :: Formula Int -> [Int]
+varsOf :: Formula v -> [v]
 varsOf = \case
   FTrue -> []
   FFalse -> []
@@ -915,7 +929,7 @@ data Met
 
 -- | What is known of one decision's atoms.
 data Known = Known
-  { knLabels    :: Map Int Text
+  { knWords     :: Atom -> Text
   , knDefs      :: Map Int (Formula Int)
     -- ^ 'cmDefs'
   , knListed    :: Set Int
@@ -997,23 +1011,25 @@ settled asking order checks = go 0 (Checking (BDQ.newSatSession order) Set.empty
       then pure (found, unclear')
       else go unclear' after { ckImpossible = after.ckImpossible <> Set.fromList answers.impossible }
 
-mkFinding :: Known -> Text -> Bool -> Text -> Formula Int -> Maybe SrcPos -> Maybe SrcPos -> Text -> Finding
-mkFinding kn kind sign site e writtenAt lookAt message =
+mkFinding :: Known -> Text -> Bool -> Text -> Node -> Formula Int -> Maybe SrcPos -> Maybe SrcPos -> Text -> Finding
+mkFinding kn kind sign site node e0 writtenAt lookAt message =
   Finding
     { findingKind = kind
     , findingSite = site
-    , findingAtoms = [ stripBackticks (label u) | u <- nubOrd (varsOf e) ]
+    , findingAtoms = [ stripBackticks said | (_, said) <- conditions ]
     , findingMessage = message <> readsThroughConstants
     , findingWrittenAt = writtenAt
     , findingAt = writtenAt <|> lookAt <|> kn.knRuleAt
-    , findingCondition = clipText 160 (renderCondition label e)
+    , findingCondition = clipText 160 (renderCondition snd e)
     , findingPlace = Nothing
     , findingPart = Nothing
     , findingConstants = readsThroughConstants
     , findingOnce = False
     }
  where
-  label u = Map.findWithDefault (tshow u) u kn.knLabels
+  e = inWords kn.knWords node e0
+  -- each once, as it is first written there
+  conditions = nubOrdOn fst (varsOf e)
   -- A sentence naming each constant read through inside the reported
   -- condition whose value, read where it stands, is the finding's sign: FALSE
   -- for a finding that something can never hold, TRUE for one that something
@@ -1021,13 +1037,13 @@ mkFinding kn kind sign site e writtenAt lookAt message =
   -- meant, and this lets a reader see that the cause may be the constant.
   readsThroughConstants =
     mconcat
-      [ " (it reads through " <> label v
+      [ " (it reads through " <> said
           <> (if Set.member v kn.knListed then ", which is the constant " else ", whose meaning is ")
           <> literalText b <> ")"
-      | v <- nubOrd (varsOf e)
+      | (v, said) <- conditions
       , Just meaning <- [Map.lookup v kn.knDefs]
       , Just b <- [constantMeaning meaning]
-      , any (\positive -> (b == positive) == sign) (Map.findWithDefault [] v (polarities e))
+      , any (\positive -> (b == positive) == sign) (Map.findWithDefault [] v (polarities e0))
       ]
   polarities :: Formula Int -> Map Int [Bool]
   polarities = go True
@@ -1090,15 +1106,23 @@ casesOf written body = do
           [Cases [ (test, choices test, choices b) | (test, b) <- rows.grRows ] (maybe [] choices rows.grOtherwise)]
       | otherwise -> concatMap choices (toListOf (gplate @(Expr Resolved)) x)
 
+-- | The test of a case: where it is written, what it is, and where it gives a
+-- value ('whereItAnswers').
+data Test = Test
+  { tsStart :: Maybe SrcPos
+  , tsDrawn :: Drawn
+  , tsGives :: Formula Int
+  }
+
 -- | The cases no input gets to: none meets the test there, or every one that
--- does was taken by a case before it. An @OTHERWISE@ no input gets to is not
+-- does was taken by a case before it, or stopped the rule there. An @OTHERWISE@ no input gets to is not
 -- one of them: it is how a rule says that its cases are all there are.
 --
 -- A local definition that is used twice is read twice, and so is a clause that
 -- there is more than one way to get to. Its case is never reached only if no
 -- use of it gets there, and is then reported once. A case whose place in the
 -- text cannot be told may be reached in another copy, so nothing is said of it.
-neverReached :: Known -> [Cases (Maybe SrcPos, Formula Int)] -> Checks [Finding]
+neverReached :: Known -> [Cases Test] -> Checks [Finding]
 neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 ..] cases0)
  where
   reported met = nubOrdOn (.findingWrittenAt)
@@ -1106,25 +1130,41 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
    where reached = Set.fromList [ start | (Just start, Nothing) <- met ]
 
   -- where each test met is written, and what is wrong with it there
-  go :: Text -> [Formula Int] -> (Int, Cases (Maybe SrcPos, Formula Int)) -> Checks [(Maybe SrcPos, Maybe Finding)]
+  go :: Text -> [Formula Int] -> (Int, Cases Test) -> Checks [(Maybe SrcPos, Maybe Finding)]
   go within ctx (n, Cases arms rest) = do
     let site = within <> ".choice[" <> tshow n <> "]"
-        failed = [ FNot test | ((_, test), _, _) <- arms ]
-    each <- for (zip3 [0 :: Int ..] arms (inits failed)) \(i, ((start, test), within', inner), before) -> do
+        failed = [ FNot t.tsDrawn.dBody | (t, _, _) <- arms ]
+    each <- for (zip3 [0 :: Int ..] arms (inits [ t | (t, _, _) <- arms ])) \(i, (t, within', inner), earlier) -> do
       let here = site <> ".case[" <> tshow i <> "]"
-          finding message = pure [ (start, Just (mkFinding kn "never-reached" False here test start Nothing message)) | interesting test ]
+          before = [ FNot e.tsDrawn.dBody | e <- earlier ]
+          start = t.tsStart
+          test = t.tsDrawn.dBody
+          finding message = [ (start, Just (mkFinding kn "never-reached" False here t.tsDrawn.dNode test start Nothing (message <> ", so this case is never reached"))) | interesting test ]
+          meeting e = sat' kn (ctx <> [test, e])
+          coming = "every input that " <> (if null ctx then "" else "comes to these cases and ") <> "meets this test"
       inTest <- if null within' then pure [] else do
         asked <- sat' kn (ctx <> before)
         if asked then concat <$> traverse (go (here <> ".test") (ctx <> before)) (zip [0 ..] within') else pure []
       possible <- sat' kn (ctx <> [test])
       free <- if possible then sat' kn (ctx <> before <> [test]) else pure False
       (inTest <>) <$> case (possible, free) of
-        (False, _) -> finding ("no input " <> (if null ctx then "" else "that gets here ") <> "meets this test, so this case is never reached")
-        (_, False) -> finding "the cases before it take every input that meets this test, so this case is never reached"
+        (False, _) -> pure (finding ("no input " <> (if null ctx then "" else "that gets here ") <> "meets this test"))
+        (_, False) -> do
+          stops <- meeting (stoppedIn earlier)
+          takes <- if stops then meeting (takenIn earlier) else pure True
+          pure $ finding case (stops, takes) of
+            (False, _) -> "the cases before it take every input that meets this test"
+            (_, True) -> coming <> " is taken by a case before it, or stops the rule first, with an error or a refusal"
+            _ -> coming <> " stops the rule first, with an error or a refusal"
         _ -> ((start, Nothing) :) . concat <$> traverse (go here (ctx <> before <> [test])) (zip [0 ..] inner)
     left <- sat' kn (ctx <> failed)
     others <- if left then concat <$> traverse (go (site <> ".otherwise") (ctx <> failed)) (zip [0 ..] rest) else pure []
     pure (concat each <> others)
+
+  -- what becomes of an input at these tests, one after the other: one of them is
+  -- met, or one gives no value
+  takenIn = foldr (\t rest -> FAnd [t.tsGives, FOr [t.tsDrawn.dBody, rest]]) FFalse
+  stoppedIn = foldr (\t rest -> FOr [FNot t.tsGives, FAnd [FNot t.tsDrawn.dBody, rest]]) FFalse
 
 -- | What is wrong with a BOOLEAN rule, and whether it comes to a REFUSE at
 -- every input.
@@ -1149,7 +1189,7 @@ analyseAnswers kn answersAt rewritten normal written = do
     whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
-        [ mkFinding kn "unsat" False "body" body Nothing (lookFor written.dNode)
+        [ mkFinding kn "unsat" False "body" normal.dNode body Nothing (lookFor written.dNode)
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
@@ -1164,8 +1204,14 @@ analyseAnswers kn answersAt rewritten normal written = do
  where
   body = normal.dBody
 
-  counted met = do
-    let found = nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPart)) (nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPlace)) [ fe | Wrong fe <- met ])
+  counted met0 = do
+    let met = map asEach met0
+        -- "no input gets to this case" is so only if it is in each copy of it
+        asEach = \case
+          Wrong (f, e) | f.findingKind == "dead-branch", Just message <- (`Map.lookup` reached) =<< f.findingPart -> Wrong (f { findingMessage = message }, e)
+          m -> m
+        reached = Map.fromList [ (p, f.findingMessage) | Wrong (f, _) <- met0, Just p <- [f.findingPart], neverTrue `Text.isInfixOf` f.findingMessage ]
+        found = nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPart)) (nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPlace)) [ fe | Wrong fe <- met ])
         needed = Map.fromListWith (flip (<>)) [ (p, [check]) | Needed (Just p) check <- met ]
         holding = Set.fromList [ p | CanHold (Just p) <- met ]
     flip filterM found \(f, _) -> case f.findingPlace of
@@ -1195,6 +1241,7 @@ analyseAnswers kn answersAt rewritten normal written = do
          (True, _) -> Just (f, e)
          (_, True) -> Just (f { findingOnce = True, findingMessage = onceOnly <> f.findingConstants }, e)
          _ -> Nothing
+  neverTrue = "this case never makes the rule TRUE; the rule reads the same with FALSE as its answer"
   onceOnly = answering kn "any one of the places that use it can do without it, but the rule may still need it once"
   -- for a finding that says a part can go, the part, if its place can be told,
   -- and what it is when it is not there: TRUE beside an AND, FALSE beside an OR
@@ -1224,7 +1271,7 @@ analyseAnswers kn answersAt rewritten normal written = do
     | otherwise = do
         holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
-          [ mkFinding kn "unreachable-outcome" True "body" body Nothing (lookFor written.dNode)
+          [ mkFinding kn "unreachable-outcome" True "body" normal.dNode body Nothing (lookFor written.dNode)
               (answering kn (if kn.knMayNotAnswer
                 then "it is TRUE, never FALSE: its conditions do not affect the answer"
                 else "TRUE for every input: its conditions do not affect the answer"))
@@ -1260,9 +1307,10 @@ analyseAnswers kn answersAt rewritten normal written = do
     places = siteMap (placeOf normalised) drawn.dNode
     pieces = siteMap nodePart drawn.dNode
     looks = siteMap lookFor drawn.dNode
+    nodes = siteMap Just drawn.dNode
     placeAt site = Map.lookup site places
     finding kind sign site e message =
-      Wrong ((mkFinding kn kind sign site e (Map.lookup site starts) (Map.lookup site looks) message)
+      Wrong ((mkFinding kn kind sign site (Map.findWithDefault drawn.dNode site nodes) e (Map.lookup site starts) (Map.lookup site looks) message)
         { findingPlace = placeAt site, findingPart = Map.lookup site pieces }, e)
     met site fs = if null fs then [Needed (placeAt site) (pure True)] else fs
     -- the parts of what is under a NOT, each needed if some input meets it
@@ -1275,18 +1323,30 @@ analyseAnswers kn answersAt rewritten normal written = do
     -- A limb that can never hold, or, where nobody wrote it as one, as the
     -- clauses after one that is left, those within it that somebody did.
     deadParts site e
-      | Map.member site pieces =
-          [ finding "dead-branch" False site e (answering kn "can never hold here; the rule reads the same without it") ]
+      | Map.member site pieces = do
+          -- an input can get there though the rule is not TRUE for it, because of
+          -- what is beside the case, so what is beside it is left out of this
+          unmet <- traverse (unsat BDQ.heldTrue . FAnd) (toGetTo =<< flip (,) e <$> Map.lookup site nodes)
+          pure
+            [ (finding "dead-branch" False site e (answering kn case unmet of
+                Nothing -> "can never hold here; the rule reads the same without it"
+                Just True -> "no input gets to this case; the rule reads the same without it"
+                Just False -> neverTrue)) ]
       | otherwise = within e
      where
       within = \case
-        FAnd es -> concat [ deadWithin (site <> ".and[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es ]
-        FOr es -> concat [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
-        _ -> []
+        FAnd es -> concat <$> sequence [ deadWithin (site <> ".and[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es ]
+        FOr es -> concat <$> sequence [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
+        _ -> pure []
     deadWithin site = \case
       e@FAnd {} | Map.notMember site pieces -> deadParts site e
-      FOr es -> concat [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
-      _ -> []
+      FOr es -> concat <$> sequence [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
+      _ -> pure []
+    -- what an input has to meet to get to the answer of this row, if it is one
+    toGetTo (n, e) = case (n.row, n.skel, e) of
+      (Just True, SAnd xs, FAnd es) | (answer, x) : _ <- reverse (zip xs es) -> Just (init es <> fromMaybe [] (toGetTo (answer, x)))
+      (Just _, _, _) -> Just [e]
+      _ -> Nothing
     -- the findings, where every check holds; the checks are made in order, and
     -- only until one fails
     when' checks fs = (\ok -> if ok then fs else []) <$> allChecks checks
@@ -1351,7 +1411,7 @@ analyseAnswers kn answersAt rewritten normal written = do
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
         ((if isDead then covered else met arm covered) <>) <$>
           if isDead
-            then pure (if normalised then deadParts arm ei else [])
+            then if normalised then deadParts arm ei else pure []
             else go nv ctx arm ei
       FImplies scope req -> sat ctx scope >>= \case
         False -> pure
@@ -1411,7 +1471,7 @@ anyCheck :: Monad m => [m Bool] -> m Bool
 anyCheck = foldr (\c rest -> c >>= \ok -> if ok then pure True else rest) (pure False)
 
 -- | A condition in L4's own connectives, each atom by its label.
-renderCondition :: (Int -> Text) -> Formula Int -> Text
+renderCondition :: (v -> Text) -> Formula v -> Text
 renderCondition label = go
  where
   go = \case

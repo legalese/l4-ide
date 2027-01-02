@@ -41,9 +41,15 @@ The report says how many conditions of a rule this is, and `--json` gives the nu
 
 ## Conditions that keep a rule from an error
 
-An error or a refusal counts as an answer.
-So a condition that keeps a rule from one, such as a test for 0 before a division, is not reported as redundant, even where it changes nothing else.
-What the report says of a rule that may stop with an error holds “where the rule answers”, and it says so.
+A rule can stop with an error, as a division by 0 does, or it can `REFUSE`.
+
+- **When `l4 verify` asks whether a condition can go**, it counts an error or a refusal as an answer of its own, beside `TRUE` and `FALSE`.
+  So a condition that keeps a rule from one, such as a test for 0 before a division, is not reported as redundant, even where it changes nothing else.
+- **When the report says “where the rule answers”**, it means the inputs at which the rule gives `TRUE` or `FALSE`.
+  Of the inputs at which the rule stops with an error or refuses, such a sentence says nothing.
+
+Because of this, a condition that could go is sometimes not reported: one beside a part that may stop with an error, where `l4 verify` cannot tell that it never does, or beside a rule that calls itself, unless that rule only walks along a list.
+Nor is a part reported whose place in the file cannot be told.
 
 ## Exit status
 

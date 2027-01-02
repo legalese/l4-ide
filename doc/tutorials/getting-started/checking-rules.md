@@ -52,7 +52,7 @@ Every student is already exempt, so the age test at line 17 changes nothing. Did
 | Finding         | Meaning                                                                            |
 | --------------- | ---------------------------------------------------------------------------------- |
 | `unsat`         | the conditions can never all hold: nobody meets the rule                           |
-| `dead branch`   | an alternative that can never hold where it stands                                 |
+| `dead branch`   | an alternative, or a case, that is never `TRUE` where it stands                    |
 | `vacuous`       | a scope nobody is in                                                               |
 | `redundant`     | a condition the others already imply                                               |
 | `repeated`      | a condition used in several places, any one of which can do without it             |

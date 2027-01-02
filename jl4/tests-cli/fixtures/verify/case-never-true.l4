@@ -1,0 +1,54 @@
+-- A case of a rule whose answer is never TRUE. It is not one that can be taken out:
+-- its inputs would then get to the cases after it, or to none. With FALSE as its
+-- answer the rule reads the same.
+
+DECLARE Colour IS ONE OF red, blue, green
+
+GIVEN c IS A Colour
+GIVETH A BOOLEAN
+DECIDE `is warm` c IS
+  CONSIDER c
+    WHEN red THEN TRUE
+    WHEN blue THEN c EQUALS red
+    OTHERWISE TRUE
+
+-- ... without the case for blue
+GIVEN c IS A Colour
+GIVETH A BOOLEAN
+DECIDE `is warm, one case less` c IS
+  CONSIDER c
+    WHEN red THEN TRUE
+    OTHERWISE TRUE
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is small` n IS
+  BRANCH
+    IF n AT LEAST 10 THEN n LESS THAN 5
+    IF n AT LEAST 5  THEN TRUE
+    OTHERWISE n EQUALS 7
+
+-- Here the whole clause is the case.
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `may pass` green n IF n EQUALS 3
+DECIDE `may pass` red   0 IF NOT (0 LESS THAN 1 OR c EQUALS red)
+DECIDE `may pass` k     m IF m EQUALS 4
+
+-- No input gets to the second case: that one can be taken out.
+GIVEN n IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is old` n b IS
+  BRANCH
+    IF n AT LEAST 18 THEN b
+    IF n AT LEAST 65 THEN TRUE
+    IF n AT LEAST 70 THEN n LESS THAN 80
+    OTHERWISE NOT b
+
+#EVAL `is warm` blue
+#EVAL `is warm, one case less` blue
+#EVAL `is small` 12
+#EVAL `may pass` red 0
+#EVAL `is old` 70 FALSE

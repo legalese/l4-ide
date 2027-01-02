@@ -36,6 +36,7 @@ module LSP.L4.Analysis.Report
   , readSource
   , sourceSnippet
   , writtenText
+  , writtenWords
   ) where
 
 import Base.Text (Text)
@@ -202,6 +203,25 @@ sourceSnippet src r
 -- the condition instead.
 writtenText :: Text -> Expr Resolved -> Maybe Text
 writtenText src e = do
+  t <- writtenUpToBrackets src e
+  guard (Text.count "(" t == Text.count ")" t)
+  pure t
+
+-- | 'writtenText', with its own brackets made whole. Its first word can stand in
+-- a bracket that ends within it, as in @(n PLUS 1) EQUALS m@, and what it ends
+-- with can be the end of a bracket around it.
+writtenWords :: Text -> Expr Resolved -> Maybe Text
+writtenWords src e = whole <$> writtenUpToBrackets src e
+ where
+  whole t =
+    let text = Text.dropWhileEnd (`elem` [')', ' ']) t
+        depths = scanl (+) 0 [ if c == '(' then 1 else -1 :: Int | c <- Text.unpack text, c `elem` ['(', ')'] ]
+        before = negate (minimum depths)
+     in Text.replicate before "(" <> text <> Text.replicate (last depths + before) ")"
+
+-- | The text of a condition, which can have a bracket in it that does not pair up.
+writtenUpToBrackets :: Text -> Expr Resolved -> Maybe Text
+writtenUpToBrackets src e = do
   r <- rangeOf e
   p <- writtenStart e
   guard (p >= r.start && p <= r.end)
@@ -209,9 +229,7 @@ writtenText src e = do
   let ws = reverse (dropWhile (`elem` connectives) (reverse (Text.words t)))
   firstWord <- listToMaybe ws
   guard (firstWord `notElem` connectives || (firstWord == "NOT" && startsWithNot (carameliseExpr e)))
-  let t' = Text.unwords ws
-  guard (Text.count "(" t' == Text.count ")" t')
-  pure t'
+  pure (Text.unwords ws)
  where
   connectives = ["AND", "OR", "NOT", "IMPLIES", "IF", "THEN", "ELSE", "UNLESS", "WHEN", "OTHERWISE", "BRANCH", "&&", "||", "=>"]
   startsWithNot = \case
