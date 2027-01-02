@@ -61,6 +61,8 @@ runtimeFunctions =
     -- jl4-core's Data.Text Ord. NOT JS-native @<@ (UTF-16 code units).
   , ("__l4_str_cmp",     [l4NumberType, l4NumberType], [l4NumberType])
   , ("__l4_str_len",     [l4NumberType],               [l4NumberType])
+    -- A value that no branch of a CONSIDER fits: stops with an error.
+  , ("__l4_no_branch",   [],                           [l4NumberType])
   , ("__l4_to_string",   [l4NumberType],               [l4NumberType])
   , ("__l4_list_count",  [l4NumberType],               [l4NumberType])
   , ("__l4_list_empty",  [],                           [l4NumberType])

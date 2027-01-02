@@ -41,7 +41,7 @@ An item with a comment in it is shown as the printer says it, without the commen
 They have no answers of their own: a click anywhere on the group answers the box, as it does for any other box.
 The wires among the items stay grey whatever the answer, because a lit wire means its branch holds and the answer says only that the member is one of the items.
 The wire after the group is lit when the box holds, as after any other box.
-A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
+A list that is an input, a field or worked out is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
 A list defined in a file that the module imports is drawn out when the editor's language server drew the ladder, which has read that file.
 The browser's ladder draws the one module, so there it is the box with its name.
 A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
@@ -53,7 +53,7 @@ Under `NOT` the group sits inside the group with the small circle.
 The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note on what to say: the leaf keeps its label, its atom and its answers.
 A leaf without a `phrase` shows its label.
 The _Interview_'s question gives the phrase in the same way when the box it asks has one.
-Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan does not.
+Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan has the call as it prints.
 
 A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.
 

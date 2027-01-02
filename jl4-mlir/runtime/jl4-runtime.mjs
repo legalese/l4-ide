@@ -531,14 +531,19 @@ export class MissingInputError extends Error {
  * worker's wasm state may be inconsistent after it. A missing input gets
  * jl4-service's own 422 body, byte for byte: an 'InterpreterError' under
  * the 'Error' tag, with the report every response states (U7b); so does a
- * DATETIME input the reader refuses ('DatetimeInputError', card Z1b). A
+ * DATETIME input the reader refuses ('DatetimeInputError', card Z1b), or one
+ * that is none of the choices of its type ('ChoiceInputError'). A
  * malformed deontic request is a 400, a function the schema marks
  * "supported": false a 501 ('UnsupportedFunctionError', thrown before
  * anything runs), and a memory cap a 413, each with a plain error body;
  * anything else is a 500. Only the last two are fatal.
  */
 export function evaluationErrorResponse(err) {
-  if (err instanceof MissingInputError || err instanceof DatetimeInputError) {
+  if (
+    err instanceof MissingInputError ||
+    err instanceof ChoiceInputError ||
+    err instanceof DatetimeInputError
+  ) {
     return {
       status: 422,
       body: aesonStringify({
@@ -3402,6 +3407,23 @@ export function datetimeLocal(utcSec, zone) {
   return { days, secs: local - days * 86400 + (utcSec - whole) };
 }
 
+// An input that is none of the choices of its type. It used to be read as the
+// first of them.
+export class ChoiceInputError extends Error {
+  constructor(parameter, text, choices) {
+    super(
+      (parameter === null ? "" : "Parameter '" + parameter + "': ") +
+        JSON.stringify(text) +
+        " is not one of " +
+        choices.join(", "),
+    );
+    this.name = "ChoiceInputError";
+    this.parameter = parameter;
+    this.text = text;
+    this.choices = choices;
+  }
+}
+
 // The refusal an input DATETIME gets, in the words jl4-service uses for one
 // its check before routing refuses.
 export class DatetimeInputError extends Error {
@@ -3558,6 +3580,7 @@ export function createRuntime(opts) {
   // TIME: f64 seconds since midnight.
   // DATETIME: pointer (bit-cast to f64) to a 2-slot record
   //   [utcSeconds, tzNamePtr].
+  const PICOS_IN_A_SECOND = 10n ** 12n;
   const DATE_EPOCH_SHIFT = 4; // 1969-12-28 (Sun) to 1970-01-01 (Thu)
   // Date.UTC has a Y2K-era quirk where 0..99 silently map to 1900..1999.
   // Build via setUTCFullYear so AD years like 0001 land in the right century.
@@ -3589,6 +3612,41 @@ export function createRuntime(opts) {
     );
   }
   const timeFromHMS = (h, m, s) => h * 3600 + m * 60 + s;
+  // The seconds of a TIME as an exact number. A double keeps the seconds of a
+  // day to ten decimal places, and the shortest text that names the double is
+  // the decimal that was put in it: 3600.1 is 3600.1 and not
+  // 3600.09999999999990905.
+  const timeSeconds = (t) => ratFromDecimalString(String(Number(t)));
+  // The TIME that is so many seconds after midnight, cut to the picosecond as
+  // the interpreter cuts it. One with more decimal places than the double keeps
+  // stops the evaluation, as its last digits would be lost.
+  function timeFromSeconds(seconds, opLabel) {
+    const pico = ratFloor(ratMul(seconds, fromInt(PICOS_IN_A_SECOND)));
+    const exact = ratDiv(pico, fromInt(PICOS_IN_A_SECOND));
+    const t = ratToDouble(exact);
+    if (ratCmp(timeSeconds(t), exact) !== 0) {
+      throw new Error(
+        `${opLabel}: this TIME has more decimal places of a second than a compiled rule keeps`,
+      );
+    }
+    return t;
+  }
+  // The hour, the minute and the second of a TIME. One at or after the end of
+  // the day, which TIME_FROM_SERIAL gives for 1 or more, is 23:59 and the rest
+  // in its seconds, and one before midnight has an hour below 0, both as the
+  // interpreter has them.
+  function timeParts(t) {
+    const s = timeSeconds(t);
+    const whole = Number(ratFloor(s).num);
+    const late = whole >= 86400;
+    const hour = late ? 23 : Math.floor(whole / 3600);
+    const minute = late ? 59 : Math.floor((whole - hour * 3600) / 60);
+    return {
+      hour,
+      minute,
+      second: ratSub(s, fromInt(BigInt(hour * 3600 + minute * 60))),
+    };
+  }
   function parseTimeStr(s) {
     const m = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?/.exec(String(s));
     if (!m) return NaN;
@@ -3803,6 +3861,8 @@ export function createRuntime(opts) {
       } catch (e) {
         if (e instanceof DatetimeInputError && e.parameter === null)
           throw new DatetimeInputError(pn, e.text, e.why, e.notAString);
+        if (e instanceof ChoiceInputError && e.parameter === null)
+          throw new ChoiceInputError(pn, e.text, e.choices);
         throw e;
       }
       if (isMaybe || isPointerSchema(fs_)) return u64ToF64(m);
@@ -3815,7 +3875,8 @@ export function createRuntime(opts) {
     if (value === null || value === undefined) return 0;
     if (schema && schema.enum && schema.enum.length > 0) {
       const idx = schema.enum.indexOf(String(value));
-      return idx >= 0 ? idx : 0;
+      if (idx < 0) throw new ChoiceInputError(null, value, schema.enum);
+      return idx;
     }
     if (schema && schema.format === "date" && schema.type === "string")
       return parseDateStr(value);
@@ -3839,6 +3900,14 @@ export function createRuntime(opts) {
     }
   }
 
+  // Write a marshalled value to the eight bytes at p, in the form in which
+  // the compiled code writes and reads one there: a text, a list, a record or
+  // a DATETIME is an address, and any other value is an f64.
+  function storeMarshalled(p, m, schema) {
+    if (isPointerSchema(schema)) memView.setBigUint64(p, BigInt(m), true);
+    else memView.setFloat64(p, Number(m), true);
+  }
+
   function marshalMaybe(value, innerSchema) {
     const p = allocBytes(16);
     if (value === null || value === undefined) {
@@ -3847,23 +3916,7 @@ export function createRuntime(opts) {
       return p;
     }
     memView.setFloat64(p, 1.0, true);
-    const inner = marshalArg(value, innerSchema);
-    // NUMBER handles are f64 bit-patterns; store directly. Other f64
-    // values (DATE/TIME serials, enums, BOOL) likewise. Pointers (string /
-    // array / object) come in as integer addresses — encode as u64.
-    if (
-      innerSchema &&
-      (innerSchema.type === "number" || innerSchema.type === "boolean")
-    )
-      memView.setFloat64(p + 8, Number(inner), true);
-    else if (
-      innerSchema &&
-      (innerSchema.format === "date" || innerSchema.format === "time")
-    )
-      memView.setFloat64(p + 8, Number(inner), true);
-    else if (innerSchema && innerSchema.enum && innerSchema.enum.length > 0)
-      memView.setFloat64(p + 8, Number(inner), true);
-    else memView.setBigUint64(p + 8, BigInt(inner), true);
+    storeMarshalled(p + 8, marshalArg(value, innerSchema), innerSchema);
     return p;
   }
 
@@ -3899,15 +3952,10 @@ export function createRuntime(opts) {
       const fs_ = schema.properties[name] || {};
       const v = (value || {})[name];
       const isMaybe = !required.has(name);
-      const isEnum = !!(fs_.enum && fs_.enum.length > 0);
       if (isMaybe) {
         memView.setBigUint64(p + idx * 8, BigInt(marshalMaybe(v, fs_)), true);
-      } else if (fs_.type === "number" || isEnum) {
-        // NUMBER: marshalArg returns the f64 bit-pattern of the rational
-        // handle. Enum: a small integer encoded as f64.
-        memView.setFloat64(p + idx * 8, Number(marshalArg(v, fs_)), true);
       } else {
-        memView.setBigUint64(p + idx * 8, BigInt(marshalArg(v, fs_)), true);
+        storeMarshalled(p + idx * 8, marshalArg(v, fs_), fs_);
       }
     });
     return p;
@@ -3918,10 +3966,7 @@ export function createRuntime(opts) {
     let head = 0;
     for (let i = values.length - 1; i >= 0; i--) {
       const p = allocBytes(16);
-      const item = marshalArg(values[i], itemSchema);
-      if (itemSchema && itemSchema.type === "number")
-        memView.setFloat64(p, Number(item), true);
-      else memView.setBigUint64(p, BigInt(item), true);
+      storeMarshalled(p, marshalArg(values[i], itemSchema), itemSchema);
       memView.setBigUint64(p + 8, BigInt(head), true);
       head = p;
     }
@@ -4126,6 +4171,13 @@ export function createRuntime(opts) {
       __l4_str_len: (sF) => readCString(Number(f64ToU64(sF))).length,
       // NUMBER → STRING. Matches jl4-core: integers print with no decimal
       // point, non-integers print as their correctly-rounded shortest Double.
+      // No branch of a CONSIDER fits the value. An error, as in jl4-core.
+      __l4_no_branch: () => {
+        throw new Error(
+          "A value reached a CONSIDER that has no branch for it. " +
+            "Add a WHEN branch for this case, or a catch-all OTHERWISE branch.",
+        );
+      },
       __l4_to_string: (vF) =>
         u64ToF64(writeString(String(ratToJSONValue(ratUnbox(vF))))),
       // ---- Exact-rational NUMBER ABI (M4). Args/results are f64-boxed
@@ -4206,11 +4258,17 @@ export function createRuntime(opts) {
           // seconds may be fractional in jl4-core; drop to Double.
           numToF64(sH),
         ),
-      __l4_time_from_serial: (nH) => numToF64(nH),
-      __l4_time_serial: (t) => f64ToNum(Number(t)),
-      __l4_time_hour: (t) => ratFromInt(Math.floor(Number(t) / 3600)),
-      __l4_time_minute: (t) => ratFromInt(Math.floor((Number(t) % 3600) / 60)),
-      __l4_time_second: (t) => f64ToNum(Number(t) % 60),
+      // The serial number of a TIME is the fraction of the day that has gone
+      // by, as in jl4-core: 0.5 is noon.
+      __l4_time_from_serial: (nH) =>
+        timeFromSeconds(
+          ratMul(ratUnbox(nH), fromInt(86400n)),
+          "TIME_FROM_SERIAL",
+        ),
+      __l4_time_serial: (t) => ratBox(ratDiv(timeSeconds(t), fromInt(86400n))),
+      __l4_time_hour: (t) => ratFromInt(timeParts(t).hour),
+      __l4_time_minute: (t) => ratFromInt(timeParts(t).minute),
+      __l4_time_second: (t) => ratBox(timeParts(t).second),
       __l4_to_time: (sPtrF) => {
         const v = parseTimeStr(readCString(Number(f64ToU64(sPtrF))));
         return Number.isFinite(v) ? mbJustF64(v) : mbNothing();

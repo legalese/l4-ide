@@ -290,7 +290,7 @@ export interface UBoolVar extends IRNode {
  * name and its `atomId` are those of the call; the note changes only how it is drawn.
  * `items` is present when the list is written out (in the call, or in the DECIDE of a name);
  * `list` when it is a name or an expression, as written. Only the editor's ladder has it:
- * the one in the service's query plan does not say what is in another rule's list.
+ * the one in the service's query plan has the call as it prints.
  */
 export interface MemberPhrase {
   /** The first argument, as written, on one line. */

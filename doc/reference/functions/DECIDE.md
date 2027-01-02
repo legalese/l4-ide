@@ -185,10 +185,12 @@ The decision graph draws a check with [`elem`](../libraries/prelude.md) as the p
 | ---------------------------------------------------------------------------- | -------------------------- | -------------- |
 | written out: `elem colour (LIST Red, Green)`                                 | `colour is one of`         | each item      |
 | a rule of its own: `elem colour warm`, with `DECIDE warm IS LIST Red, Green` | `colour is one of warm`    | each item      |
+| defined in a `WHERE` in the same way                                         | `colour is one of warm`    | each item      |
 | anything else, such as an input: `elem colour allowed`                       | `colour is one of allowed` | nothing        |
 
 A list of more than six items shows the first five; click **and N more** to see the rest.
-The check is one question: click the box to answer it, not the items.
+The check is one question: click the box, or any of its items, to answer it.
+When the list is a rule in an imported file, VS Code shows its items and the web editor only its name.
 
 **Clauses too long to read.**
 Clauses that come to more than 20,000 parts when written out as their CONSIDER are not drawn or planned.

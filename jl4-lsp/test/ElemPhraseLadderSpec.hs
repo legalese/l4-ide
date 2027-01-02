@@ -1,11 +1,10 @@
 {-# LANGUAGE DataKinds, ExplicitNamespaces, OverloadedRecordDot, TupleSections #-}
 -- | A call of the prelude's @elem@ is drawn as one box that says what it asks as a
 -- phrase: the member, "is one of", and the list or its items. The wire carries
--- the phrase as a note on the call's box (@phrase@), which is still the call:
--- its label and its atom are what they were, so the query plan and the form see
--- no change. Both editor ladders (the language server's and the browser's) carry
--- it alike. The service's ladder does not: the items of a named list are in the
--- body of another rule, which that ladder leaves out.
+-- the phrase as a note on the call's box (@phrase@), which is still the call,
+-- with the call's label and atom. Both editor ladders (the language server's
+-- and the browser's) carry it alike. The service's ladder does not: it has the
+-- call as it prints.
 module ElemPhraseLadderSpec (spec) where
 
 import Control.Exception (evaluate)
@@ -346,7 +345,7 @@ openLadder :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> Ei
 openLadder ver tc name = case ruleNamed tc name of
   Nothing -> Left ("no rule " <> name)
   Just d -> either (Left . Ladder.prettyPrintVizError) (Right . (.funDecl) . fst)
-    (Ladder.doVisualize d (Ladder.withMemberPhrases (Ladder.withCallExpansions (Ladder.mkVizConfig ver tc.module' tc.substitution False))))
+    (Ladder.doVisualize d (Ladder.withCallExpansions (Ladder.withMemberPhrases (Ladder.mkVizConfig ver tc.module' tc.substitution False))))
 
 ruleNamed :: TypeCheckResult -> T.Text -> Maybe (Decide Resolved)
 ruleNamed tc name = case [ d | d <- topDecides, nameOf d == name ] of

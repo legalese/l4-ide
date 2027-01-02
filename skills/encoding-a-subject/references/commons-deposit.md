@@ -8,14 +8,17 @@ It was called `canon` until October 2026.
 Read the commons [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md) before you create a file there.
 It is the one home for these rules, so this page does not repeat them; where the two disagree, follow the guide.
 
-| for                                                                       | read, in the guide                                                                                                                                                                                                         |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| where a subject and an encoding go, and which files each holds            | [The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)                                                                                                                         |
-| the fields of `subject.json` and `encoding.json`                          | [`subject.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-subjectjson), [`encoding.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-encodingjson) |
-| what `NOTES.md` says, and how to commit                                   | [Files, notes and commits](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#9-files-notes-and-commits)                                                                                                      |
-| whose seat the encoding is written from                                   | [Whose seat](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#2-whose-seat)                                                                                                                                 |
-| the source text, deposited in `registers/source-bundle/`, and its licence | [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources)                                                                                                                                       |
-| contributing from outside Legalese                                        | [Fork and pull request](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                          |
+| for                                                            | read, in the guide                                                                                                                                                                                                         |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| where a subject and an encoding go, and which files each holds | [The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)                                                                                                                         |
+| the fields of `subject.json` and `encoding.json`               | [`subject.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-subjectjson), [`encoding.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-encodingjson) |
+| what `NOTES.md` says, and how to commit                        | [Files, notes and commits](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#9-files-notes-and-commits)                                                                                                      |
+| whose seat the encoding is written from                        | [Whose seat](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#2-whose-seat)                                                                                                                                 |
+| the record of each linked source, and the licence              | [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources)                                                                                                                                       |
+| contributing from outside Legalese                             | [Fork and pull request](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                          |
+
+A new encoding links to its sources and leaves their text out, and texts already stored in Commons stay.
+The `check.sh` kept in `legalese/commons`, unlike this skill's `assets/check.sh`, compares the quotation lines of a linked source with a copy that you supply, with `--texts DIR` or `SOURCE_TEXT_DIR`, and reports each line as compared, NOT COMPARED or wrong ([source record, section 11](https://github.com/legalese/commons/blob/main/docs/source-record/README.md#11-a-linked-source)).
 
 Three things the guide does not say:
 
@@ -42,7 +45,7 @@ The older `l4_version` field is a coarse label (usually an extension release) an
 
 Before you push, check the source's licence, because what you push to Commons, or to a fork of it, is public.
 The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says which terms are fine and which need a decision first.
-If you cannot find out what the terms are, ask Michael before you include the text ([The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)).
+If you cannot find out what the terms are, ask Michael before you quote it ([The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)).
 
 These go in the same commit as the encoding:
 

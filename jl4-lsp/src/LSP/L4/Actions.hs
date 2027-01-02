@@ -401,7 +401,8 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
         [decide] ->
           -- Call leaves carry their expansions only when the client asked
           -- ('VisualiseOptions'). Auto-refresh and l4/inlineExprs inherit
-          -- this config, the choice included.
+          -- this config, the choice included, and with it that a call of
+          -- @elem@ says its phrase.
           let baseConfig = vizConfigOf verTextDocId tcRes simp
               vizConfig
                 | opts.expandCalls = Ladder.withCallExpansions baseConfig

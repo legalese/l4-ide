@@ -13,9 +13,9 @@ module LSP.L4.Viz.Ladder (
   retargetVizConfig,
   withSimplification,
   withCallExpansions,
+  withMemberPhrases,
   withReadBackByIdentity,
   withDependencies,
-  withMemberPhrases,
   stampMixfixCalls,
   expansionNodeBudget,
   VizState,
@@ -116,15 +116,16 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , substitution
     , shouldSimplify
     , expandCalls = False
-    , readBackByIdentity = False
     , memberPhrases = False
+    , readBackByIdentity = False
     , dependencyDefs = DataMap.empty
     , keyEnv = ConfigKeyEnv (withTypeExpander (TC.applyFinalSubstitution substitution moduleUri) (mkKeyEnv module'))
     }
 
 -- | A config for a newer check of the same document. The module, its
 -- substitution and its URI are replaced together, and the key environment is
--- built afresh for them; the choices the reader made (simplify, expand) stay.
+-- built afresh for them; the choices the reader made (simplify, expand) stay,
+-- and so does what the editor turned on ('memberPhrases').
 --
 -- Use this, never a record update of @module'@, @substitution@ or @moduleUri@:
 -- 'keyEnv' is derived from those three, and an update would leave it describing
@@ -137,7 +138,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
 retargetVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> VizConfig -> VizConfig
 retargetVizConfig lspVerDocId module' substitution old =
   (mkVizConfig lspVerDocId module' substitution old.shouldSimplify)
-    { expandCalls = old.expandCalls, readBackByIdentity = old.readBackByIdentity, memberPhrases = old.memberPhrases }
+    { expandCalls = old.expandCalls, memberPhrases = old.memberPhrases, readBackByIdentity = old.readBackByIdentity }
 
 data VizConfig = MkVizConfig
   { moduleUri      :: !NormalizedUri
@@ -151,6 +152,11 @@ data VizConfig = MkVizConfig
   -- only when an @l4.visualize@ request asks for it with @{"expandCalls": true}@
   -- ('LSP.L4.Actions.VisualiseOptions'); the IDE's "Decision graph" lens does
   -- not, and @l4 verify@, the service and the REPL never do.
+  , memberPhrases  :: !Bool
+  -- ^ Say what a call of the prelude's @elem@ asks as a phrase ('memberPhrase',
+  -- 'V.UBoolVar' @phrase@). Off by default. The phrase is in the editor's
+  -- drawing only ('LSP.L4.Actions.vizConfigOf' turns it on); the ladder in the
+  -- service's query plan has the call as it prints.
   , readBackByIdentity :: !Bool
   -- ^ Read a call of an operator back as the built-in's node only if its callee IS the built-in
   -- the checker resolved ('L4.Desugar.carameliseExprByUnique'), and not by the spelling of the callee
@@ -158,11 +164,6 @@ data VizConfig = MkVizConfig
   -- rule of the file, a library's overload) is drawn as the call it is. Off by default: the editor's
   -- ladder reads by spelling as it always has. @l4 coverage@ turns it on.
   -- (Decided by Claude 2026-12-20, pending Meng's review.)
-  , memberPhrases :: !Bool
-  -- ^ Put on the box of a call of the prelude's @elem@ the phrase it reads, with the items of the list it is
-  -- given ('memberPhrase'). Off by default: the editor's drawing turns it on ('LSP.L4.Actions'). The service
-  -- does not, because it sends its ladder to callers who may ask a rule and not read its file, and the items of
-  -- a list that has a name are in the body of another rule, which that ladder leaves out.
   , dependencyDefs :: DataMap.Map Unique (Expr Resolved)
   -- ^ The body of every rule of no parameters that a module this one imports
   -- defines (@DECIDE name IS LIST ...@ among them), by the rule's own full
@@ -202,6 +203,11 @@ withSimplification b cfg = cfg { shouldSimplify = b }
 withCallExpansions :: VizConfig -> VizConfig
 withCallExpansions cfg = cfg { expandCalls = True }
 
+-- | Say a call of the prelude's @elem@ as the phrase it reads, for the editor's drawing
+-- ('memberPhrases').
+withMemberPhrases :: VizConfig -> VizConfig
+withMemberPhrases cfg = cfg { memberPhrases = True }
+
 -- | The modules the one being drawn imports, for the items of a list named from one of them
 -- ('dependencyDefs'). Replaces what the config had.
 withDependencies :: [Module Resolved] -> VizConfig -> VizConfig
@@ -210,10 +216,6 @@ withDependencies modules cfg = cfg { dependencyDefs = DataMap.fromList
   | m <- modules
   , (u, Transform.MkUnfoldable [] body) <- Map.elems (defsForInliningOf m)
   ] }
-
--- | Say the phrase of a call of the prelude's @elem@ on its box ('memberPhrases').
-withMemberPhrases :: VizConfig -> VizConfig
-withMemberPhrases cfg = cfg { memberPhrases = True }
 
 -- | Read operators back by the definition the checker resolved, not by spelling ('readBackByIdentity').
 withReadBackByIdentity :: VizConfig -> VizConfig
@@ -1132,7 +1134,7 @@ leafFromExpr expr = do
       atomId
       Nothing  -- compound leaf: not a bare boolean binder, so no TYPICALLY prior
       expansion
-      (guard cfg.memberPhrases *> memberPhrase definition expr)
+      (if cfg.memberPhrases then memberPhrase definition expr else Nothing)
 
 ------------------------------------------------------
 -- Call expansions (WHERE-INLINING-SPEC §10)
