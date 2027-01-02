@@ -92,6 +92,8 @@ spec = do
   refusingGuardSpec
   partyGivenSpec
   readsNormLogSpec
+  calendarSpec
+  namedDaySpec
 
 ----------------------------------------------------------------------------
 -- The service
@@ -693,3 +695,55 @@ readsNormLogSpec = describe "an instance of a contract that reads the norm log" 
     (code', body') <- createIn "twin" "TRUE"
     code' `shouldBe` 201
     str "result" body' `shouldBe` Just "appended"
+
+-- | A contract that counts by the calendar has no instance: the ledger's clock
+-- counts seconds from a number, so the contract would stop at that part and take no
+-- more events (legalese/l4-ide#1639). Which contracts those are is tested with the
+-- ledger itself, in jl4-core's LedgerSpec.
+calendarSpec :: Spec
+calendarSpec = describe "an instance of a contract with a period in months" do
+  it "is refused by name when the instance is created, and another contract of the same file is not" do
+    let bundle = Map.fromList [("loan.l4", Text.unlines
+          [ "IMPORT periods"
+          , "DECLARE Person IS ONE OF Alice, Bank"
+          , "DECLARE Act IS ONE OF pay, lend"
+          , "GIVETH A DEONTIC Person Act"
+          , "monthly MEANS PARTY Alice MUST pay WITHIN 1000 HENCE PARTY Bank MUST lend WITHIN 2 months"
+          , "GIVETH A DEONTIC Person Act"
+          , "`in seconds` MEANS PARTY Alice MUST pay WITHIN 1000"
+          ])]
+    withStoreDir "ledger-routes-calendar" \ dir -> do
+      clk <- newIORef 1798817832
+      withService dir clk [("loan", bundle)] \ s -> do
+        let new i c = request s "POST" "/deployments/loan/instances"
+              (Just (Aeson.object ["instance" Aeson..= (i :: Text), "contract" Aeson..= (c :: Text)]))
+        (code, body) <- new "i1" "monthly"
+        code `shouldBe` 422
+        str "result" body `shouldBe` Just "refused"
+        maybe "" id (str "because" body) `shouldSatisfy` Text.isInfixOf "`monthly` (line 5) says WITHIN 2 months"
+        (code', _) <- request s "GET" "/deployments/loan/instances/i1/position" Nothing
+        code' `shouldBe` 404
+        (code'', body'') <- new "i2" "`in seconds`"
+        code'' `shouldBe` 201
+        str "result" body'' `shouldBe` Just "appended"
+
+-- | A contract with a limit that names a day has no instance either: on the ledger's
+-- clock a duty due BEFORE a day in 2090 was in breach at its first event.
+namedDaySpec :: Spec
+namedDaySpec = describe "an instance of a contract with a limit that names a day" do
+  it "is refused by name when the instance is created" do
+    let bundle = Map.fromList [("sale.l4", Text.unlines
+          [ "IMPORT periods"
+          , "DECLARE Person IS ONE OF Alice, Bank"
+          , "DECLARE Act IS ONE OF pay, lend"
+          , "GIVETH A DEONTIC Person Act"
+          , "`due before` MEANS PARTY Alice MUST pay BEFORE (YMD 2090 6 1)"
+          ])]
+    withStoreDir "ledger-routes-named-day" \ dir -> do
+      clk <- newIORef 1798817832
+      withService dir clk [("sale", bundle)] \ s -> do
+        (code, body) <- request s "POST" "/deployments/sale/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= ("`due before`" :: Text)]))
+        code `shouldBe` 422
+        str "result" body `shouldBe` Just "refused"
+        maybe "" id (str "because" body) `shouldSatisfy` Text.isInfixOf "`due before` (line 5) says BEFORE (YMD 2090 6 1), which names a day"

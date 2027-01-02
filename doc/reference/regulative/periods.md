@@ -119,6 +119,7 @@ When a number a period depends on is not known (a section `GIVEN` with no value,
 ## The limits
 
 - **Only a trace that starts at a date.** `jl4-service` starts every run at a number, so there a rule that reaches a period is refused when it runs, as on any trace that starts at a number.
+  A contract that the service [keeps as an instance](ledger.md) is refused sooner, when the instance is made, if a period stands in one of its limits of time, or in one of a rule that it uses.
 - **The exports turn only a period of days or weeks into a timer.**
   The BPMN export draws `WITHIN 2 days` as the timer `P2D` and `WITHIN 3 weeks` as `P21D`, with an advisory note: a timer runs from the moment its activity starts, not to the end of a calendar day.
   A period of months or years, one whose count is not a whole number written out, or a period of no days, gets no timer: the boundary event carries the deadline's text as a condition, with a blocking note.

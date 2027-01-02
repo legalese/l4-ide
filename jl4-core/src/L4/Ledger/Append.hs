@@ -140,7 +140,8 @@ resultTicks = \ case
 -- | Create an instance: its opening, row 1, is the @#TRACE@ header naming
 -- the contract expression, stamped with the ledger's clock. Refused if the
 -- store already holds the instance, or if the contract expression is not
--- one the deployment can run.
+-- one the deployment can run, or if a part of it counts by the calendar, which
+-- the ledger's clock cannot run ("L4.Ledger.Calendar").
 createInstance :: Ledger -> Instance -> Text -> IO Result
 createInstance l inst contract = do
   existing <- l.store.readRows key
@@ -161,7 +162,7 @@ createInstance l inst contract = do
               , idempotencyKey = Nothing
               , ruleVersion = inst.deploymentOf.deploymentVersion
               }
-        r <- replay l.evalConfig l.timeBound inst.deploymentOf [provisional] Nothing
+        r <- replayOpening l.evalConfig l.timeBound inst.deploymentOf provisional
         case r of
           Left (Malformed why) -> pure (Refused why 0 [])
           Left (Undecided why) -> pure (Unknown why [])

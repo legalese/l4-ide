@@ -6,7 +6,7 @@
 --
 -- The lowering runs in a monadic context ('LowerM') that tracks:
 --   * Fresh SSA value / block counters
---   * Variable bindings (L4 name → MLIR Value)
+--   * Variable bindings (an input or a local name → MLIR Value)
 --   * Type environment (record/enum layouts)
 --   * Accumulated operations (current block)
 module L4.MLIR.Lower
@@ -26,6 +26,7 @@ import L4.MLIR.Dialect.LLVM
 import qualified L4.MLIR.Schema as Schema
 import L4.MLIR.ABI (l4Value)
 import qualified L4.Export as Export
+import L4.Export.Shape (moduleDeclares)
 
 import L4.Syntax
   ( Module(..), Section(..), TopDecl(..), Decide(..), Declare(..)
@@ -33,25 +34,29 @@ import L4.Syntax
   , Expr(..), Lit(..), Pattern(..), Branch(..), BranchLhs(..)
   , TypeSig(..), GivenSig(..), GivethSig(..), AppForm(..)
   , TypeDecl(..), ConDecl(..), TypedName(..), OptionallyTypedName(..)
-  , Type'(..), Resolved(..), RawName(..), Name(..)
+  , Type'(..), Resolved(..)
   , LocalDecl(..), GuardedExpr(..)
   , NamedExpr(..), InertContext(..), OptionallyNamedType(..)
   , Info(..)
   , rawName, rawNameToText, getActual, lifecyclePointWords
   , Unique, getUnique
   )
+import qualified Optics
 import L4.Annotation (HasSrcRange, emptyAnno, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo, CheckEntity(..))
 import qualified L4.Utils.IntervalMap as IV
 
-import Control.Monad (forM_, forM, unless, when)
+import Language.LSP.Protocol.Types (fromNormalizedUri, Uri(..))
+
+import Control.Monad (forM_, forM, when)
 import Control.Monad.State.Strict
 import Data.Foldable (toList)
-import Data.List (zip4)
+import Data.List (sortOn, zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust, mapMaybe)
+import Control.Applicative ((<|>))
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -63,10 +68,13 @@ import qualified Data.Text as Text
 data LowerState = LowerState
   { nextValue  :: !ValueId
   , nextBlock  :: !BlockId
-  , bindings   :: Map Text Value    -- L4 name → SSA value
-  , bindingTypes :: Map Text MLIRType  -- L4 name → MLIR type
-  , bindingL4Types :: Map Text (Type' Resolved)
-    -- L4 name → original L4 'Type''. Populated alongside 'bindingTypes'
+  , bindings   :: Map Unique Value
+    -- ^ The inputs and the local names in scope → SSA value. By 'Unique', as
+    -- everything here that the checker has given one: two things in scope may
+    -- share a spelling, which the checker tells apart by their types.
+  , bindingTypes :: Map Unique MLIRType  -- the same → MLIR type
+  , bindingL4Types :: Map Unique (Type' Resolved)
+    -- The same → original L4 'Type''. Populated alongside 'bindingTypes'
     -- by 'lowerDecide' (for function params) and 'lowerLocalDecl' (for
     -- WHERE/LET locals). Used by 'isNumberExpr' so a @Var@ reference
     -- to a NUMBER-typed param inside a @<fn>$trace@ body routes its
@@ -74,8 +82,27 @@ data LowerState = LowerState
     -- the raw f64 bit-pattern path — which would otherwise compare the
     -- rational-handle indices as f64, almost always producing the
     -- wrong truth value.
-  , listElemTypes :: Map Text MLIRType -- L4 name → list element type (for LIST OF T)
+  , listElemTypes :: Map Unique MLIRType -- the same → list element type (for LIST OF T)
   , typeEnv    :: TypeEnv           -- Record/enum layouts
+    -- | Where each declared field is kept, for the module and every module it
+    -- imports, keyed by the field's own 'Unique'. Two records may each have a
+    -- field of one name at different places, so the name does not say which
+    -- place is meant. A computed field is not stored, and is not here.
+  , fieldPlaces :: !(Map Unique FieldPlace)
+    -- | How many fields each record stores, keyed by its constructor.
+  , recordSizes :: !(Map Unique Int)
+    -- | The number of each choice of a @ONE OF@, counted from 0 in the order
+    -- of its own declaration, keyed by the choice.
+  , choiceNumbers :: !(Map Unique Integer)
+    -- | The types that are declared @ONE OF@ some choices, and whether each of
+    -- the choices is a name alone. The fields of a choice are not kept, so two
+    -- values of a type that has some are not told apart by their numbers.
+  , choiceTypes :: !(Map Unique Bool)
+    -- | How many choices the type of each choice has.
+  , choiceCounts :: !(Map Unique Int)
+    -- | The prelude's rules that the runtime has a faster copy of, with the
+    -- name that 'lowerExpr' knows each by ('runtimeCopies').
+  , runtimeRules :: !(Map Unique Text)
   , currentOps :: [Operation]       -- Ops accumulated in current block (reversed)
   , globals    :: [Operation]       -- Top-level global declarations
   , functions  :: [Operation]       -- Collected func.func operations
@@ -99,7 +126,7 @@ data LowerState = LowerState
     -- typecheck result (the plain 'lowerProgram' entry point).
   , funcL4Types :: !(Map Unique (Type' Resolved))
     -- | User-declared type SYNONYMS (@DECLARE Foo IS A STRING@), keyed by
-    -- the synonym's name, mapping to its underlying 'Type''. The lowering
+    -- the synonym's 'Unique', mapping to its underlying 'Type''. The lowering
     -- otherwise ERASES synonym decls (see 'lowerModuleDecls'), so a
     -- comparison operand typed @Foo@ (recovered from 'bindingL4Types' when
     -- the 'InfoMap' misses) would reach 'classifyL4Type' as an opaque
@@ -110,10 +137,11 @@ data LowerState = LowerState
     -- synonyms, so they are absent here and keep their 'CmpOther' serial
     -- semantics. (@britishcitizen5@: @DECLARE Date IS A STRING@,
     -- @DECLARE Place IS A STRING@.)
-  , typeSynonyms :: !(Map Text (Type' Resolved))
+  , typeSynonyms :: !(Map Unique (Type' Resolved))
     -- | Ground-truth type info from the jl4-core typechecker. Every
     -- expression's inferred 'Type'' Resolved' is stored here, keyed by
-    -- source range. Use 'typeOfExpr' to look up the type of any
+    -- source range, which does not name the file: it is the main module's, and
+    -- is empty while an import is lowered. Use 'typeOfExpr' to look up the type of any
     -- expression rather than re-inferring from the syntactic shape.
   , sourceTypeMap :: !InfoMap
     -- | Helpers introduced by @WHERE@ / @LET IN@ clauses that were
@@ -122,7 +150,13 @@ data LowerState = LowerState
     -- the order the captures were prepended as extra leading
     -- parameters. Call sites must prepend the corresponding current
     -- bindings before emitting the call.
-  , localCaptures :: Map Text [Text]
+  , localCaptures :: Map Text [Resolved]
+    -- | The local helpers that are compiled already, by their symbols. The body
+    -- around a helper is lowered twice, once for its explanation, and each
+    -- helper in it only the first time, which makes both of its functions.
+    -- Otherwise the work doubles with every helper that stands in another.
+    -- What it is handed ('localCaptures') stays what it was the first time.
+  , liftedLocals :: Set.Set Text
     -- | For each @\@export@-decorated DECIDE, the extra ASSUME-derived
     -- parameters (Resolved name + L4 type) that should be appended to
     -- the function's ABI arg list. Keyed by sanitized function name.
@@ -172,11 +206,11 @@ data LowerState = LowerState
     -- helper's marker paths (@\"profile.bankruptcy history\"@) rewrite
     -- to the caller's view (@\"req.applicant.bankruptcy history\"@).
   , funcParams :: !(Map Text [Text])
-    -- | Names of DECIDEs currently being lowered (the enclosing chain).
+    -- | The DECIDEs currently being lowered (the enclosing chain).
     -- A zero-arg WHERE/LET binding whose body free-vars intersect this
     -- set is potentially mutually recursive — eager evaluation would
     -- loop, so 'lowerLocalDecl' lambda-lifts it instead.
-  , pendingDecide :: !(Set.Set Text)
+  , pendingDecide :: !(Set.Set Unique)
     -- | Mangled symbols already claimed by an emitted @func.func@ body,
     -- keyed by @(sanitizedName, arity)@ — the exact tuple
     -- 'dedupAndSynthExterns' mangles to a single WASM symbol
@@ -237,6 +271,11 @@ data LowerState = LowerState
   , nextLocalSym :: !Int
   }
 
+-- | Where a declared field is kept.
+data FieldPlace
+  = InRecord !Int  -- ^ A record's field: its slot, counted from 0.
+  | InChoice       -- ^ A field of one choice of a @ONE OF@, which is not stored.
+
 type LowerM a = State LowerState a
 
 initState :: InfoMap -> LowerState
@@ -248,6 +287,12 @@ initState info = LowerState
   , bindingL4Types = Map.empty
   , listElemTypes = Map.empty
   , typeEnv = emptyTypeEnv
+  , fieldPlaces = Map.empty
+  , recordSizes = Map.empty
+  , choiceNumbers = Map.empty
+  , choiceTypes = Map.empty
+  , choiceCounts = Map.empty
+  , runtimeRules = Map.empty
   , currentOps = []
   , globals = []
   , functions = []
@@ -259,6 +304,7 @@ initState info = LowerState
   , typeSynonyms = Map.empty
   , sourceTypeMap = info
   , localCaptures = Map.empty
+  , liftedLocals = Set.empty
   , exportAssumeArgs = Map.empty
   , currentFunction = Nothing
   , diagnostics = Map.empty
@@ -427,13 +473,13 @@ appendAssumeExternArgs callee args = do
       Just caller -> Map.findWithDefault [] caller <$> gets (.exportAssumeArgs)
     let callerHas r = any (\(r', _) -> getUnique r' == getUnique r) callerExtras
     extraPairs <- forM extras $ \(assumeRes, assumeTy) -> do
-      let name = resolvedName assumeRes
-          mlTy = l4TypeToMLIR env assumeTy
-      mBound <- if callerHas assumeRes then lookupVar name else pure Nothing
+      symbol <- symbolFor assumeRes
+      let mlTy = l4TypeToMLIR env assumeTy
+      mBound <- if callerHas assumeRes then lookupVar assumeRes else pure Nothing
       case mBound of
         Just v  -> pure (v, mlTy)
         Nothing -> do
-          v <- emitVal $ \vid -> funcCall [vid] (sanitizeName name) [] [] [l4Value]
+          v <- emitVal $ \vid -> funcCall [vid] symbol [] [] [l4Value]
           pure (v, mlTy)
     pure (args ++ extraPairs)
 
@@ -464,26 +510,20 @@ emitVal mkOp_ = do
   emit (mkOp_ vid)
   pure (SSAValue vid)
 
--- | Bind an L4 name to an SSA value.
--- Note: 'bind' (type-erased) is intentionally no longer exported. Use
--- 'bindTy' to preserve the variable's MLIR type in 'bindingTypes'.
-_bind :: Text -> Value -> LowerM ()
-_bind name val = modify' $ \s -> s { bindings = Map.insert name val s.bindings }
-
--- | Bind an L4 name with type info.
-bindTy :: Text -> Value -> MLIRType -> LowerM ()
-bindTy name val ty = modify' $ \s -> s
-  { bindings = Map.insert name val s.bindings
-  , bindingTypes = Map.insert name ty s.bindingTypes
+-- | Bind an input or a local name to an SSA value, with its type.
+bindTy :: Resolved -> Value -> MLIRType -> LowerM ()
+bindTy r val ty = modify' $ \s -> s
+  { bindings = Map.insert (getUnique r) val s.bindings
+  , bindingTypes = Map.insert (getUnique r) ty s.bindingTypes
   }
 
 -- | Bind a list element type for a variable.
-bindListElem :: Text -> MLIRType -> LowerM ()
-bindListElem name ty = modify' $ \s -> s { listElemTypes = Map.insert name ty s.listElemTypes }
+bindListElem :: Resolved -> MLIRType -> LowerM ()
+bindListElem r ty = modify' $ \s -> s { listElemTypes = Map.insert (getUnique r) ty s.listElemTypes }
 
--- | Look up a bound name.
-lookupVar :: Text -> LowerM (Maybe Value)
-lookupVar name = gets $ Map.lookup name . (.bindings)
+-- | The value of an input or a local name in scope.
+lookupVar :: Resolved -> LowerM (Maybe Value)
+lookupVar r = gets $ Map.lookup (getUnique r) . (.bindings)
 
 -- | Run a computation with local bindings (scoped).
 withScope :: LowerM a -> LowerM a
@@ -586,16 +626,27 @@ lowerProgramWithInfo info entInfo mainMod deps =
 lowerProgramWithDiagnostics
   :: InfoMap -> EntityInfo -> Module Resolved -> [Module Resolved] -> (MLIRModule, Map Text [Text])
 lowerProgramWithDiagnostics info entInfo mainMod deps =
-  let mainNames = collectLocalNames mainMod
-      exportArgs = collectExportAssumeArgs mainMod
-      initial = (initState info)
-        { exportAssumeArgs = exportArgs
-        , overloadSymbols  = computeOverloadSymbols (mainMod : deps)
+  let symbols = Schema.sharedNameSymbols mainMod deps
+      declares = concatMap moduleDeclares (mainMod : deps)
+      initial = (initState IV.empty)
+        { exportAssumeArgs = collectExportAssumeArgs symbols mainMod
+        , overloadSymbols  = symbols
         , funcL4Types      = knownTermTypes entInfo
         , typeSynonyms     = Map.unions (map collectTypeSynonyms (mainMod : deps))
+        , fieldPlaces      = placesOfFields declares
+        , recordSizes      = sizesOfRecords declares
+        , choiceNumbers    = numbersOfChoices declares
+        , choiceTypes      = Map.fromList
+            [ (getUnique (appFormHead' af), and [ null fields | MkConDecl _ _ fields <- choices ])
+            | MkDeclare _ _ af (EnumDecl _ choices) <- declares ]
+        , choiceCounts     = Map.fromList
+            [ (getUnique choice, length choices)
+            | MkDeclare _ _ _ (EnumDecl _ choices) <- declares, MkConDecl _ choice _ <- choices ]
+        , runtimeRules     = runtimeCopies deps
         }
       finalState = execState (do
-        forM_ deps (registerDependencyModule mainNames)
+        forM_ deps registerDependencyModule
+        modify' $ \s -> s { sourceTypeMap = info }
         lowerModuleDecls mainMod
         ) initial
       rawOps = reverse finalState.globals ++ reverse finalState.functions
@@ -614,19 +665,19 @@ knownTermTypes = Map.mapMaybe $ \(_, entity) -> case entity of
   _              -> Nothing
 
 -- | Collect user-declared type SYNONYMS (@DECLARE Foo IS A STRING@) from a
--- module, keyed by the synonym's name. Populates 'LowerState.typeSynonyms'
+-- module, keyed by the synonym's 'Unique'. Populates 'LowerState.typeSynonyms'
 -- so 'classifyOperand' can unfold a synonym-typed comparison operand to its
 -- underlying scalar (STRING\/NUMBER\/…) rather than mis-classifying the
 -- opaque 'TyApp' head as 'CmpOther'. Record\/enum declares are not
 -- synonyms and are skipped; genuine builtin DATE\/TIME are not declares at
 -- all, so they never appear here and keep their serial semantics.
-collectTypeSynonyms :: Module Resolved -> Map Text (Type' Resolved)
+collectTypeSynonyms :: Module Resolved -> Map Unique (Type' Resolved)
 collectTypeSynonyms (MkModule _ _ section) = Map.fromList (goSection section)
   where
     goSection (MkSection _ _ _ _ decls) = concatMap goDecl decls
     goDecl = \case
       Declare _ (MkDeclare _ _ (MkAppForm _ name _ _) (SynonymDecl _ inner)) ->
-        [(resolvedName name, inner)]
+        [(getUnique name, inner)]
       Section _ sub -> goSection sub
       _ -> []
 
@@ -697,16 +748,16 @@ propagateDiagnostics cg direct = Map.unionWith (++) direct propagated
 -- DECIDE that (transitively) reads a promoted ASSUME is entered here, not
 -- only the exports, and a call site that has the ASSUME bound as its own
 -- parameter passes it on ('appendAssumeExternArgs').
-collectExportAssumeArgs :: Module Resolved -> Map Text [(Resolved, Type' Resolved)]
-collectExportAssumeArgs mod' = Map.fromList
-  [ (sanitizeName (resolvedName fnName), args)
+collectExportAssumeArgs :: Map Unique Text -> Module Resolved -> Map Text [(Resolved, Type' Resolved)]
+collectExportAssumeArgs symbols mod' = Map.fromList
+  [ (Map.findWithDefault (sanitizeName (resolvedName fnName)) (getUnique fnName) symbols, args)
   | decide@(MkDecide _ _ (MkAppForm _ fnName _ _) _) <- allDecides
   , let args = [ a | a@(r, _) <- Export.extractAssumeParamResolveds mod' decide
                    , Set.member (getUnique r) promoted ]
   , not (null args)
   ]
  where
-  allDecides = allModuleDecides mod'
+  allDecides = Schema.allModuleDecides mod'
   -- The ASSUMEs some export promotes to a parameter.
   promoted = Set.fromList
     [ getUnique r
@@ -714,54 +765,48 @@ collectExportAssumeArgs mod' = Map.fromList
     , (r, _) <- Export.extractAssumeParamResolveds mod' d
     ]
 
--- | Every DECIDE in a module, descending into nested sections.
-allModuleDecides :: Module Resolved -> [Decide Resolved]
-allModuleDecides (MkModule _ _ sect) = goSection sect
+-- | See 'fieldPlaces'.
+placesOfFields :: [Declare Resolved] -> Map Unique FieldPlace
+placesOfFields declares = Map.fromList $ concat
+  [ case typeDecl of
+      RecordDecl _ _ fields -> zip (map fieldUnique fields) (map InRecord [0 ..])
+      EnumDecl _ choices    -> [ (fieldUnique f, InChoice) | MkConDecl _ _ fields <- choices, f <- fields ]
+      SynonymDecl _ _       -> []
+      OpaqueDecl _          -> []
+  | MkDeclare _ _ _ typeDecl <- declares
+  ]
   where
-    goSection (MkSection _ _ _ _ decls) = concatMap goDecl decls
-    goDecl (Decide _ d)  = [d]
-    goDecl (Section _ s) = goSection s
-    goDecl _             = []
+    fieldUnique (MkTypedName _ n _ _ _) = getUnique n
 
--- | Compute the disambiguated WASM symbol for every same-arity overload that
--- needs one. Two DECIDEs sharing a sanitized name AND arity (but differing in
--- argument type — which the f64 ABI erases) would collapse to one symbol under
--- the arity-only mangle; here we give each a distinct @name__ovN@ keyed on its
--- 'getUnique'. Call sites carry the same unique (a 'Ref' shares its 'Def's
--- unique), so definition and call agree. Groups that contain an @\@export@
--- member are left out: an exported same-arity collision is ambiguous at the
--- JSON API and stays 'markUnsupported' (routed to fallback), and skipping them
--- also avoids desyncing 'Schema.wasmSymbol' for exports. See 'overloadSymbols'.
-computeOverloadSymbols :: [Module Resolved] -> Map Unique Text
-computeOverloadSymbols mods =
-  let decides = concatMap allModuleDecides mods
-      entries =
-        [ ((sanitizeName (resolvedName h), arity), (getUnique h, Export.isExportedDecide d))
-        | d@(MkDecide _ _ af _) <- decides
-        , let h = appFormHead' af
-              arity = length (appFormParams af)
-        ]
-      byKey = Map.fromListWith (flip (++)) [ (k, [v]) | (k, v) <- entries ]
-  in Map.fromList
-       [ (u, base <> "__ov" <> Text.pack (show idx))
-       | ((base, _arity), members) <- Map.toList byKey
-       , let distinct = dedupByUnique members
-       , length distinct > 1          -- a genuine same-arity overload set
-       , not (any snd distinct)        -- and none of them is @export'd
-       , (idx, (u, _)) <- zip [(0 :: Int) ..] distinct
-       ]
-  where
-    -- Distinct by unique, first occurrence wins, source order preserved.
-    dedupByUnique = go Set.empty
-      where
-        go _ [] = []
-        go seen ((u, ex) : rest)
-          | Set.member u seen = go seen rest
-          | otherwise         = (u, ex) : go (Set.insert u seen) rest
+-- | See 'recordSizes'.
+sizesOfRecords :: [Declare Resolved] -> Map Unique Int
+sizesOfRecords declares = Map.fromList
+  [ (getUnique con, length fields) | MkDeclare _ _ _ (RecordDecl _ (Just con) fields) <- declares ]
+
+-- | See 'choiceNumbers'.
+numbersOfChoices :: [Declare Resolved] -> Map Unique Integer
+numbersOfChoices declares = Map.fromList
+  [ (getUnique choice, i)
+  | MkDeclare _ _ _ (EnumDecl _ choices) <- declares
+  , (MkConDecl _ choice _, i) <- zip choices [0 ..]
+  ]
+
+-- | See 'runtimeRules'. The prelude has a @min@ and a @max@ of MAYBE NUMBER
+-- too, which the runtime's do not work out.
+runtimeCopies :: [Module Resolved] -> Map Unique Text
+runtimeCopies deps = Map.fromList
+  [ (getUnique (appFormHead' af), name)
+  | m@(MkModule _ uri _) <- deps
+  , "prelude.l4" `Text.isSuffixOf` (fromNormalizedUri uri).getUri
+  , MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) _) af _ <- Schema.allModuleDecides m
+  , let name = resolvedName (appFormHead' af)
+  , name == "count" || name `elem` ["min", "max"]
+      && and [ maybe False isNumberType ty | MkOptionallyTypedName _ _ ty _ <- givens ]
+  ]
 
 -- | The WASM symbol for a resolved function reference\/definition: the
--- per-overload disambiguated name when it belongs to a same-arity overload
--- set ('overloadSymbols'), otherwise the plain sanitized name. Use this
+-- one of its own where another definition would have the same symbol
+-- ('overloadSymbols'), otherwise the plain sanitized name. Use this
 -- everywhere a function symbol is derived from a 'Resolved' so a definition
 -- and its call sites agree.
 symbolFor :: Resolved -> LowerM Text
@@ -967,26 +1012,13 @@ allOps = concatMap walk
     walk op = op : concatMap (concatMap walk . (.blockOps)) (concatMap (.regionBlocks) op.opRegions)
 
 
--- | Collect the sanitized names of everything the module will define locally.
--- Covers DECIDEs, ASSUMEs, and local-function DECIDEs inside WHERE / LET.
-collectLocalNames :: Module Resolved -> Set.Set Text
-collectLocalNames (MkModule _ _ section) = goSection section
-  where
-    goSection (MkSection _ _ _ _ decls) = foldr (Set.union . goDecl) Set.empty decls
-    goDecl = \case
-      Decide _ (MkDecide _ _ appForm _) ->
-        Set.singleton (sanitizeName (resolvedName (appFormHead' appForm)))
-      Assume _ (MkAssume _ _ appForm _ _) ->
-        Set.singleton (sanitizeName (resolvedName (appFormHead' appForm)))
-      Section _ s -> goSection s
-      _ -> Set.empty
-
 -- | Walk a dependency module: register record/enum declarations and
 -- function signatures, and emit @func.func private@ extern declarations
--- for every @DECIDE@ and @ASSUME@ that the main module does not itself
--- define. No function bodies are emitted.
-registerDependencyModule :: Set.Set Text -> Module Resolved -> LowerM ()
-registerDependencyModule skipLocal (MkModule _ _ section) = go section
+-- for the @ASSUME@s and the rules that cannot be compiled. A rule of the main
+-- module that shares a name with one of these has a symbol of its own
+-- ('Schema.sharedNameSymbols').
+registerDependencyModule :: Module Resolved -> LowerM ()
+registerDependencyModule (MkModule _ _ section) = go section
   where
     go (MkSection _ _ _ _ decls) = forM_ decls processDep
 
@@ -998,11 +1030,6 @@ registerDependencyModule skipLocal (MkModule _ _ section) = go section
       Section _ s -> go s
       _ -> pure ()
 
-    shouldSkip :: Text -> LowerM Bool
-    shouldSkip name = do
-      existing <- gets (Map.lookup name . (.funcSigs))
-      pure (Set.member name skipLocal || existing /= Nothing)
-
     -- For a dep 'Decide' we emit a real function body when the type
     -- signature is free of function-typed parameters (the MLIR backend
     -- doesn't yet support higher-order calls). Otherwise we fall back
@@ -1010,13 +1037,9 @@ registerDependencyModule skipLocal (MkModule _ _ section) = go section
     -- reference that fails at link time if actually invoked, but won't
     -- break the module for unrelated calls.
     processDepDecide :: Decide Resolved -> LowerM ()
-    processDepDecide decide@(MkDecide _ typeSig appForm _) = do
-      name <- symbolFor (appFormHead' appForm)
-      skip <- shouldSkip name
-      unless skip $
-        if sigHasFunctionParam typeSig
-          then registerExternDecide decide
-          else lowerDecide (distinctNames decide)
+    processDepDecide decide@(MkDecide _ typeSig _ _)
+      | sigHasFunctionParam typeSig = registerExternDecide decide
+      | otherwise                   = lowerDecide decide
 
     registerExternDecide :: Decide Resolved -> LowerM ()
     registerExternDecide (MkDecide _ typeSig appForm _body) = do
@@ -1035,11 +1058,10 @@ registerDependencyModule skipLocal (MkModule _ _ section) = go section
     registerExternAssume :: Assume Resolved -> LowerM ()
     registerExternAssume (MkAssume _ typeSig appForm _ _) = do
       env <- gets (.typeEnv)
-      let name = sanitizeName (resolvedName (appFormHead' appForm))
-          (_, retType) = sigToTypesEnv env typeSig
+      name <- symbolFor (appFormHead' appForm)
+      let (_, retType) = sigToTypesEnv env typeSig
           declOp = mkExternFunc name [] retType
-      skip <- shouldSkip name
-      unless skip $ modify' $ \s -> s
+      modify' $ \s -> s
         { funcSigs = Map.insert name ([], retType) s.funcSigs
         , globals = declOp : s.globals
         }
@@ -1136,7 +1158,7 @@ listOfElem _ _ = Nothing
 lowerTopDecl :: TopDecl Resolved -> LowerM ()
 lowerTopDecl = \case
   Declare _ decl -> lowerDeclare decl
-  Decide _ decl  -> lowerDecide (distinctNames decl)
+  Decide _ decl  -> lowerDecide decl
   Section _ sect -> lowerSection sect
   Assume _ assume -> lowerAssume assume
   Directive _ _  -> pure ()
@@ -1147,23 +1169,6 @@ lowerTopDecl = \case
   -- tz). Emit a zero-arg function that evaluates the expression and
   -- returns the IANA string pointer.
   Timezone _ expr -> lowerTimezoneDirective expr
-
--- | The rule with no two of its names spelled alike. Everything here is kept by
--- spelling, so a helper that uses the rule's @n@, called where another @n@
--- stands nearer, would be handed the nearer one. A name defined inside the rule
--- that shares its spelling gets one of its own, with a backtick in it, which no
--- L4 name has. The rule's own inputs keep theirs: callers use them.
-distinctNames :: Decide Resolved -> Decide Resolved
-distinctNames decide@(MkDecide _ _ _ body) = rename <$> decide
-  where
-    rename r = maybe r (`renameResolved` r) (Map.lookup (getUnique r) renamed)
-    inside = Set.fromList [ u | Def u _ <- toList body ]
-    spelled = Map.fromListWith (<>) [ (resolvedName r, Set.singleton (getUnique r)) | r <- toList decide ]
-    renamed = Map.fromList
-      [ (u, name <> "`" <> Text.pack (show i))
-      | (name, us) <- Map.toList spelled, Set.size us > 1
-      , (i, u) <- zip [1 :: Int ..] (filter (`Set.member` inside) (Set.toList us))
-      ]
 
 -- | Emit a zero-arg 'TIMEZONE()' function whose body returns the
 -- IANA-tz string specified by the 'TIMEZONE IS ...' directive.
@@ -1195,8 +1200,8 @@ lowerTimezoneDirective expr = do
 lowerAssume :: Assume Resolved -> LowerM ()
 lowerAssume (MkAssume _ typeSig appForm mType _mTypically) = do
   env <- gets (.typeEnv)
-  let name = sanitizeName (resolvedName (appFormHead' appForm))
-      -- An ASSUME may have arity, either via its GIVEN sig or its
+  name <- symbolFor (appFormHead' appForm)
+  let -- An ASSUME may have arity, either via its GIVEN sig or its
       -- optional explicit type annotation (e.g. @ASSUME f IS A FUNCTION
       -- FROM Foo TO Bar@). Use whichever carries arity information.
       (sigArgs, sigRet) = sigToTypesEnv env typeSig
@@ -1260,9 +1265,9 @@ traceResultKindForRetType _ = 3
 traceResultKindForL4Type :: Type' Resolved -> Int
 traceResultKindForL4Type t = case t of
   TyApp _ n _
-    | resolvedName n `elem` ["NUMBER", "number"]   -> 0
-    | resolvedName n `elem` ["BOOLEAN", "boolean"] -> 1
-    | resolvedName n `elem` ["STRING", "string"]   -> 2
+    | nameMatches n ["NUMBER", "number"]   -> 0
+    | nameMatches n ["BOOLEAN", "boolean"] -> 1
+    | nameMatches n ["STRING", "string"]   -> 2
   _ -> 3
 
 -- | Emit @__l4_trace_enter(nodeId)@ — a void runtime call. The lowering
@@ -1327,10 +1332,9 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
   -- recurses through 'lowerDecide' doesn't leak its name back to us.
   oldCurrentFn <- gets (.currentFunction)
   oldPending <- gets (.pendingDecide)
-  let rawDecideName = resolvedName (appFormHead' appForm)
   modify' $ \s -> s
     { currentFunction = Just funcName
-    , pendingDecide = Set.insert rawDecideName oldPending
+    , pendingDecide = Set.insert (getUnique (appFormHead' appForm)) oldPending
     }
   -- Fail-closed at the ABI boundary for a return value the WASM side cannot
   -- marshal (an enum-with-data lowered as a bare tag, or a record/list/
@@ -1380,24 +1384,23 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
       paddedL4Tys = paramL4Tys ++ replicate (length params - length paramL4Tys) Nothing
   withScope $ do
     -- Collect the ops that unbox each boxed arg into its native form.
-    (nativeArgs, unboxOps) <- collectOps $
+    (boundParams, unboxOps) <- collectOps $
       forM (zip4 params boxedArgIds argTypes paddedL4Tys) $ \(paramName, boxedId, paramTy, mL4Ty) -> do
-        let name = resolvedName paramName
-            boxedVal = SSAValue boxedId
+        let boxedVal = SSAValue boxedId
         nativeVal <- unboxABI paramTy boxedVal
-        bindTy name nativeVal paramTy
+        bindTy paramName nativeVal paramTy
         -- M5 — record the L4 source type so 'isNumberExpr' can route
         -- comparisons on @Var@ references to NUMBER-typed params
         -- through @__l4_rat_cmp@. Without this, the body's @x AT
         -- LEAST y@ compares rational-pool indices as raw f64 and
         -- almost always returns FALSE.
-        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
-        pure (name, nativeVal, paramTy)
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) (getUnique paramName) s.bindingL4Types }
+        pure paramName
 
     -- Bind list element types where known
-    forM_ (zip nativeArgs listElemTys) $ \((name, _, _), mElemTy) -> do
+    forM_ (zip boundParams listElemTys) $ \(param, mElemTy) -> do
       case mElemTy of
-        Just elemTy -> bindListElem name elemTy
+        Just elemTy -> bindListElem param elemTy
         Nothing -> pure ()
 
     -- Lower the body expression
@@ -1476,11 +1479,11 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
   -- and the runtime would render its boxed NUMBER as a raw f64 even
   -- though the schema correctly tagged it kind=0.
   let bodyParamTypeMap = Map.fromList
-        [ (resolvedName p, ty)
+        [ (getUnique p, ty)
         | (p, Just ty) <- zip params paddedL4Tys
         ]
       bodyUnannotatedParams = Set.fromList
-        [ resolvedName p
+        [ getUnique p
         | (p, Nothing) <- zip params paddedL4Tys
         ]
       -- 'collectTraceNodes' optionally takes a function-name → return-type
@@ -1503,22 +1506,21 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
       -- emitted code agree.
       fnValueNodeId = length bodyTraceNodes
   withScope $ do
-    (nativeArgs, unboxOpsT) <- collectOps $
+    (boundParams, unboxOpsT) <- collectOps $
       forM (zip4 params traceBoxedArgIds argTypes paddedL4Tys) $ \(paramName, boxedId, paramTy, mL4Ty) -> do
-        let name = resolvedName paramName
-            boxedVal = SSAValue boxedId
+        let boxedVal = SSAValue boxedId
         nativeVal <- unboxABI paramTy boxedVal
-        bindTy name nativeVal paramTy
+        bindTy paramName nativeVal paramTy
         -- See the non-trace pass for why this matters: a Var in trace
         -- mode hits @lowerCmp@'s @isNumberExpr@ check, and without an
         -- L4 type recorded here the check fails for prelude helpers
         -- (whose param types are absent from the main module's
         -- 'InfoMap').
-        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
-        pure (name, nativeVal, paramTy)
-    forM_ (zip nativeArgs listElemTys) $ \((name, _, _), mElemTy) -> do
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) (getUnique paramName) s.bindingL4Types }
+        pure paramName
+    forM_ (zip boundParams listElemTys) $ \(param, mElemTy) -> do
       case mElemTy of
-        Just elemTy -> bindListElem name elemTy
+        Just elemTy -> bindListElem param elemTy
         Nothing -> pure ()
     -- Flip on tracing for the duration of this body lowering. The
     -- per-call wrapper inside 'lowerExpr' picks it up and brackets
@@ -1675,16 +1677,14 @@ inferExprTypeHeuristic expr = do
         "EMPTY"   -> pure l4NumberType
         "NOTHING" -> pure l4NumberType
         _ -> do
-          mTy <- gets (Map.lookup name . (.bindingTypes))
+          mTy <- gets (Map.lookup (getUnique n) . (.bindingTypes))
           case mTy of
             Just ty -> pure ty
             Nothing -> do
               sigs <- gets (.funcSigs)
               case Map.lookup (sanitizeName name) sigs of
                 Just (_, r) -> pure r
-                Nothing -> case lookupEnumTag name env of
-                  Just _ -> pure l4NumberType
-                  Nothing -> pure (resolveInferredType env (inferExprType expr))
+                Nothing -> pure (resolveInferredType env (inferExprType expr))
     App _ n args -> do
       let name = resolvedName n
       case lookupRecordFields name env of
@@ -1704,10 +1704,7 @@ inferExprTypeHeuristic expr = do
       pure (resolveInferredType env (NamedType name))
     Cons _ _ _ -> pure l4NumberType
     List _ _ -> pure l4NumberType
-    Proj _ _ field -> do
-      -- Field access: find the field's type in the type env
-      let fieldName = resolvedName field
-      pure (findFieldType fieldName env)
+    Proj _ _ _ -> pure l4NumberType
     -- Recurse through structural wrappers whose type equals their payload's.
     -- 'inferExprType' is pure and can't re-enter the stateful path, so we
     -- dispatch these here directly — otherwise 'Where'/'LetIn'/etc. fall
@@ -1722,17 +1719,6 @@ inferExprTypeHeuristic expr = do
     MultiWayIf _ _ e -> inferExprTypeHeuristic e
     Percent _ _ -> pure l4NumberType
     _ -> pure (resolveInferredType env (inferExprType expr))
-
--- | Find the MLIR type of a field (searches all records in env).
-findFieldType :: Text -> TypeEnv -> MLIRType
-findFieldType fieldName env =
-  case [ ty
-       | (_, fields) <- Map.toList env.records
-       , (fname, ty) <- fields
-       , fname == fieldName
-       ] of
-    (t : _) -> t
-    [] -> l4NumberType
 
 -- | Resolve NamedType references to concrete struct types using the type env.
 resolveInferredType :: TypeEnv -> MLIRType -> MLIRType
@@ -1808,8 +1794,7 @@ lowerExpr expr expectedTy = do
               -- the default 3.
               actualKind <- case (kind, expr) of
                 (3, App _ n []) -> do
-                  let nm = resolvedName n
-                  mMlirTy <- gets (Map.lookup nm . (.bindingTypes))
+                  mMlirTy <- gets (Map.lookup (getUnique n) . (.bindingTypes))
                   pure $ case mMlirTy of
                     Just ty
                       | ty == l4NumberType -> 0
@@ -1832,12 +1817,13 @@ lowerExprCases expr expectedTy = case expr of
 
   -- Variable reference
   App _ n [] -> do
-    let name = resolvedName n
     funcN <- symbolFor n
-    mVal <- lookupVar name
+    mVal <- lookupVar n
     case mVal of
       Just val -> pure val
-      Nothing -> case name of
+      -- A built-in name only where it is the built-in: a choice or a rule of
+      -- the file may be named NOTHING or TODAY.
+      Nothing -> case builtinName n of
         -- Boolean literals (uniform f64 ABI: 0.0 / 1.0)
         "TRUE"  -> do
           i1 <- emitVal $ \vid -> arithConstantBool vid True
@@ -1860,8 +1846,8 @@ lowerExprCases expr expectedTy = case expr of
         "NOW"         -> emitVal $ \vid -> funcCall [vid] "__l4_now_serial"   [] [] [l4NumberType]
         "CURRENTTIME" -> emitVal $ \vid -> funcCall [vid] "__l4_current_time" [] [] [l4NumberType]
         _ -> do
-          env <- gets (.typeEnv)
-          case lookupEnumTag name env of
+          choice <- gets (Map.lookup (getUnique n) . (.choiceNumbers))
+          case choice of
             -- Enum tag: a plain number under the uniform f64 ABI
             Just tag -> emitVal $ \vid -> arithConstantFloat vid (fromIntegral tag)
             Nothing -> do
@@ -1877,9 +1863,7 @@ lowerExprCases expr expectedTy = case expr of
                 Just capturedNames -> do
                   capturedVals <- forM capturedNames $ \cn -> do
                     mV <- lookupVar cn
-                    case mV of
-                      Just v -> pure v
-                      Nothing -> emitNumberLiteral 0
+                    maybe (notAtHand cn) pure mV
                   let capturePairs = [(v, l4NumberType) | v <- capturedVals]
                   callL4 funcN capturePairs retTy
                 Nothing -> do
@@ -1897,9 +1881,13 @@ lowerExprCases expr expectedTy = case expr of
 
   -- Function application
   App _ n args -> do
-    let rawName_ = resolvedName n
     funcN <- symbolFor n
-    env <- gets (.typeEnv)
+    choice <- gets (Map.lookup (getUnique n) . (.choiceNumbers))
+    -- The name by which the cases below know a built-in, or a rule that the
+    -- runtime has a copy of. Any other rule is called, whatever its name.
+    runtimeName <- gets (Map.findWithDefault (builtinName n) (getUnique n) . (.runtimeRules))
+    isField <- gets (Map.member (getUnique n) . (.fieldPlaces))
+    size <- gets (Map.lookup (getUnique n) . (.recordSizes))
     -- Closure conversion for @WHERE@ / @LET IN@ helpers: when the
     -- callee was lambda-lifted with captured outer-scope variables,
     -- prepend their current bindings to the call's args. See
@@ -1909,12 +1897,7 @@ lowerExprCases expr expectedTy = case expr of
       Just capturedNames -> do
         capturedVals <- forM capturedNames $ \cn -> do
           mV <- lookupVar cn
-          case mV of
-            Just v -> pure v
-            -- Unreachable in well-typed L4 (capture is resolved at
-            -- lambda-lift time). Emit a NUMBER-zero handle rather than a
-            -- raw f64 0.0 so a NUMBER consumer doesn't alias pool handle 0.
-            Nothing -> emitNumberLiteral 0
+          maybe (notAtHand cn) pure mV
         userArgPairs <- forM args $ \arg -> do
           ty <- inferExprTypeM arg
           v  <- lowerExpr arg ty
@@ -1922,17 +1905,17 @@ lowerExprCases expr expectedTy = case expr of
         let capturePairs = [(v, l4NumberType) | v <- capturedVals]
             retTy = l4NumberType
         callL4 funcN (capturePairs <> userArgPairs) retTy
-      Nothing ->
-       case lookupRecordFields rawName_ env of
-        Just fields | length fields == length args ->
-          lowerPositionalRecord rawName_ fields args
-        _ ->
-         case lookupEnumTag rawName_ env of
+      Nothing
+       -- A field read written as a call, @age OF t@.
+       | isField, [record] <- args -> lowerProjection record n
+       | size == Just (length args) -> lowerRecord (length args) (zip [0 ..] args)
+       | otherwise ->
+         case choice of
           -- Enum constructor tag — encoded as f64 for the uniform ABI.
           Just tag -> emitVal $ \vid -> arithConstantFloat vid (fromIntegral tag)
           Nothing ->
            -- Prelude intrinsics and runtime calls.
-           case (rawName_, args) of
+           case (runtimeName, args) of
             ("__PLUS__", [a, b])    -> lowerRatBinop "__l4_rat_add" a b
             ("__MINUS__", [a, b])   -> lowerRatBinop "__l4_rat_sub" a b
             ("__TIMES__", [a, b])   -> lowerRatBinop "__l4_rat_mul" a b
@@ -2002,12 +1985,10 @@ lowerExprCases expr expectedTy = case expr of
             -- RIGHT 1.0 — mirroring NOTHING/JUST's false/true tag — so the
             -- CONSIDER lowering ('testPatternTy'/'bindPatternTy') can
             -- dispatch on the tag and read the payload from slot 1. These
-            -- fire only for the builtin: a user-declared constructor named
-            -- LEFT/RIGHT is caught above by 'lookupRecordFields' /
-            -- 'lookupEnumTag' HERE, and — crucially — the matching side
-            -- ('testPatternTy'/'bindPatternTy') applies the SAME lookup-
-            -- first ordering via 'isUserConstructor', so construction and
-            -- matching agree on the representation.
+            -- fire only for the builtin ('builtinName'), and so do the
+            -- matching side's ('testPatternTy'/'bindPatternTy'), so
+            -- construction and matching agree on the representation of a
+            -- user-declared constructor named LEFT/RIGHT.
             ("LEFT", [inner]) -> do
               innerVal <- lowerExpr inner l4NumberType
               e <- allocSlots 2
@@ -2050,17 +2031,11 @@ lowerExprCases expr expectedTy = case expr of
             ("DATETIME_IN_TZ",   [dt_, z_])    -> runtimeCall "__l4_datetime_in_tz"   [dt_, z_]
             ("DATETIME_FROM_TEXT", [s_])       -> runtimeCall "__l4_datetime_from_text" [s_]
             ("DATETIME_FROM_TEXT", [s_, z_])   -> runtimeCall "__l4_datetime_from_text_in_zone" [s_, z_]
-            -- Numeric intrinsics (uppercase prelude aliases that L4 users
-            -- can call directly; the lowercase 'min'/'max'/'abs' entries
-            -- above handle the prelude's lowercased wrappers).
+            -- Numeric intrinsics.
             ("FLOOR",       [n_])              -> runtimeCall "__l4_floor"      [n_]
             ("CEILING",     [n_])              -> runtimeCall "__l4_ceil"       [n_]
             ("ROUND",       [n_])              -> runtimeCall "__l4_round"      [n_]
-            ("ABS",         [n_])              -> runtimeCall "__l4_abs"        [n_]
-            ("POW",         [a_, b_])          -> runtimeCall "__l4_pow"        [a_, b_]
             ("EXPONENT",    [a_, b_])          -> runtimeCall "__l4_pow"        [a_, b_]
-            ("MIN",         [a_, b_])          -> runtimeCall "__l4_min"        [a_, b_]
-            ("MAX",         [a_, b_])          -> runtimeCall "__l4_max"        [a_, b_]
             ("SQRT",        [n_])              -> runtimeCall "__l4_sqrt"       [n_]
             ("LN",          [n_])              -> runtimeCall "__l4_ln"         [n_]
             ("LOG10",       [n_])              -> runtimeCall "__l4_log10"      [n_]
@@ -2088,11 +2063,17 @@ lowerExprCases expr expectedTy = case expr of
             ("SUBSTRING",   [a_, b_, c_])      -> runtimeCall "__l4_substring"    [a_, b_, c_]
             ("REPLACE",     [a_, b_, c_])      -> runtimeCall "__l4_replace"      [a_, b_, c_]
             -- Conversion.
-            ("TOSTRING",    [v_])              -> runtimeCall "__l4_to_string"    [v_]
+            ("TOSTRING",    [v_])              -> textOfNumber "TOSTRING" "__l4_to_string" v_
             ("TONUMBER",    [s_])              -> runtimeCall "__l4_to_number"    [s_]
             -- JSON.
-            ("JSONENCODE",  [v_])              -> runtimeCall "__l4_json_encode"  [v_]
-            ("JSONDECODE",  [s_])              -> runtimeCall "__l4_json_decode"  [s_]
+            ("JSONENCODE",  [v_])              -> textOfNumber "JSONENCODE" "__l4_json_encode" v_
+            -- The runtime reads a NUMBER and nothing else.
+            ("JSONDECODE",  [s_])              -> do
+              wanted <- typeOfExpr expr
+              syns <- gets (.typeSynonyms)
+              case unfoldSynT syns <$> wanted of
+                Just (TyApp _ _ [_, t]) | isNumberType (unfoldSynT syns t) -> runtimeCall "__l4_json_decode" [s_]
+                _ -> markUnsupported "JSONDECODE to a type that is not NUMBER is not supported by the WASM backend"
             -- General function application: uniform f64 ABI via callL4.
             -- M5 slice 4E: no per-call path translation needed — the
             -- mark_forced ABI uses value-pointer identity so a
@@ -2109,8 +2090,17 @@ lowerExprCases expr expectedTy = case expr of
                 pure (v, ty)
               callL4 funcN argPairs retTy
 
-  -- Named application (WITH syntax for record construction)
-  AppNamed _ n namedArgs _ -> lowerRecordConstruction n namedArgs expectedTy
+  -- Named application: @Tree WITH height IS 3, age IS 2@, or a rule called
+  -- WITH its inputs. The checker leaves the position of each argument beside it.
+  AppNamed ann n namedArgs order -> do
+    size <- gets (Map.lookup (getUnique n) . (.recordSizes))
+    let placed = zip (fromMaybe [] order) [ e | MkNamedExpr _ _ e <- namedArgs ]
+    case size of
+      _ | length placed /= length namedArgs || any ((< 0) . fst) placed -> markUnsupported
+            ("'" <> resolvedName n <> "' is called WITH an input that is not one of its own, "
+              <> "which the WASM backend cannot pass on")
+      Just fields -> lowerRecord fields placed
+      Nothing     -> lowerExpr (App ann n (map snd (sortOn fst placed))) expectedTy
 
   -- Arithmetic — all routed through the exact-rational runtime.
   Plus _ lhs rhs -> lowerRatBinop "__l4_rat_add" lhs rhs
@@ -2138,16 +2128,7 @@ lowerExprCases expr expectedTy = case expr of
     notI1 <- emitVal $ \vid -> arithXori vid innerI1 trueBit
     boxBoolI1 notI1
 
-  Implies _ lhs rhs -> do
-    -- A IMPLIES B  =  NOT A OR B
-    lhsF64 <- lowerExpr lhs l4NumberType
-    rhsF64 <- lowerExpr rhs l4NumberType
-    lhsI1 <- unboxBoolI1 lhsF64
-    rhsI1 <- unboxBoolI1 rhsF64
-    trueBit <- emitVal $ \vid -> arithConstantBool vid True
-    notLhs <- emitVal $ \vid -> arithXori vid lhsI1 trueBit
-    resI1 <- emitVal $ \vid -> arithOri vid notLhs rhsI1
-    boxBoolI1 resI1
+  Implies _ lhs rhs -> lowerImpliesShortCircuit lhs rhs
 
   -- Conditionals
   IfThenElse _ cond then_ else_ -> do
@@ -2166,7 +2147,7 @@ lowerExprCases expr expectedTy = case expr of
   Consider _ scrutinee branches -> lowerConsider scrutinee branches expectedTy
 
   -- Record field projection (foo's `field name`)
-  Proj _ record field -> lowerProjection record field expectedTy
+  Proj _ record field -> lowerProjection record field
 
   -- WHERE clause — local helpers may be multi-arg functions, may be
   -- mutually recursive, and may capture outer-scope variables. They
@@ -2209,10 +2190,7 @@ lowerExprCases expr expectedTy = case expr of
   Concat _ parts -> lowerConcat parts
 
   -- String coercion
-  AsString _ inner -> do
-    -- Call runtime toString
-    val <- lowerExpr inner l4NumberType
-    emitVal $ \vid -> funcCall [vid] "__l4_to_string" [val] [l4NumberType] [l4NumberType]
+  AsString _ inner -> textOfNumber "AS STRING" "__l4_to_string" inner
 
   -- Inert text (grammatical scaffolding) — evaluates to identity for
   -- its context. Under the uniform f64 ABI we emit the boolean
@@ -2265,6 +2243,19 @@ lowerExprCases expr expectedTy = case expr of
   RAnd _ lhs rhs -> lowerBoolop arithAndi lhs rhs
   ROr _ lhs rhs -> lowerBoolop arithOri lhs rhs
 
+-- | The text of a NUMBER, by this function of the runtime, which reads what it
+-- is given as a NUMBER. A value of any other type is refused.
+textOfNumber :: Text -> Text -> Expr Resolved -> LowerM Value
+textOfNumber operation fn e = classifyOperand e >>= \case
+  Just CmpNumber -> runtimeCall fn [e]
+  _ -> markUnsupported $
+    operation <> " of a value that is not a NUMBER is not supported by the WASM backend"
+
+-- | A local helper is to be handed a name that has no value where it is called.
+notAtHand :: Resolved -> LowerM Value
+notAtHand n = markUnsupported $
+  "a local helper uses '" <> resolvedName n <> "', which the WASM backend does not have where the helper is called"
+
 -- | Emit a NUMBER literal as an exact rational handle (M4 slice 2b). The
 -- L4 typechecker hands us a 'Rational', which we serialise to its canonical
 -- @"<num>/<den>"@ text, intern in the string pool, then route through
@@ -2305,7 +2296,7 @@ operandDateTimeKind e = do
     Just k  -> pure (Just k)
     Nothing -> case e of
       App _ n [] -> do
-        mL4 <- gets (Map.lookup (resolvedName n) . (.bindingL4Types))
+        mL4 <- gets (Map.lookup (getUnique n) . (.bindingL4Types))
         pure (mL4 >>= serialKind)
       _ -> pure Nothing
   where
@@ -2314,15 +2305,17 @@ operandDateTimeKind e = do
       | isTimeType t = Just SKTime
       | otherwise    = Nothing
 
--- | serial (raw f64) → rational handle, via the runtime's own bridge
--- (@__l4_date_serial@ / @__l4_time_serial@ each do @ratFromInt(Number(d))@).
+-- | DATE or TIME (raw f64) → its serial number as a rational handle, via the
+-- runtime's own bridge: @__l4_date_serial@, and @__l4_time_serial@, which is
+-- the fraction of the day that has gone by.
 serialToHandle :: SerialKind -> Value -> LowerM Value
 serialToHandle k v = emitVal $ \vid ->
   funcCall [vid] (serialBuiltin k) [v] [l4NumberType] [l4NumberType]
   where serialBuiltin SKDate = "__l4_date_serial"
         serialBuiltin SKTime = "__l4_time_serial"
 
--- | rational handle → serial (raw f64), the inverse bridge
+-- | a serial number as a rational handle → DATE or TIME (raw f64), the inverse
+-- bridge
 -- (@__l4_date_from_serial@ / @__l4_time_from_serial@).
 handleToSerial :: SerialKind -> Value -> LowerM Value
 handleToSerial k v = emitVal $ \vid ->
@@ -2389,7 +2382,7 @@ isNumberExprShape = \case
   DividedBy{} -> True
   Modulo{}    -> True
   Percent{}   -> True
-  App _ n _ -> case resolvedName n of
+  App _ n _ -> case builtinName n of
     "__PLUS__"    -> True
     "__MINUS__"   -> True
     "__TIMES__"   -> True
@@ -2411,6 +2404,10 @@ isNumberExprShape = \case
 --   * 'CmpOther' — a value whose raw f64 /is/ its comparison key:
 --     BOOLEAN (0.0\/1.0), enum tag (small int), DATE\/TIME serial. For
 --     these the legacy 'arith.cmpf' on the f64 is correct.
+--
+-- No other type has a class ('classOfType'): a record, a list, a MAYBE, a
+-- DATETIME and a choice with values of its own are kept as a pointer or as a
+-- part of what they are, and comparing them is refused.
 data CmpClass = CmpNumber | CmpString | CmpOther
   deriving (Eq)
 
@@ -2435,21 +2432,22 @@ data CmpClass = CmpNumber | CmpString | CmpOther
 -- @DECLARE Date IS A STRING@ resolves @Date@ → STRING so the classifiers
 -- (which match builtin scalar names) see through the alias. Cycle-guarded.
 -- Builtin DATE\/TIME are not in the map, so they are returned unchanged.
-unfoldSynT :: Map Text (Type' Resolved) -> Type' Resolved -> Type' Resolved
+unfoldSynT :: Map Unique (Type' Resolved) -> Type' Resolved -> Type' Resolved
 unfoldSynT syns = go Set.empty
   where
     go visited ty = case ty of
       TyApp _ name []
-        | let nm = resolvedName name
-        , not (Set.member nm visited)
-        , Just inner <- Map.lookup nm syns
-        -> go (Set.insert nm visited) inner
+        | let u = getUnique name
+        , not (Set.member u visited)
+        , Just inner <- Map.lookup u syns
+        -> go (Set.insert u visited) inner
       _ -> ty
 
 classifyOperand :: Expr Resolved -> LowerM (Maybe CmpClass)
 classifyOperand e = do
   syns <- gets (.typeSynonyms)
-  let classify = classifyL4Type . unfoldSynT syns
+  choices <- gets (.choiceTypes)
+  let classify = classOfType choices . unfoldSynT syns
   mt <- typeOfExpr e
   -- IMPORTANT: the 'InfoMap' we read is *not* run through the final
   -- substitution (unlike the LSP path), so 'typeOfExpr' frequently
@@ -2458,7 +2456,7 @@ classifyOperand e = do
   -- it short-circuit the 'bindingL4Types' / structural fallbacks (doing
   -- so was the original STRING-equality bug: the @Just InfVar@ was read
   -- as "not a string" and fell through to a raw 'arith.cmpf' on the
-  -- string pointer). 'classifyL4Type' returns 'Nothing' for any
+  -- string pointer). 'classOfType' returns 'Nothing' for any
   -- non-concrete type, so only a fully-resolved @TyApp@ head is trusted
   -- here; everything else falls through.
   case mt >>= classify of
@@ -2471,8 +2469,7 @@ classifyOperand e = do
       -- zero-arg top-level MEANS constant like daydate's @Saturday@),
       -- fall through to the entity map.
       App _ n [] -> do
-        let name = resolvedName n
-        mL4Ty <- gets (Map.lookup name . (.bindingL4Types))
+        mL4Ty <- gets (Map.lookup (getUnique n) . (.bindingL4Types))
         case mL4Ty >>= classify of
           Just cls -> pure (Just cls)
           Nothing  -> entityOrStructural n 0
@@ -2490,14 +2487,15 @@ classifyOperand e = do
 -- | Classify an 'App' operand by the callee's typechecker-recorded type
 -- from the bundle-wide 'funcL4Types' map: look up the head's 'Unique',
 -- reduce the recorded type to the RESULT type at this application's arity,
--- and classify it — conservatively, via 'classifyGroundType'.
+-- and classify it ('classOfType').
 entityResultClass :: Resolved -> Int -> LowerM (Maybe CmpClass)
 entityResultClass n nargs = do
   types <- gets (.funcL4Types)
   syns  <- gets (.typeSynonyms)
+  choices <- gets (.choiceTypes)
   pure $ Map.lookup (getUnique n) types
            >>= resultTypeAtArity nargs
-           >>= classifyGroundType . unfoldSynT syns
+           >>= classOfType choices . unfoldSynT syns
 
 -- | The type an application results in, given the callee's recorded type
 -- and the number of arguments applied. Conservative: only a SATURATED
@@ -2513,9 +2511,15 @@ resultTypeAtArity nargs (Fun _ args ret)
   | nargs == length args = Just ret
 resultTypeAtArity _ _ = Nothing
 
--- | Conservative classifier for entity-derived types. Unlike
--- 'classifyL4Type' — which may trust any resolved 'TyApp' head as
--- 'CmpOther' — this accepts only the closed set of builtin scalar heads.
+-- | The class of a type that two values can be compared by: a built-in scalar,
+-- or a declared type whose values are names alone.
+classOfType :: Map Unique Bool -> Type' Resolved -> Maybe CmpClass
+classOfType choices = \case
+  TyApp _ t [] | Map.lookup (getUnique t) choices == Just True -> Just CmpOther
+  ty -> classifyGroundType ty
+
+-- | Conservative classifier for built-in types: this accepts only the closed
+-- set of builtin scalar heads.
 -- An entity's recorded type is the DEFINITION's generic type, and a type
 -- VARIABLE reference is syntactically indistinguishable from a nullary
 -- type constructor ('TyApp' with no args): trusting one as 'CmpOther'
@@ -2523,7 +2527,8 @@ resultTypeAtArity _ _ = Nothing
 -- instantiated type (e.g. a @LIST OF a -> a@ helper used on NUMBERs) — a
 -- silent wrong answer, the exact bug class this branch exists to kill.
 -- Enum\/record\/type-variable results therefore refuse here: a routed
--- fallback beats a misclassified comparison.
+-- fallback beats a misclassified comparison. ('classOfType' knows an enum by
+-- its 'Unique', which no type variable has.)
 classifyGroundType :: Type' Resolved -> Maybe CmpClass
 classifyGroundType t
   | isNumberType t  = Just CmpNumber
@@ -2532,28 +2537,6 @@ classifyGroundType t
   | isDateType t    = Just CmpOther
   | isTimeType t    = Just CmpOther
   | otherwise       = Nothing
-
--- | Classify a resolved L4 type into a 'CmpClass'. NUMBER and STRING are
--- the handle\/pointer ABIs that need a runtime call. Returns 'Nothing'
--- for any /non-concrete/ type — an inference variable ('InfVar'), a
--- function type, a @Forall@, or the kind @Type@ — so the caller falls
--- through to a more reliable source rather than mis-reading an
--- un-substituted 'InfVar' as @CmpOther@.
-classifyL4Type :: Type' Resolved -> Maybe CmpClass
-classifyL4Type t
-  | isNumberType t = Just CmpNumber
-  | isStringType t = Just CmpString
-  | isConcreteType t = Just CmpOther
-  | otherwise      = Nothing
-
--- | A type is "concrete" for comparison purposes when it is a fully
--- applied type constructor (a @TyApp@ with a resolved head) — i.e. a
--- BOOLEAN, an enum, a DATE\/TIME, a record, etc. whose raw f64 /is/ its
--- comparison key. Inference variables and arrow\/forall types are not
--- concrete and must not be trusted as @CmpOther@.
-isConcreteType :: Type' Resolved -> Bool
-isConcreteType TyApp{} = True
-isConcreteType _       = False
 
 -- | Structural inference, used only when neither the 'InfoMap' nor
 -- 'bindingL4Types' resolved the operand. Conservative: returns 'Just'
@@ -2601,10 +2584,11 @@ isBooleanType t = case t of
   _ -> False
 
 -- | DATE\/TIME are NUMBER-compatible in jl4-core (a date /is/ its day-serial,
--- a time /is/ its second-serial — see @libraries/daydate.l4@, which does
+-- a time /is/ a fraction of a day — see @libraries/daydate.l4@, which does
 -- @DATE PLUS NUMBER@ etc. directly). But in this backend a DATE\/TIME value
--- flows as a /raw f64 serial/ (the date intrinsics — @__l4_date_serial@,
--- @make-date@, weekday — all read\/write the bare serial), whereas the generic
+-- flows as a /raw f64/, the days of a DATE and the seconds since midnight of a
+-- TIME (the date intrinsics — @__l4_date_serial@,
+-- @make-date@, weekday — all read\/write it), whereas the generic
 -- rational ops @__l4_rat_*@ operate on rational-pool /handles/. So a DATE\/TIME
 -- operand of @MINUS@\/@PLUS@\/… must be boxed serial→handle before the op (and
 -- a DATE\/TIME /result/ unboxed handle→serial after). 'lowerRatBinop' does this
@@ -2612,16 +2596,18 @@ isBooleanType t = case t of
 -- Case-insensitive, mirroring the schema emitter's @Text.toLower@ name match.
 isDateType :: Type' Resolved -> Bool
 isDateType t = case t of
-  TyApp _ n _ -> Text.toLower (resolvedName n) == "date"
+  TyApp _ n _ -> Text.toLower (builtinName n) == "date"
   _ -> False
 
 isTimeType :: Type' Resolved -> Bool
 isTimeType t = case t of
-  TyApp _ n _ -> Text.toLower (resolvedName n) == "time"
+  TyApp _ n _ -> Text.toLower (builtinName n) == "time"
   _ -> False
 
+-- | Is this one of these built-in types? A type that the file declares is not
+-- one, whatever its name.
 nameMatches :: Resolved -> [Text] -> Bool
-nameMatches r names = resolvedName r `elem` names
+nameMatches r names = builtinName r `elem` names
 
 -- | Lower a comparison. Dispatches on the operand's resolved 'CmpClass'
 -- ('classifyOperand' + 'combineCmpClass'):
@@ -2641,7 +2627,10 @@ nameMatches r names = resolvedName r `elem` names
 --   * 'CmpOther' (BOOLEAN, enum tag, DATE\/TIME serial) → legacy
 --     @arith.cmpf@ on the raw f64, which /is/ the correct comparison key
 --     for these.
---   * Unresolvable (neither side's type could be determined) → /fail
+--   * EQUALS with EMPTY, or with a choice that holds nothing, where the
+--     other side has no class → @arith.cmpf@ too: each of the two is one
+--     number, which no other value of its type has.
+--   * Neither side has a class, or its type could not be determined → /fail
 --     loud/. The raw f64 might be a rational handle or a string pointer;
 --     an 'arith.cmpf' on it would compare handle\/pointer bit-patterns and
 --     "almost always" yield the wrong boolean. A refused compile is
@@ -2654,7 +2643,13 @@ lowerCmp :: CmpfPredicate -> Expr Resolved -> Expr Resolved -> LowerM Value
 lowerCmp pred_ lhs rhs = do
   clsLhs <- classifyOperand lhs
   clsRhs <- classifyOperand rhs
-  case combineCmpClass clsLhs clsRhs of
+  choices <- gets (.choiceNumbers)
+  let oneNumber = \case
+        App _ n [] -> Map.member (getUnique n) choices || builtinName n == "EMPTY"
+        _          -> False
+      byNumber | pred_ `elem` [OEQ, ONE], oneNumber lhs || oneNumber rhs = Just CmpOther
+               | otherwise = Nothing
+  case combineCmpClass clsLhs clsRhs <|> byNumber of
     Just CmpNumber -> do
       -- A NUMBER is a rational-pool handle: never compare the handles
       -- directly. @__l4_rat_cmp@ returns -1.0\/0.0\/1.0; re-applying the
@@ -2692,10 +2687,10 @@ lowerCmp pred_ lhs rhs = do
       i1Val <- emitVal $ \vid -> arithCmpf vid pred_ lhsVal rhsVal
       boxBoolI1 i1Val
     Nothing -> markUnsupported
-      "comparison on a value whose type could not be resolved; emitting a \
-      \raw arith.cmpf would be unsound on the rational-handle / \
-      \string-pointer ABI (the f64 may be a pool handle or pointer, not a \
-      \comparable numeric value)"
+      "comparison of two values that are not NUMBERs, STRINGs, BOOLEANs, DATEs, \
+      \TIMEs or choices without values of their own (such as two records, lists, \
+      \MAYBEs or DATETIMEs), or whose type could not be resolved, is not \
+      \supported by the WASM backend"
 
 -- | Lower STRING equality (==) or inequality (!=) through @__l4_str_eq@
 -- (content equality). The runtime returns 0.0\/1.0; we compare that
@@ -2799,12 +2794,8 @@ lowerConsider scrutinee branches _expectedTy = do
 -- | Lower CONSIDER branches. The scrutinee is f64; all branch results
 -- are f64 (uniform ABI), so the synthesised @scf.if@ yields f64.
 --
--- The no-branch fallthrough used to emit @arith.constant 0.0 : f64@, which
--- under the rational-handle ABI would alias the very first rational the
--- pool ever allocated (handle index 0). Emit a fresh NUMBER-zero handle
--- instead, so the value is safe to consume as a NUMBER. The cost is one
--- @__l4_rat_parse \"0\/1\"@ per branch-exhausted CONSIDER, which is
--- unreachable in well-typed L4 anyway.
+-- A value that no branch fits stops the evaluation with an error, as it does
+-- in @l4 run@: a CONSIDER may leave cases out, which the type checker warns of.
 --
 -- Only a *bare* @OTHERWISE@ branch is executed unconditionally. A
 -- guarded @WHEN p@ branch — even the LAST one — is always tested via
@@ -2813,7 +2804,7 @@ lowerConsider scrutinee branches _expectedTy = do
 -- as an unconditional fallthrough, which skipped its guard entirely
 -- and could match values the pattern rejects.
 lowerBranches :: Value -> [Branch Resolved] -> LowerM Value
-lowerBranches _ [] = emitNumberLiteral 0
+lowerBranches _ [] = emitVal $ \vid -> funcCall [vid] "__l4_no_branch" [] [] [l4NumberType]
 lowerBranches _scrutVal [MkBranch _ (Otherwise _) body] =
   lowerExpr body l4NumberType
 lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
@@ -2839,9 +2830,11 @@ lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
 -- Conventions by pattern shape:
 --   * PatApp "NOTHING" []   — scrutinee is a MAYBE record (ptr→[tag,value]).
 --       Match if tag == 0.0 (i.e. unboxBoolI1 tag == false).
---   * PatApp "JUST"    [p]  — match if tag == 1.0. Bind p to slot 1.
+--   * PatApp "JUST"    [p]  — match if tag == 1.0, and slot 1 matches p.
+--                             Bind p to slot 1.
 --   * PatApp "EMPTY"   []   — scrutinee is a list ptr. Match if ptr is null.
---   * PatCons _ hd tl       — scrutinee is non-null list ptr.
+--   * PatCons _ hd tl       — scrutinee is non-null list ptr, slot 0
+--                             matches hd and slot 1 matches tl.
 --                             Bind hd=slot 0, tl=slot 1.
 --   * PatApp con []         — enum constructor: match if scrutinee == tag.
 --   * PatApp con args       — enum-with-data constructor: match the tag.
@@ -2858,24 +2851,14 @@ testPatternTy = go
   where
     go _ _ (PatVar _ _) = trueI1
     go scrutF64 _ (PatApp _ con []) = do
-      let name = resolvedName con
-      env <- gets (.typeEnv)
-      -- User-declared constructors win over the builtin string cases.
-      -- The CONSTRUCTION path ('lowerExpr' App) resolves a constructor by
-      -- consulting 'lookupRecordFields' / 'lookupEnumTag' BEFORE the
-      -- prelude string intrinsics, so a user enum/record whose constructor
-      -- happens to be named NOTHING/EMPTY is built with the user layout.
-      -- We must mirror that ordering here or construction and matching
-      -- would use different representations (see the LEFT/RIGHT shadow
-      -- regression). Only a name that is NOT a user constructor can be the
-      -- prelude builtin, so the string cases are then safe.
-      if isUserConstructor name env
-        then case lookupEnumTag name env of
-          Just tag -> enumTagCmpF64 scrutF64 tag
-          -- A user record constructor (nullary in a CONSIDER position) has
-          -- no enum tag; fail closed rather than guess a tag.
-          Nothing  -> unsupportedMatch (unresolvedEnumReason name)
-        else case name of
+      -- A built-in constructor by its name, and only where it is the built-in
+      -- one, as where 'lowerExpr' builds it: a choice of the file may be named
+      -- NOTHING or EMPTY. A record constructor in this position has no number;
+      -- fail closed rather than guess one.
+      choice <- gets (Map.lookup (getUnique con) . (.choiceNumbers))
+      case choice of
+        Just tag -> enumTagCmpF64 scrutF64 tag
+        Nothing  -> case builtinName con of
           "NOTHING" -> do
             tag <- loadSlot scrutF64 0
             tagI1 <- unboxBoolI1 tag
@@ -2884,44 +2867,41 @@ testPatternTy = go
           "EMPTY" -> do
             zero <- emitVal $ \vid -> arithConstantFloat vid 0.0
             emitVal $ \vid -> arithCmpf vid OEQ scrutF64 zero
-          _ -> unsupportedMatch (unresolvedEnumReason name)
-    go scrutF64 _ (PatApp _ con [_]) = do
-      let name = resolvedName con
-      env <- gets (.typeEnv)
-      -- User-declared constructors win over the builtin JUST/LEFT/RIGHT
-      -- string cases, mirroring the CONSTRUCTION path's lookup-first
-      -- ordering (see the arity-0 arm and 'lowerExpr'). Only a name absent
-      -- from the user's records/enums can be the prelude builtin, so the
-      -- string cases are safe.
-      --
+          "TRUE"  -> unboxBoolI1 scrutF64
+          "FALSE" -> enumTagCmpF64 scrutF64 0
+          _ -> unsupportedMatch (unresolvedEnumReason (resolvedName con))
+    go scrutF64 _ (PatApp _ con [inner]) = do
       -- A user constructor reaching THIS arm binds a payload (arity 1): it
       -- is either a record constructor or an @ONE OF … HAS …@ enum-with-
       -- data variant. The construction path lowers such a constructor to a
-      -- BARE enum tag (see 'lowerExpr': the 'lookupEnumTag' arm discards the
+      -- BARE enum tag (see 'lowerExpr': the 'choiceNumbers' arm discards the
       -- argument), so there is no payload slot to bind — reading one yields
       -- a tag-as-handle (garbage / runtime trap). We therefore REFUSE
       -- (fail-closed → the export is 'supported:false' and the caller routes
       -- to the reference evaluator) rather than emit a silent wrong answer.
-      if isUserConstructor name env
-        then unsupportedMatch (payloadCtorReason name)
-        else case name of
+      if not (isBuiltin con)
+        then unsupportedMatch (payloadCtorReason (resolvedName con))
+        else case builtinName con of
           "JUST" -> do
             tag <- loadSlot scrutF64 0
-            unboxBoolI1 tag
+            holds <- unboxBoolI1 tag
+            partsToo holds scrutF64 [(1, inner)]
           -- EITHER RIGHT — matches when the tag slot is 1.0 (see the LEFT/
           -- RIGHT construction in 'lowerExpr'); binds the payload in
           -- 'bindPatternTy'. Same [tag, payload] layout as MAYBE's JUST.
           "RIGHT" -> do
             tag <- loadSlot scrutF64 0
-            unboxBoolI1 tag
+            holds <- unboxBoolI1 tag
+            partsToo holds scrutF64 [(1, inner)]
           -- EITHER LEFT — matches when the tag slot is 0.0 (NOT the tag),
           -- mirroring the NOTHING test.
           "LEFT" -> do
             tag <- loadSlot scrutF64 0
             tagI1 <- unboxBoolI1 tag
             trueBit <- trueI1
-            emitVal $ \vid -> arithXori vid tagI1 trueBit
-          _ -> unsupportedMatch (unresolvedEnumReason name)
+            holds <- emitVal $ \vid -> arithXori vid tagI1 trueBit
+            partsToo holds scrutF64 [(1, inner)]
+          _ -> unsupportedMatch (unresolvedEnumReason (resolvedName con))
     go _ _ (PatApp _ con _) = do
       -- Arity ≥ 2: necessarily a user constructor carrying multiple fields
       -- (no builtin has this shape). As in the arity-1 case, the payload is
@@ -2958,13 +2938,33 @@ testPatternTy = go
         [scrutF64, litF64] [l4NumberType, l4NumberType] [l4NumberType]
       one <- emitVal $ \vid -> arithConstantFloat vid 1.0
       emitVal $ \vid -> arithCmpf vid OEQ eqF one
-    go scrutF64 _ (PatCons _ _ _) = do
+    go scrutF64 _ (PatCons _ hd tl) = do
       -- List is non-null: scrutinee != 0.0
       zero <- emitVal $ \vid -> arithConstantFloat vid 0.0
-      emitVal $ \vid -> arithCmpf vid ONE scrutF64 zero
+      holds <- emitVal $ \vid -> arithCmpf vid ONE scrutF64 zero
+      partsToo holds scrutF64 [(0, hd), (1, tl)]
     go _ _ (PatExpr _ _) =
       unsupportedMatch
         "CONSIDER with a computed-expression pattern is not supported by the WASM backend"
+
+    -- | The test @holds@ of a value, and then those of its parts, each with
+    -- the slot that it is in. A part is read only where @holds@ is TRUE:
+    -- there is nothing to read in an empty list. A part that is only given a
+    -- name, or @_@, matches whatever it is.
+    partsToo holds scrutF64 parts = case [(i, p) | (i, p) <- parts, not (isName p)] of
+      [] -> pure holds
+      (i, p) : rest -> do
+        (yes, yesOps) <- collectOps $ do
+          part <- loadSlot scrutF64 i
+          partHolds <- go part l4NumberType p
+          partsToo partHolds scrutF64 rest
+        (no, noOps) <- collectOps falseI1
+        let block ops v = Region [Block 0 [] (ops ++ [scfYield [v] [IntegerType 1]])]
+        emitVal $ \vid -> scfIf [vid] holds (block yesOps yes) (block noOps no) [IntegerType 1]
+
+    isName = \case
+      PatVar _ _ -> True
+      _          -> False
 
     -- | Reason string for a constructor tag that the lowering can't
     -- resolve to a concrete enum index. Such a pattern used to always
@@ -3015,34 +3015,19 @@ falseI1 = emitVal $ \vid -> arithConstantBool vid False
 -- all bound values are f64 — enum-tag / maybe / list destructuring is
 -- implemented by 'loadSlot'.
 bindPatternTy :: Value -> MLIRType -> MLIRType -> Pattern Resolved -> LowerM ()
-bindPatternTy val _ _ (PatVar _ n) = bindTy (resolvedName n) val l4NumberType
+bindPatternTy val _ _ (PatVar _ n) = bindTy n val l4NumberType
 bindPatternTy val _ _ (PatCons _ hd tl) = do
   hdVal <- loadSlot val 0
   tlVal <- loadSlot val 1
   bindPatternTy hdVal l4NumberType l4NumberType hd
   bindPatternTy tlVal l4NumberType l4NumberType tl
 bindPatternTy val _ _ (PatApp _ con [innerPat]) = do
-  let name = resolvedName con
-  env <- gets (.typeEnv)
-  -- Mirror the CONSTRUCTION path and 'testPatternTy': a user-declared
-  -- constructor (record/enum) named JUST/LEFT/RIGHT must NOT read slot 1
-  -- of the builtin [tag, payload] layout — its value uses the user layout.
-  -- Fall through to the generic binder, exactly as before ledger #10.
-  if isUserConstructor name env
-    then bindPatternTy val l4NumberType l4NumberType innerPat
-    else case name of
-      "JUST" -> do
-        innerVal <- loadSlot val 1
-        bindPatternTy innerVal l4NumberType l4NumberType innerPat
-      -- EITHER LEFT / RIGHT both carry their payload in slot 1 of the
-      -- 2-slot [tag, payload] record (see 'lowerExpr' construction).
-      "LEFT" -> do
-        innerVal <- loadSlot val 1
-        bindPatternTy innerVal l4NumberType l4NumberType innerPat
-      "RIGHT" -> do
-        innerVal <- loadSlot val 1
-        bindPatternTy innerVal l4NumberType l4NumberType innerPat
-      _ -> bindPatternTy val l4NumberType l4NumberType innerPat
+  -- JUST, and EITHER's LEFT and RIGHT, keep their value in slot 1 of the
+  -- 2-slot [tag, payload] record (see 'lowerExpr' construction). A constructor
+  -- that the file declares is not laid out so, whatever its name
+  -- ('testPatternTy' has refused the function).
+  inner <- if builtinName con `elem` ["JUST", "LEFT", "RIGHT"] then loadSlot val 1 else pure val
+  bindPatternTy inner l4NumberType l4NumberType innerPat
 bindPatternTy val _ _ (PatApp _ _ pats) =
   -- Enum-with-data constructor: slot 0 is the tag, bind args at 1..n.
   forM_ (zip [1..] pats) $ \(i, p) -> do
@@ -3113,57 +3098,42 @@ f64ToPtr f = do
   emitVal $ \vid -> mkOp [vid] "llvm.inttoptr" [intV] []
     [PointerType] [IntegerType 64]
 
--- | Lower positional record construction: @Person "Alice" 30@.
--- All field values are f64 (boxed under the uniform ABI), stored in
--- consecutive linear-memory slots.
-lowerPositionalRecord :: Text -> [(Text, MLIRType)] -> [Expr Resolved] -> LowerM Value
-lowerPositionalRecord _conName fields argExprs = do
-  let n = length fields
+-- | Build a record of @n@ fields from its values, each with the place of its
+-- field. All field values are f64 (boxed under the uniform ABI), stored in
+-- consecutive linear-memory slots, in the order of the declaration.
+lowerRecord :: Int -> [(Int, Expr Resolved)] -> LowerM Value
+lowerRecord n placed = do
   recPtr <- allocSlots n
-  forM_ (zip [0..] argExprs) $ \(idx, argExpr) -> do
-    argVal <- lowerExpr argExpr l4NumberType
-    storeSlot recPtr idx argVal
-  pure recPtr
-
--- | Lower @Record WITH field IS value, ...@ construction. Fields may
--- appear in any order; we dispatch to the declaration-order slot
--- using the registered record layout.
-lowerRecordConstruction :: Resolved -> [NamedExpr Resolved] -> MLIRType -> LowerM Value
-lowerRecordConstruction con namedArgs _expectedTy = do
-  env <- gets (.typeEnv)
-  let conName = resolvedName con
-      fieldMap = case lookupRecordFields conName env of
-        Just fs -> Map.fromList (zip (map fst fs) [0 :: Int ..])
-        Nothing -> Map.empty
-      n = case lookupRecordFields conName env of
-        Just fs -> length fs
-        Nothing -> length namedArgs
-  recPtr <- allocSlots n
-  forM_ namedArgs $ \(MkNamedExpr _ fieldN fieldExpr) -> do
-    let fieldName = resolvedName fieldN
-        idx = Map.findWithDefault 0 fieldName fieldMap
+  forM_ placed $ \(idx, fieldExpr) -> do
     fieldVal <- lowerExpr fieldExpr l4NumberType
     storeSlot recPtr idx fieldVal
   pure recPtr
 
 -- | Lower a record field projection (@record's \`field name\`@).
--- Under the uniform f64 ABI: the record is an f64-boxed pointer; we
--- compute the slot index from the declared layout and load the f64
--- directly.
-lowerProjection :: Expr Resolved -> Resolved -> MLIRType -> LowerM Value
-lowerProjection record field _expectedTy = do
-  env <- gets (.typeEnv)
+-- Under the uniform f64 ABI: the record is an f64-boxed pointer, and the field
+-- is loaded from the place that its own record gives it ('fieldPlaces').
+-- What is not stored in a record has no place to read, so it is refused.
+lowerProjection :: Expr Resolved -> Resolved -> LowerM Value
+lowerProjection record field = do
+  place <- gets (Map.lookup (getUnique field) . (.fieldPlaces))
   let fieldName = resolvedName field
-      (_, fieldIdx) = findFieldInEnv fieldName env
-  recordVal <- lowerExpr record l4NumberType
-  -- M5 slice 4E — when emitting `<fn>$trace`, mark this field
-  -- forced. The marker carries the record's wasm pointer (recordVal
-  -- itself, f64-boxed) so the runtime resolves it back to the
-  -- exact JS object the marshaler registered — no path strings, no
-  -- helper-call translation needed.
-  tracingNow <- gets (.tracing)
-  when tracingNow $ emitMarkForcedValue recordVal fieldName
-  loadSlot recordVal fieldIdx
+  case place of
+    Nothing -> markUnsupported $
+      "the field '" <> fieldName <> "' is worked out, or is a rule read with 's, "
+        <> "which the WASM backend cannot read in this form; write it as a call"
+    Just InChoice -> markUnsupported $
+      "the field '" <> fieldName <> "' belongs to one choice of a ONE OF, "
+        <> "and the WASM backend does not keep the values of a choice"
+    Just (InRecord idx) -> do
+      recordVal <- lowerExpr record l4NumberType
+      -- M5 slice 4E — when emitting `<fn>$trace`, mark this field
+      -- forced. The marker carries the record's wasm pointer (recordVal
+      -- itself, f64-boxed) so the runtime resolves it back to the
+      -- exact JS object the marshaler registered — no path strings, no
+      -- helper-call translation needed.
+      tracingNow <- gets (.tracing)
+      when tracingNow $ emitMarkForcedValue recordVal fieldName
+      loadSlot recordVal idx
 
 -- | Emit @__l4_mark_forced(recordValue, fieldNamePtr)@. The
 -- @recordValue@ is the f64-boxed wasm pointer of the record being
@@ -3178,19 +3148,6 @@ emitMarkForcedValue recordVal fieldTxt = do
   fieldPtrF <- ptrToF64 fieldPtr
   emit $ funcCall [] "__l4_mark_forced" [recordVal, fieldPtrF]
     [l4NumberType, l4NumberType] []
-
--- | Find which record contains a field and return the struct type + index.
--- Falls back to an anonymous single-field struct if the field can't be
--- located (e.g., field defined in a not-yet-registered imported module).
-findFieldInEnv :: Text -> TypeEnv -> (MLIRType, Int)
-findFieldInEnv fieldName env =
-  case [ (StructType rname (map snd fields), idx)
-       | (rname, fields) <- Map.toList env.records
-       , (idx, (fname, _)) <- zip [0..] fields
-       , fname == fieldName
-       ] of
-    ((ty, idx) : _) -> (ty, idx)
-    [] -> (StructType "l4.unknown" [l4NumberType], 0)
 
 -- | Lower a list literal @[a, b, c]@.
 -- Empty list is f64(0.0) which bitcasts to a null pointer; cons nodes
@@ -3239,7 +3196,7 @@ data LocalScope = LocalScopeWhere | LocalScopeLetIn
 
 lowerLocalDecl :: LocalScope -> LocalDecl Resolved -> LowerM ()
 lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)) = do
-  let name = resolvedName (appFormHead' appForm)
+  let name = appFormHead' appForm
       params = appFormParams appForm
   -- Detect zero-arg WHERE/LET bindings whose body recursively reaches
   -- back into something that calls this binding (directly or via the
@@ -3253,22 +3210,25 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
   -- "Self-referential" here means either the binding refers to itself
   -- or it calls a function whose definition is still being lowered
   -- (i.e. it's in 'pendingDecide' — the enclosing DECIDE chain).
-  pendingNames <- gets (.pendingDecide)
-  let bodyFree = freeVarsOfExpr body Set.empty
-      isSelfRef = name `Set.member` bodyFree
-      isMutualRec = any (`Set.member` bodyFree) pendingNames
-      shouldLift = isSelfRef || isMutualRec
+  --
+  -- So is a binding that may meet a value that no branch of a CONSIDER fits,
+  -- which stops the evaluation: L4 works it out only where it is used, as
+  -- after a test that rules such a value out.
+  pending <- gets (.pendingDecide)
+  counts <- gets (.choiceCounts)
+  let shouldLift = any ((`Set.member` Set.insert (getUnique name) pending) . getUnique) (toList body)
+        || leavesCasesOut counts body
   case params of
     [] | shouldLift -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      captured <- capturesOf (Set.singleton name) body
-      extraParams <- mapM (capturedParam (appFormHead' appForm)) captured
+      captured <- capturesOf body
+      extraParams <- mapM capturedParam captured
       let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
       modify' $ \s -> s
-        { localCaptures = Map.insert funcN captured s.localCaptures
+        { localCaptures = Map.insertWith (\_ first -> first) funcN captured s.localCaptures
         }
-      lowerDecide (MkDecide dAnno newTs newAppForm body)
+      liftOnce funcN (MkDecide dAnno newTs newAppForm body)
     [] -> do
       -- Zero-arg binding — evaluate once and bind the value.
       -- M5 — in trace mode, wrap the rhs evaluation with a
@@ -3297,16 +3257,54 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
       recordL4Type (appFormHead' appForm)
     _ -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      captured <- capturesOf (Set.fromList (name : map resolvedName params)) body
-      extraParams <- if null (givenSigParams ts) then pure [] else mapM (capturedParam (appFormHead' appForm)) captured
+      captured <- capturesOf body
+      extraParams <- if null (givenSigParams ts) then pure [] else mapM capturedParam captured
       let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
 
       modify' $ \s -> s
-        { localCaptures = Map.insert funcN captured s.localCaptures
+        { localCaptures = Map.insertWith (\_ first -> first) funcN captured s.localCaptures
         }
-      lowerDecide (MkDecide dAnno newTs newAppForm body)
+      liftOnce funcN (MkDecide dAnno newTs newAppForm body)
 lowerLocalDecl _ (LocalAssume _ _) = pure ()
+
+-- | Compile a local helper to a function of its own, if it is not yet
+-- ('liftedLocals').
+liftOnce :: Text -> Decide Resolved -> LowerM ()
+liftOnce funcN decide = do
+  done <- gets (Set.member funcN . (.liftedLocals))
+  when (not done) $ do
+    modify' $ \s -> s { liftedLocals = Set.insert funcN s.liftedLocals }
+    lowerDecide decide
+
+-- | Is there a CONSIDER in this expression that may have no branch for a value,
+-- given how many choices the type of each choice has? Where that is not plain
+-- from the outer parts of its patterns, the answer is yes.
+leavesCasesOut :: Map Unique Int -> Expr Resolved -> Bool
+leavesCasesOut counts body =
+  or [ not (fitsAll branches) | Consider _ _ branches <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) body ]
+  where
+    fitsAll branches =
+      any always branches || any (`Set.isSubsetOf` builtins) pairs || or [ Map.lookup c counts == Just (Set.size plain) | c <- Set.toList plain ]
+      where
+        whole = [ p | MkBranch _ (When _ p) _ <- branches, all isName (parts p) ]
+        builtins = Set.fromList (mapMaybe outer whole)
+        plain = Set.fromList [ getUnique c | PatApp _ c [] <- whole, getUnique c `Map.member` counts ]
+    pairs = map Set.fromList [["JUST", "NOTHING"], ["FOLLOWED BY", "EMPTY"], ["LEFT", "RIGHT"], ["TRUE", "FALSE"]]
+    always = \case
+      MkBranch _ (Otherwise _) _ -> True
+      MkBranch _ (When _ p) _    -> isName p
+    parts = \case
+      PatApp _ _ ps  -> ps
+      PatCons _ h t  -> [h, t]
+      _              -> []
+    outer = \case
+      PatApp _ c _ -> Just (builtinName c)
+      PatCons{}    -> Just "FOLLOWED BY"
+      _            -> Nothing
+    isName = \case
+      PatVar _ _ -> True
+      _          -> False
 
 -- | The definitions of one WHERE or LET, each after those that it uses. L4
 -- lets a definition use one that is written below it, and 'lowerLocalDecl'
@@ -3326,107 +3324,17 @@ dependencyOrder locals = go [(defined d, Set.fromList (getUnique <$> toList d), 
       where ready (u, uses, _) = not (any (\(v, _, _) -> v /= u && v `Set.member` uses) ds)
 
 -- | The names of the enclosing scope that a lambda-lifted helper is handed:
--- those that its body mentions, minus @own@, and those that the helpers that
--- it calls are handed, which its body need not mention.
-capturesOf :: Set.Set Text -> Expr Resolved -> LowerM [Text]
-capturesOf own body = do
-  knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
-  currentBindings <- gets (Map.keysSet . (.bindings))
+-- those that its body mentions, and those that the helpers that it calls are
+-- handed, which its body need not mention. What is defined inside the helper,
+-- its own inputs among them, is not in scope where the helper is defined.
+capturesOf :: Expr Resolved -> LowerM [Resolved]
+capturesOf body = do
+  inScope <- gets (.bindings)
   captures <- gets (.localCaptures)
   callees <- mapM symbolFor (toList body)
-  let mentioned = freeVarsOfExpr body (own <> knownTopLevels)
-      handedOn  = Set.fromList (concat (mapMaybe (`Map.lookup` captures) callees))
-  pure [v | v <- Set.toList (mentioned <> handedOn), v `Set.member` currentBindings]
-
--- | Collect names referenced as values in an expression, minus a
--- known-bound set. Used by 'capturesOf' for free-variable analysis.
-freeVarsOfExpr :: Expr Resolved -> Set.Set Text -> Set.Set Text
-freeVarsOfExpr expr0 bound0 = go bound0 expr0
-  where
-    go bound = \case
-      App _ n [] ->
-        let nm = resolvedName n
-        in if nm `Set.member` bound
-             then Set.empty
-             else Set.singleton nm
-      App _ n args ->
-        let nm = resolvedName n
-            self = if nm `Set.member` bound
-                     then Set.empty
-                     else Set.singleton nm
-        in Set.unions (self : map (go bound) args)
-      AppNamed _ _ named _ ->
-        Set.unions [go bound e | MkNamedExpr _ _ e <- named]
-      -- The base is an ordinary expression and mentions whatever it mentions.
-      Update _ base named _ ->
-        Set.unions (go bound base : [go bound e | MkNamedExpr _ _ e <- named])
-      -- The REFUSE message is a literal; it binds and mentions nothing.
-      Refuse{} -> Set.empty
-      And _ a b        -> Set.union (go bound a) (go bound b)
-      Or _ a b         -> Set.union (go bound a) (go bound b)
-      RAnd _ a b       -> Set.union (go bound a) (go bound b)
-      ROr _ a b        -> Set.union (go bound a) (go bound b)
-      Implies _ a b    -> Set.union (go bound a) (go bound b)
-      Equals _ a b     -> Set.union (go bound a) (go bound b)
-      Not _ a          -> go bound a
-      Plus _ a b       -> Set.union (go bound a) (go bound b)
-      Minus _ a b      -> Set.union (go bound a) (go bound b)
-      Times _ a b      -> Set.union (go bound a) (go bound b)
-      DividedBy _ a b  -> Set.union (go bound a) (go bound b)
-      Modulo _ a b     -> Set.union (go bound a) (go bound b)
-      Cons _ a b       -> Set.union (go bound a) (go bound b)
-      Leq _ a b        -> Set.union (go bound a) (go bound b)
-      Geq _ a b        -> Set.union (go bound a) (go bound b)
-      Lt _ a b         -> Set.union (go bound a) (go bound b)
-      Gt _ a b         -> Set.union (go bound a) (go bound b)
-      Proj _ r _       -> go bound r
-      IfThenElse _ c t e -> Set.unions [go bound c, go bound t, go bound e]
-      MultiWayIf _ guards e -> Set.unions (go bound e : [Set.union (go bound g) (go bound b) | MkGuardedExpr _ g b <- guards])
-      Consider _ s branches ->
-        Set.union (go bound s) $ Set.unions
-          [ go (bound <> patternBinds p) b | MkBranch _ (When _ p) b <- branches ]
-          <> Set.unions [ go bound b | MkBranch _ (Otherwise _) b <- branches ]
-      Where _ b locals ->
-        let (newBound, localFrees) = foldl stepLocal (bound, Set.empty) locals
-        in Set.union (go newBound b) localFrees
-      LetIn _ locals b ->
-        let (newBound, localFrees) = foldl stepLocal (bound, Set.empty) locals
-        in Set.union (go newBound b) localFrees
-      Percent _ a   -> go bound a
-      List _ xs     -> Set.unions (map (go bound) xs)
-      Phrase _ xs   -> Set.unions (map (go bound) xs)
-      Concat _ xs   -> Set.unions (map (go bound) xs)
-      AsString _ a  -> go bound a
-      Lam _ (MkGivenSig _ lamParams) b ->
-        go (bound <> Set.fromList [resolvedName p | MkOptionallyTypedName _ p _ _ <- lamParams]) b
-      Lit{} -> Set.empty
-      Inert{} -> Set.empty
-      Lifecycle{} -> Set.empty
-      Regulative{} -> Set.empty
-      Ended{} -> Set.empty
-      Event{} -> Set.empty
-      Fetch _ a -> go bound a
-      Env _ a -> go bound a
-      Post _ a b c -> Set.unions [go bound a, go bound b, go bound c]
-      Record _ mParty cell val _ mHence -> Set.unions ([go bound cell, go bound val] <> maybe [] (\p -> [go bound p]) mParty <> maybe [] (\k -> [go bound k]) mHence)
-      ReadCell _ mParty _ _ cell -> Set.unions ([go bound cell] <> maybe [] (\p -> [go bound p]) mParty)
-      ReadNorm _ _ _ mParty _ _ _ _ asOf -> Set.unions (maybe [] (\p -> [go bound p]) mParty <> maybe [] (\e -> [go bound e]) asOf)
-      Breach _ ma mb -> Set.unions (maybe Set.empty (go bound) ma : [maybe Set.empty (go bound) mb])
-
-    stepLocal (bnd, frees) (LocalDecide _ (MkDecide _ _ af bdy)) =
-      let nm = resolvedName (appFormHead' af)
-          inner = go (bnd <> Set.fromList (map resolvedName (appFormParams af))) bdy
-      in (Set.insert nm bnd, frees <> inner)
-    stepLocal (bnd, frees) (LocalAssume _ (MkAssume _ _ af _ _)) =
-      (Set.insert (resolvedName (appFormHead' af)) bnd, frees)
-
-    patternBinds :: Pattern Resolved -> Set.Set Text
-    patternBinds = \case
-      PatVar _ n -> Set.singleton (resolvedName n)
-      PatApp _ _ pats -> Set.unions (map patternBinds pats)
-      PatCons _ h t -> Set.union (patternBinds h) (patternBinds t)
-      PatExpr _ _ -> Set.empty
-      PatLit _ _ -> Set.empty
+  let handedOn = concat (mapMaybe (`Map.lookup` captures) callees)
+  pure $ Map.elems $ Map.fromList
+    [ (getUnique r, r) | r <- toList body <> handedOn, getUnique r `Map.member` inScope ]
 
 -- | Helpers for synthesising extended AppForm / TypeSig / params with
 -- captured variables prepended.
@@ -3438,22 +3346,18 @@ givenSigParams (MkTypeSig _ (MkGivenSig _ ps) _) = ps
 -- scope, with the type that the name has there: a comparison goes by it. A name
 -- of any type but those of 'hasScalarType' has none, and comparing it in the
 -- helper is refused, since EQUALS is not right for the others in compiled rules.
-capturedParam :: Resolved -> Text -> LowerM (OptionallyTypedName Resolved)
-capturedParam headRes name = do
-  recorded <- gets (Map.lookup name . (.bindingL4Types))
+capturedParam :: Resolved -> LowerM (OptionallyTypedName Resolved)
+capturedParam r = do
+  recorded <- gets (Map.lookup (getUnique r) . (.bindingL4Types))
   comparable <- maybe (pure False) hasScalarType recorded
-  pure (MkOptionallyTypedName emptyAnno (renameResolved name headRes) (if comparable then recorded else Nothing) Nothing)
+  pure (MkOptionallyTypedName emptyAnno r (if comparable then recorded else Nothing) Nothing)
 
--- | A type that two values can be compared by: a builtin scalar or a declared
--- enum, and not a type variable.
+-- | Is this a type that two values can be compared by ('classOfType')?
 hasScalarType :: Type' Resolved -> LowerM Bool
 hasScalarType ty = do
   syns <- gets (.typeSynonyms)
-  env <- gets (.typeEnv)
-  pure $ case unfoldSynT syns ty of
-    t | isJust (classifyGroundType t) -> True
-    TyApp _ n []                      -> Map.member (resolvedName n) env.enums
-    _                                 -> False
+  choices <- gets (.choiceTypes)
+  pure (isJust (classOfType choices (unfoldSynT syns ty)))
 
 -- | Record the type of a value defined in a WHERE or a LET, for a helper that is
 -- handed it, where it can be compared by.
@@ -3461,21 +3365,11 @@ recordL4Type :: Resolved -> LowerM ()
 recordL4Type r = do
   mTy <- gets (Map.lookup (getUnique r) . (.funcL4Types))
   known <- maybe (pure False) hasScalarType mTy
-  modify' $ \s -> s { bindingL4Types = Map.alter (const (if known then mTy else Nothing)) (resolvedName r) s.bindingL4Types }
+  modify' $ \s -> s { bindingL4Types = Map.alter (const (if known then mTy else Nothing)) (getUnique r) s.bindingL4Types }
 
-renameResolved :: Text -> Resolved -> Resolved
-renameResolved newName r = case r of
-  Def u n        -> Def u (setRawName newName n)
-  Ref n u o      -> Ref (setRawName newName n) u o
-  OutOfScope u n -> OutOfScope u (setRawName newName n)
-
-setRawName :: Text -> Name -> Name
-setRawName t (MkName ann _) = MkName ann (NormalName t)
-
-extendAppFormWith :: [Text] -> AppForm Resolved -> AppForm Resolved
+extendAppFormWith :: [Resolved] -> AppForm Resolved -> AppForm Resolved
 extendAppFormWith extras (MkAppForm ann headR userParams maka) =
-  let newParams = [ renameResolved t headR | t <- extras ] <> userParams
-  in MkAppForm ann headR newParams maka
+  MkAppForm ann headR (extras <> userParams) maka
 
 extendTypeSigWith :: [OptionallyTypedName Resolved] -> TypeSig Resolved -> TypeSig Resolved
 extendTypeSigWith extras (MkTypeSig ann (MkGivenSig gAnn ps) mGiv) =
@@ -3523,6 +3417,15 @@ lowerConcat (x : xs) = do
 resolvedName :: Resolved -> Text
 resolvedName r = rawNameToText (rawName (getActual r))
 
+-- | A name that the language itself defines, and no file.
+isBuiltin :: Resolved -> Bool
+isBuiltin = Schema.isBuiltin
+
+-- | The name of a built-in, and nothing for a name that a file defines, which
+-- may be spelled the same.
+builtinName :: Resolved -> Text
+builtinName = Schema.builtinName
+
 appFormHead' :: AppForm Resolved -> Resolved
 appFormHead' (MkAppForm _ n _ _) = n
 
@@ -3537,29 +3440,3 @@ appFormParams (MkAppForm _ _ ps _) = ps
 -- full discussion of the two-layer sanitization (API name vs symbol).
 sanitizeName :: Text -> Text
 sanitizeName = Schema.sanitizeWasmSymbol
-
--- | True iff @name@ is a constructor the user DECLAREd in this bundle —
--- either a record constructor (@lookupRecordFields@) or an @ONE OF@ enum
--- variant (@lookupEnumTag@). The prelude builtins (JUST/NOTHING/LEFT/RIGHT/
--- EMPTY) are never registered in the 'TypeEnv', so this is False for them.
--- The CONSIDER lowering uses this to give user constructors priority over
--- the builtin string cases, matching the construction path's ordering and
--- so keeping construction and pattern-matching on the SAME representation
--- (a user @LEFT/RIGHT@ enum must not be read as the builtin EITHER's
--- [tag, payload] slot record — that was the ledger #10 shadow regression).
-isUserConstructor :: Text -> TypeEnv -> Bool
-isUserConstructor name env =
-  case lookupRecordFields name env of
-    Just _  -> True
-    Nothing -> case lookupEnumTag name env of
-      Just _  -> True
-      Nothing -> False
-
-lookupEnumTag :: Text -> TypeEnv -> Maybe Integer
-lookupEnumTag name env =
-  case [ tag | (_, variants) <- Map.toList env.enums
-       , (vname, tag) <- variants
-       , vname == name
-       ] of
-    (t : _) -> Just t
-    [] -> Nothing

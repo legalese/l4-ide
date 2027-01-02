@@ -454,6 +454,120 @@ main = do
     , test "local WHERE helpers → distinct symbols"  testLocalHelperDistinctSymbols
     , test "WHERE definitions → each after what it uses"  testLocalDefinitionOrder
     , test "EQUALS of two lists in a helper → supported:false"  testListEqualsInHelper
+    , test "a field two records share, in the second of them" $
+        testPlacesRead [0] [] (twoRecords <> readTree "t's age")
+    , test "a field two records share, in the first of them" $
+        testPlacesRead [1] [] (twoRecords <> ["GIVEN t IS A Building", "GIVETH A NUMBER", "`compute` t MEANS t's age"])
+    , test "a field read by its name alone" $
+        testPlacesRead [1] [] (twoRecords <> readTree "height")
+    , test "a field read written as a call" $
+        testPlacesRead [1] [] (twoRecords <> readTree "height OF t")
+    , test "a field of a field" $
+        testPlacesRead [2, 0] [] $ twoRecords <>
+          [ "DECLARE Yard HAS", "  label IS A STRING", "  home IS A Building", "  oak IS A Tree", ""
+          , "GIVEN y IS A Yard", "GIVETH A NUMBER", "`compute` y MEANS y's oak's age" ]
+    , test "a field of what a WHEN binds" $
+        testPlacesRead [0, 1, 0] [] (twoRecords <>
+          [ "GIVEN ts IS A LIST OF Tree", "GIVETH A NUMBER", "`compute` ts MEANS", "  CONSIDER ts"
+          , "    WHEN first FOLLOWED BY rest THEN first's age", "    WHEN EMPTY THEN 0" ])
+    , test "a field of an imported record" $
+        testPlacesRead [1] [("sizes", T.unlines ["DECLARE Crate HAS", "  weight IS A NUMBER", "  height IS A NUMBER"])] $
+          "IMPORT sizes" : twoRecords <> ["GIVEN c IS A Crate", "GIVETH A NUMBER", "`compute` c MEANS c's height"]
+    , test "a field that is worked out → supported:false, by name" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith ["  area IS A NUMBER MEANS width TIMES depth"] <> exportOfPlot "p's area"
+    , test "a rule read with 's → supported:false, by name" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith [] <> areaRule <> exportOfPlot "p's area"
+    , test "the same rule as a call stays supported" $
+        testExportMark Nothing [] $
+          plotWith [] <> areaRule <> exportOfPlot "area p"
+    , test "a helper that reads a field that is worked out → caller unsupported" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith ["  area IS A NUMBER MEANS width TIMES depth"] <> exportOfPlot "`half the area` p" <>
+          ["", "GIVEN p IS A Plot", "GIVETH A NUMBER", "`half the area` p MEANS p's area DIVIDED BY 2"]
+    , test "a field of one choice of a ONE OF → supported:false" $
+        testExportMark (Just "the field 'side' belongs to one choice of a ONE OF") []
+          [ "DECLARE Shape IS ONE OF", "  Circle HAS radius IS A NUMBER", "  Square HAS side IS A NUMBER", ""
+          , "@export", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS (Square n)'s side" ]
+    , test "a rule called WITH its inputs is a call" testCalledWithInputs
+    , test "a choice two types share has the number of its own type" $
+        testComputeBody ["arith.constant 2.0 "] ["arith.constant 1.0 "] [] $ twoLights <>
+          ["GIVEN l IS A Light", "GIVETH A BOOLEAN", "`compute` l MEANS l EQUALS amber"]
+    , test "the same in a WHEN" $
+        testComputeBody ["arith.constant 2.0 "] [] [] $ twoLights <>
+          [ "GIVEN l IS A Light", "GIVETH A BOOLEAN", "`compute` l MEANS", "  CONSIDER l"
+          , "    WHEN amber THEN TRUE", "    OTHERWISE FALSE" ]
+    , test "a choice named NOTHING is not the built-in" $
+        testComputeBody ["arith.constant 1.0 "] ["call"] []
+          ["DECLARE Found IS ONE OF something, NOTHING", "GIVETH A Found", "`compute` MEANS NOTHING"]
+    , test "a rule of the file named count is called" $
+        testComputeBody ["@count("] ["@__l4_list_count"] []
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "count n MEANS n PLUS 1", ""
+          , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS count n" ]
+    , test "a rule of an import is called beside an exported one of its name" $
+        testComputeBody ["@fee__ov0("] ["@fee("]
+          [("fees", T.unlines ["GIVEN n IS A NUMBER", "GIVETH A NUMBER", "fee n MEANS n TIMES 2"])]
+          [ "IMPORT fees", "@export The fee", "GIVEN s IS A BOOLEAN", "GIVETH A NUMBER", "fee s MEANS IF s THEN 70 ELSE 80", ""
+          , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS fee n" ]
+    , test "a local helper is handed an input with a rule's name" $
+        testComputeBody ["@add__loc0(%"] ["@fee("] []
+          [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "fee n MEANS n", ""
+          , "GIVEN fee IS A NUMBER", "GIVETH A NUMBER", "`compute` fee MEANS add 2", "  WHERE", "    add k MEANS k PLUS fee" ]
+    , test "a declared type named Date is given back as what it is" testDeclaredDate
+    , test "a number inside JUST is compared" $
+        testComputeBody ["@__l4_rat_cmp", "-> (i1)"] [] [] $ maybeNumber "JUST 3"
+    , test "a choice inside JUST is compared" $
+        testComputeBody ["arith.constant 2.0 ", "-> (i1)"] [] []
+          [ "DECLARE Light IS ONE OF green, unlit, amber", "GIVEN m IS A MAYBE Light", "GIVETH A BOOLEAN", "`compute` m MEANS"
+          , "  CONSIDER m", "    WHEN JUST amber THEN TRUE", "    OTHERWISE FALSE" ]
+    , test "both parts of FOLLOWED BY are compared" $
+        testComputeBody ["@__str_0", "@__str_1", "@__l4_str_eq", "-> (i1)"] [] []
+          [ "GIVEN xs IS A LIST OF STRING", "GIVETH A BOOLEAN", "`compute` xs MEANS", "  CONSIDER xs"
+          , "    WHEN \"a\" FOLLOWED BY \"b\" FOLLOWED BY r THEN TRUE", "    OTHERWISE FALSE" ]
+    , test "a name inside a pattern is not compared" $
+        testComputeBody [] ["-> (i1)"] [] $ maybeNumber "JUST x"
+    , test "a value that no branch fits is an error" $
+        testComputeBody ["@__l4_no_branch()"] [] []
+          ["GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`compute` m MEANS", "  CONSIDER m", "    WHEN JUST x THEN x"]
+    , test "a definition that may have no branch is worked out where it is used" $
+        testComputeBody ["scf.if", "@v__loc0("] [] []
+          [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`compute` m MEANS IF m EQUALS NOTHING THEN 0 ELSE v", "  WHERE"
+          , "    v MEANS CONSIDER m WHEN JUST x THEN x" ]
+    , test "definitions that stand in each other are each compiled once" $
+        testFunctionInputs [("v30__loc29", 1)] $ ["@export", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS " <> nested 1]
+    , test "one that has a branch for every value is worked out once" $
+        testComputeBody [] ["__loc0("] []
+          [ "DECLARE Hue IS ONE OF red, amber", "GIVEN h IS A Hue", "GIVETH A NUMBER", "`compute` h MEANS v PLUS v", "  WHERE"
+          , "    v MEANS", "      CONSIDER h", "        WHEN red THEN 1", "        WHEN amber THEN 2" ]
+    , test "EQUALS of two records is refused" $
+        testRefused "comparison of two values that are not" $ onePlot <> ["GIVETH A BOOLEAN", "`compute` p MEANS p EQUALS Plot 1 2"]
+    , test "EQUALS of two lists is refused" $
+        testRefused "comparison of two values that are not" ["@export", "GIVEN xs IS A LIST OF NUMBER", "GIVETH A BOOLEAN", "`compute` xs MEANS xs EQUALS LIST 3"]
+    , test "EQUALS of two values of any one type is refused" $
+        testRefused "comparison of two values that are not"
+          [ "GIVEN a IS A TYPE, x IS AN a, y IS AN a", "GIVETH A BOOLEAN", "same x y MEANS x EQUALS y"
+          , "@export", "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN", "`compute` n MEANS same n 3" ]
+    , test "EQUALS with EMPTY is compiled" $
+        testComputeBody ["arith.cmpf oeq"] [] [] ["GIVEN xs IS A LIST OF NUMBER", "GIVETH A BOOLEAN", "`compute` xs MEANS xs EQUALS EMPTY"]
+    , test "TOSTRING of a BOOLEAN is refused" $
+        testRefused "TOSTRING of a value that is not a NUMBER" ["@export", "GIVEN b IS A BOOLEAN", "GIVETH A STRING", "`compute` b MEANS TOSTRING b"]
+    , test "TOSTRING of a NUMBER is compiled" $
+        testComputeBody ["@__l4_to_string("] [] [] ["GIVEN n IS A NUMBER", "GIVETH A STRING", "`compute` n MEANS TOSTRING n"]
+    , test "JSONENCODE of a record is refused" $
+        testRefused "JSONENCODE of a value that is not a NUMBER" $ onePlot <> ["GIVETH A STRING", "`compute` p MEANS JSONENCODE p"]
+    , test "JSONDECODE to a text is refused" $
+        testRefused "JSONDECODE to a type that is not NUMBER" (decodes "STRING")
+    , test "JSONDECODE to a NUMBER is compiled" $
+        testComputeBody ["@__l4_json_decode("] [] [] (decodes "NUMBER")
+    , test "a MAYBE inside a list, in an input, is refused" $
+        testRefused "a MAYBE inside a LIST or a MAYBE" ["@export", "GIVEN ms IS A LIST OF (MAYBE NUMBER)", "GIVETH A NUMBER", "`compute` ms MEANS 1"]
+    , test "a sum inside a pattern is refused" $
+        testRefused "computed-expression pattern" $ "@export" : maybeNumber "JUST (1 PLUS 2)"
+    , test "a choice with a value inside a pattern is refused" $
+        testRefused "payload-carrying user constructor"
+          [ "DECLARE Shape IS ONE OF", "  Dot", "  Square HAS side IS A NUMBER", "@export", "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN"
+          , "`compute` n MEANS", "  CONSIDER JUST (Square n)", "    WHEN JUST (Square 3) THEN TRUE", "    OTHERWISE FALSE" ]
     , test "unsupported helper → caller unsupported" testDiagnosticPropagatesToCaller
     , test "NUMBER == (InfoMap miss) → __l4_rat_cmp" testNumberCmpInfoMapMiss
     , test "STRING == (InfoMap miss) → __l4_str_eq"  testStringEqInfoMapMiss
@@ -1870,7 +1984,8 @@ testPatExprUnsupported = do
 -- we now detect the collision during lowering and flag the export
 -- @supported:false@ instead of silently dispatching to the wrong body.
 -- A third definition at a DIFFERENT arity forces name mangling on, so
--- the arity-1 pair actually collides on @blend__$1@.
+-- the arity-1 pair actually collides on @blend__$1@. Both of the pair are
+-- exported, since a rule that is not has a symbol of its own.
 testOverloadCollisionUnsupported :: IO Bool
 testOverloadCollisionUnsupported = do
   let src = T.unlines
@@ -1879,6 +1994,7 @@ testOverloadCollisionUnsupported = do
         , "GIVETH A NUMBER"
         , "`blend` MEANS x PLUS 1"
         , ""
+        , "@export Blend of a text"
         , "GIVEN s IS A STRING"
         , "GIVETH A NUMBER"
         , "`blend` MEANS 2"
@@ -1905,8 +2021,8 @@ testOverloadCollisionUnsupported = do
 -- | Two NON-exported helpers sharing a name AND arity but differing in argument
 -- type (NUMBER vs STRING) must lower to DISTINCT WASM symbols so each call site
 -- dispatches to the right body — the same-arity-overload fix. (Contrast
--- 'testOverloadCollisionUnsupported', where the colliding overload is @export'd
--- and so stays API-ambiguous → supported:false.) Without the fix both bodies
+-- 'testOverloadCollisionUnsupported', where both are @export'd and so callers
+-- could mean either → supported:false.) Without the fix both bodies
 -- collapse to one @blend@ symbol and the dedup drops one.
 testOverloadSameArityDispatch :: IO Bool
 testOverloadSameArityDispatch = do
@@ -2081,6 +2197,156 @@ testListEqualsInHelper = do
                | otherwise -> do
       putStrLn $ "\n    expected a refusal. got:\n    " <> T.unpack (T.take 700 json)
       pure False
+
+-- | Two records with the same two fields, in opposite orders.
+twoRecords :: [T.Text]
+twoRecords =
+  [ "DECLARE Building HAS", "  height IS A NUMBER", "  age IS A NUMBER", ""
+  , "DECLARE Tree HAS", "  age IS A NUMBER", "  height IS A NUMBER", "" ]
+
+readTree :: T.Text -> [T.Text]
+readTree body = ["GIVEN t IS A Tree", "GIVETH A NUMBER", "`compute` t MEANS " <> body]
+
+-- | The places that the rule @compute@ reads in memory, in order, are the ones
+-- expected. A field of a record is read at its place in the declaration.
+testPlacesRead :: [Int] -> [(T.Text, T.Text)] -> [T.Text] -> IO Bool
+testPlacesRead want imports srcLines =
+  case checkWithImportsAndUri (vfsFromList imports) "main" (T.unlines srcLines) of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
+              mlir = renderMLIR (lowerProgramWithInfo r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
+              body = fst (T.breakOn "return" (snd (T.breakOn "func.func @compute(" mlir)))
+              -- Each read takes its offset in bytes from the constant above it.
+              offsets = [ T.takeWhile (/= ' ') (snd (T.breakOnEnd "arith.constant " before))
+                        | (before, _) <- T.breakOnAll " = llvm.getelementptr" body ]
+              good = offsets == map (T.pack . show . (* 8)) want
+          if good then pure () else putStrLn $ "\n    wanted the places " <> show want <> ", got the offsets " <> show offsets
+          pure good
+
+-- | Two types that share a choice, at different places.
+twoLights :: [T.Text]
+twoLights = ["DECLARE Colour IS ONE OF red, amber", "DECLARE Light IS ONE OF green, unlit, amber", ""]
+
+-- | The body of the compiled rule @compute@ has each of the first texts, and
+-- none of the second.
+testComputeBody :: [T.Text] -> [T.Text] -> [(T.Text, T.Text)] -> [T.Text] -> IO Bool
+testComputeBody wanted unwanted imports srcLines =
+  case checkWithImportsAndUri (vfsFromList imports) "main" (T.unlines srcLines) of
+    Right r | r.tcdSuccess -> do
+      let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
+          mlir = renderMLIR (lowerProgramWithInfo r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
+          body = fst (T.breakOn "func.func" (T.drop 9 (snd (T.breakOn "func.func @compute(" mlir))))
+          good = not (T.null body) && all (`T.isInfixOf` body) wanted && not (any (`T.isInfixOf` body) unwanted)
+      if good then pure () else putStrLn $ "\n    wanted " <> show wanted <> " and not " <> show unwanted <> " in\n" <> T.unpack body
+      pure good
+    Right r -> False <$ putStrLn ("\n    the module has type errors: " <> show (length r.tcdErrors))
+    Left errs -> False <$ putStrLn ("\n    the module did not check: " <> show errs)
+
+-- | Thirty definitions, each in the one before it, that may have no branch.
+nested :: Int -> T.Text
+nested i
+  | i > 30 = "(CONSIDER n WHEN 0 THEN 1)"
+  | otherwise = "(LET v" <> T.pack (show i) <> " BE " <> nested (i + 1) <> " IN v" <> T.pack (show i) <> ")"
+
+-- | Each of these functions is compiled with this many inputs.
+testFunctionInputs :: [(T.Text, Int)] -> [T.Text] -> IO Bool
+testFunctionInputs want srcLines = case lowerSource (T.unlines srcLines) of
+  Left errs -> False <$ putStrLn ("\n    typecheck/lower failed: " <> show errs)
+  Right mlir -> do
+    let inputs name = T.count "%" (T.takeWhile (/= ')') (snd (T.breakOn ("func.func @" <> name <> "(") mlir)))
+        got = [ (name, inputs name) | (name, _) <- want ]
+    if got == want then pure () else putStrLn ("\n    wanted " <> show want <> ", got " <> show got)
+    pure (got == want)
+
+-- | A record, and the start of an exported rule that is given one.
+onePlot :: [T.Text]
+onePlot = ["DECLARE Plot HAS", "  width IS A NUMBER", "  depth IS A NUMBER", "@export", "GIVEN p IS A Plot"]
+
+-- | A rule that reads a text as a value of this type.
+decodes :: T.Text -> [T.Text]
+decodes ty =
+  [ "@export", "GIVEN s IS A STRING", "GIVETH A BOOLEAN", "`compute` s MEANS", "  CONSIDER d", "    WHEN RIGHT x THEN TRUE", "    OTHERWISE FALSE"
+  , "  WHERE", "    GIVETH AN EITHER STRING " <> ty, "    d MEANS JSONDECODE s" ]
+
+-- | An exported rule @compute@ is refused, in these words.
+testRefused :: T.Text -> [T.Text] -> IO Bool
+testRefused words_ srcLines = case schemaWithDiagnostics (T.unlines srcLines) of
+  Left errs -> False <$ putStrLn ("\n    typecheck failed: " <> show errs)
+  Right json -> do
+    let good = all (`T.isInfixOf` json) ["\"supported\":false", words_]
+    if good then pure () else putStrLn ("\n    not refused in the words " <> show words_ <> ": " <> T.unpack (T.take 600 json))
+    pure good
+
+-- | A rule that asks whether a MAYBE NUMBER matches this pattern.
+maybeNumber :: T.Text -> [T.Text]
+maybeNumber pat =
+  [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A BOOLEAN", "`compute` m MEANS", "  CONSIDER m"
+  , "    WHEN " <> pat <> " THEN TRUE", "    OTHERWISE FALSE" ]
+
+-- | A record that the file declares under the name of a built-in type is given
+-- back with its fields, and a synonym of that name as the type it stands for.
+testDeclaredDate :: IO Bool
+testDeclaredDate = do
+  record  <- givesBack ["DECLARE Date HAS", "  day IS A NUMBER", "  month IS A NUMBER"] "Date n 2" "\"fieldOrder\""
+  synonym <- givesBack ["DECLARE Date IS A STRING"] "\"first\"" "\"string\""
+  pure (record && synonym)
+  where
+    givesBack declared body want = case schemaWithDiagnostics (T.unlines (declared <> ["", "@export Compute", "GIVEN n IS A NUMBER", "GIVETH A Date", "`compute` n MEANS " <> body])) of
+      Left errs -> False <$ putStrLn ("\n    typecheck failed: " <> show errs)
+      Right json -> do
+        let given = T.take 60 (snd (T.breakOn "\"returnSchema\"" json))
+            good = want `T.isInfixOf` given && not ("\"date\"" `T.isInfixOf` given)
+        if good then pure () else putStrLn ("\n    wanted a result of " <> T.unpack want <> ", got " <> T.unpack given)
+        pure good
+
+-- | A record of a width and a depth, with these fields after them.
+plotWith :: [T.Text] -> [T.Text]
+plotWith more = ["DECLARE Plot HAS", "  width IS A NUMBER", "  depth IS A NUMBER"] <> more <> [""]
+
+-- | A rule over that record.
+areaRule :: [T.Text]
+areaRule = ["GIVEN p IS A Plot", "GIVETH A NUMBER", "area p MEANS p's width TIMES p's depth", ""]
+
+exportOfPlot :: T.Text -> [T.Text]
+exportOfPlot body = ["@export Compute", "GIVEN p IS A Plot", "GIVETH A NUMBER", "`compute` p MEANS " <> body]
+
+-- | The mark an export gets that reads, with @'s@, what no record stores.
+notStoredMark :: T.Text -> Maybe T.Text
+notStoredMark name = Just $ "the field '" <> name <> "' is worked out, or is a rule read with 's, "
+  <> "which the WASM backend cannot read in this form; write it as a call"
+
+-- | A rule called WITH its inputs is a call, with each input at its own
+-- position, whatever the order they are written in. It used to be built as a
+-- record of the inputs, whose address was then read as the answer.
+testCalledWithInputs :: IO Bool
+testCalledWithInputs = do
+  let src = T.unlines
+        [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`less` a b MEANS a MINUS b"
+        , ""
+        , "GIVEN x IS A NUMBER, y IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`compute` x y MEANS `less` WITH b IS y, a IS x"
+        ]
+  case lowerSource src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck/lower failed: " <> show errs
+      pure False
+    Right mlir -> do
+      let (params, body) = T.breakOn ")" (T.drop 1 (snd (T.breakOn "(" (snd (T.breakOn "func.func @compute(" mlir)))))
+          args = T.takeWhile (/= ')') (T.drop 1 (snd (T.breakOn "(" (snd (T.breakOn "func.call @less" body)))))
+          ok = not (T.null args) && map T.strip (T.splitOn "," args) == map (T.takeWhile (/= ':') . T.strip) (T.splitOn "," params)
+      if ok then pure () else putStrLn $
+        "\n    wanted a call of `less` with the inputs in order " <> show params <> ", got " <> show args
+      pure ok
 
 -- | An exported function that transitively calls an unsupported HELPER must
 -- itself be marked @supported: false@ — call-graph diagnostic propagation.
