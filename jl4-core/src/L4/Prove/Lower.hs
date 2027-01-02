@@ -106,6 +106,8 @@ module L4.Prove.Lower
   , Counted (..)
   , lowerMissingDay
   , inPlainValues
+  , inOtherValues
+  , clockParts
   , goalSymbol
   , definedSymbol
   , withinSymbol
@@ -1155,7 +1157,10 @@ freeVar :: Env -> Unique -> Text -> Sort -> Text -> L ()
 freeVar env u name srt sym = do
   ty <- sortText env srt
   v <- declare sym ty
-  when (srt == SOther "TIME") $ define (Entry [sym] [SList [Atom "assert", sAnd [sCompare ">=" v (realLit 0), sCompare "<" v (realLit 86400)]]])
+  -- before the day there is no leap second
+  when (srt == SOther "TIME") do
+    (m, s) <- clockOf v
+    define (Entry [sym] [SList [Atom "assert", sOr [sCompare ">=" m (realLit 0), sCompare "<" s (realLit 60)]]])
   modify' \st -> st { lsFree = FreeVar u name srt sym "" : st.lsFree }
 
 topLevel :: Decide Resolved -> Closure
@@ -1443,12 +1448,17 @@ equals env cx at = go
     (Val v d s, Val w e s')
       | s == s', comparable Set.empty s -> do
           modify' \st -> st { lsWhole = Set.insert s st.lsWhole }
-          gets (`shorter` sEq v w) <&> (, d <> e)
+          gets (`shorter` oneValue v w) <&> (, d <> e)
       | otherwise -> gapOver [a, b] cx at "comparing two values of a type that has no equality, or none that is known here," >>= asSort env cx SBool
     (Clo {}, _) -> functions
     (_, Clo {}) -> functions
     (Unk i _, _) -> unknown i a b
     (_, Unk i _) -> unknown i a b
+  -- two times that clocks show are one where their seconds are, which is simpler
+  oneValue v w
+    | Just s <- secondsShown v, Just s' <- secondsShown w = sEq s s'
+    | otherwise = sEq v w
+
   -- two functions cannot be compared, and two unknowns may be functions
   unknown i a b = after (headOf a <> headOf b) <$> (case (a, b) of (Unk {}, Unk {}) -> fromUnknownAtRisk; _ -> fromUnknown) i [a, b] >>= asSort env cx SBool
   functions = gap cx at "comparing two rules" >>= asSort env cx SBool
@@ -1578,13 +1588,13 @@ builtin env cx at r ts = case ts of
         n <- share "day" "Int" (floorInt v)
         n' <- rolledOver n
         date n' d
-    | u == TC.timeHourUnique -> ofTime x \s -> sFloor (sDivide s (realLit 3600))
-    | u == TC.timeMinuteUnique -> ofTime x \s -> sModulo (sFloor (sDivide s (realLit 60))) (realLit 60)
-    | u == TC.timeSecondUnique -> ofTime x \s -> sMinus s (sTimes (realLit 60) (sFloor (sDivide s (realLit 60))))
-    | u == TC.timeToSerialUnique -> ofTime x \s -> sDivide s (realLit 86400)
+    | u == TC.timeHourUnique -> ofTime x \(m, _) -> sFloor (sDivide m (realLit 60))
+    | u == TC.timeMinuteUnique -> ofTime x \(m, _) -> sModulo m (realLit 60)
+    | u == TC.timeSecondUnique -> ofTime x snd
+    | u == TC.timeToSerialUnique -> ofTime x \parts -> sDivide (inSeconds parts) (realLit 86400)
     | u == TC.datetimeSerialUnique -> asSort env cx moment x <&> \(v, d) -> number v d
     | u == TC.datetimeDateUnique -> localOf x SDate fst
-    | u == TC.datetimeTimeUnique -> localOf x timeOfDay snd
+    | u == TC.datetimeTimeUnique -> localOf x timeOfDay (fromSeconds . snd)
     | u == TC.dateDayUnique -> part x \(d, _, _) -> d
     | u == TC.dateMonthUnique -> part x \(_, m, _) -> m
     | u == TC.dateYearUnique -> part x \(_, _, y) -> y
@@ -1599,11 +1609,18 @@ builtin env cx at r ts = case ts of
         let from0to k x = [sCompare ">=" x (realLit 0), sCompare "<" x (realLit k)]
             -- a second has twelve places
             s' = if isJust (intView s) then s else sDivide (sFloor (sTimes s (realLit (10 ^ (12 :: Int))))) (realLit (10 ^ (12 :: Int)))
-        pure (Val (sPlus (sTimes h (realLit 3600)) (sPlus (sTimes m (realLit 60)) s'))
+        pure (Val (sPlus (sTimes h (realLit (60 * clockStep))) (sPlus (sTimes m (realLit clockStep)) s'))
           (mconcat (dh : dm : ds : map raisesUnless (sIsInt h : sIsInt m : from0to 24 h <> from0to 60 m <> from0to 60 s'))) timeOfDay)
     | u == TC.datetimeFromDTZUnique, Just zone <- known' c -> do
         (d, dd) <- day a; (t, dt) <- asSort env cx timeOfDay b
-        remembered <- congruent env u ts (momentAt zone d t)
+        remembered <- congruent env u ts case t of
+          -- what the clocks show is within the day
+          _ | Just s <- secondsShown t -> momentAt zone d s
+          -- a time outside the day is one of a day before or after
+          _ -> do
+            s <- share "since" "Real" . inSeconds =<< clockOf t
+            past <- share "past" "Int" (floorInt (sDivide s (realLit 86400)))
+            momentAt zone (intPlus d past) (sMinus s (sTimes (realLit 86400) (toReal past)))
         pure (after (dd <> dt) remembered)
   [] | u == TC.nowSerialUnique -> clock env <&> \now -> Val now always moment
      | u `elem` [TC.todaySerialUnique, TC.currentTimeUnique, TC.timezoneUnique], NoZone <- env.enProve.peTimezone -> pure (Stop never)
@@ -1611,7 +1628,7 @@ builtin env cx at r ts = case ts of
         sym <- clockInput env u (nameOf r) SDate
         pure (Val sym always SDate)
      | u == TC.todaySerialUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(today, _) -> pure (Val today always SDate)
-     | u == TC.currentTimeUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(_, time) -> pure (Val time always timeOfDay)
+     | u == TC.currentTimeUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(_, time) -> pure (Val (fromSeconds time) always timeOfDay)
      | u == TC.timezoneUnique, Zone zone <- env.enProve.peTimezone -> textLiteral zone
   _ | Just srt <- lookup u textFunctions -> textFunction env cx at u (quoted r) srt ts
     | otherwise -> opaque
@@ -1654,12 +1671,13 @@ builtin env cx at r ts = case ts of
             odd' = SList [Atom "not", SList [Atom "=", SList [Atom "mod", f, Atom "2"], Atom "0"]]
         in SList [Atom "to_real", SList [Atom "ite", SList [Atom "and", isHalf, odd'], SList [Atom "-", f, Atom "1"], f]]
 
-  timeOfDay = SOther "TIME"      -- in seconds since midnight
+  timeOfDay = SOther "TIME"      -- as 'clockStep' says
   moment = SOther "DATETIME"     -- as its serial number, in UTC
   ofTime x f = do
     (v, d) <- asSort env cx timeOfDay x
-    s <- share "seconds" "Real" v
-    pure (number (f s) d)
+    parts <- clockOf v
+    pure (number (f parts) d)
+  inSeconds (m, s) = sPlus (sTimes (realLit 60) m) s
 
   known' = \case
     Val v _ SText -> Just v
@@ -1678,7 +1696,7 @@ builtin env cx at r ts = case ts of
     gets (Map.lookup v . (.lsLocal)) >>= \case
       Just parts -> pure (Val (which parts) d srt)
       Nothing -> textFunction env cx at u (quoted r) srt ts >>= holding \n ->
-        if srt == SDate then nearUTC (sMinus (toReal n) v) 1 else [sCompare ">=" n (realLit 0), sCompare "<" n (realLit 86400)]
+        if srt == SDate then nearUTC (sMinus (toReal n) v) 1 else withinTheDay n
 
   -- whether this is an input, or a part of one
   isGiven v st = case v of
@@ -1825,6 +1843,57 @@ shown zone m = do
         , SList [Atom "assert", sAnd [ sCompare ">=" time (realLit 0), sCompare "<" time (realLit 86400)
                                      , sEq (sPlus (toReal day) (sDivide time (realLit 86400))) (sPlus m (ahead m)) ]] ])
       pure (day, time)
+
+-- | A TIME is one number to the solver, in the order of times: this much for
+-- each minute of the day before it, and the seconds since the minute began.
+--
+-- Not every TIME is a time of one day. TOTIME reads a leap second after any
+-- minute, so that 12:30:60 comes between 12:30:59 and 12:31:00, and is neither.
+-- TIME_FROM_SERIAL takes any number: what is before the day has hours below 0,
+-- and what is after it is more seconds after 23:59.
+clockStep :: Rational
+clockStep = 61
+
+-- | The minute of the day, from 0, that a TIME is in.
+minuteOfClock :: SExpr -> SExpr
+minuteOfClock c
+  | Just n <- readRational c = realLit (fst (clockParts n))
+  | otherwise = sIte (sCompare ">=" c (realLit (lastMinute * clockStep))) (realLit lastMinute) (sFloor (sDivide c (realLit clockStep)))
+
+lastMinute :: Rational
+lastMinute = 24 * 60 - 1
+
+-- | The minute of the day that a TIME is in, and the seconds since it began.
+clockOf :: SExpr -> L (SExpr, SExpr)
+clockOf v = do
+  c <- share "clock" "Real" v
+  m <- share "minute" "Real" (minuteOfClock c)
+  pure (m, sMinus c (sTimes (realLit clockStep) m))
+
+-- | The same, of a number.
+clockParts :: Rational -> (Rational, Rational)
+clockParts c = (minute, c - minute * clockStep)
+ where minute = min lastMinute (fromInteger (floor (c / clockStep)))
+
+-- | The TIME that is so many seconds after the day began, if it is within the day.
+fromSeconds :: SExpr -> SExpr
+fromSeconds s = sPlus s (sFloor (sDivide s (realLit 60)))
+
+-- | The seconds since the day began of a TIME that is what the clocks show at a
+-- moment that the solver is to find ('shown').
+secondsShown :: SExpr -> Maybe SExpr
+secondsShown = \case
+  SList [Atom "+", s@(Atom name), _] | "|l4.shown.time." `Text.isPrefixOf` name -> Just s
+  _ -> Nothing
+
+-- | That a TIME is one of a day without a leap second.
+withinTheDay :: SExpr -> [SExpr]
+withinTheDay c =
+  [ sCompare ">=" c (realLit 0), sCompare "<" c (realLit ((lastMinute + 1) * clockStep)), noLeapSecond c ]
+
+-- | That a TIME which is not past the day is not a leap second.
+noLeapSecond :: SExpr -> SExpr
+noLeapSecond c = sCompare "<" (sModulo c (realLit clockStep)) (realLit 60)
 
 -- | How far a time zone is ahead of UTC, if there is one of that name: of a
 -- moment, and of what its clocks show.
@@ -2407,19 +2476,37 @@ lowerMissingDay penv depth inputs rule atoms = do
 
 -- | That the inputs are easy to read, as those of an example should be where they
 -- can: dates of 1900 to 2099, numbers that are whole and not below 0, and times
--- without parts of a second.
+-- of one day without parts of a second.
 inPlainValues :: Obligation -> [SExpr]
-inPlainValues ob = concat [ plain (2 :: Int) (Val (Atom fv.fvSymbol) always fv.fvSort) | fv <- ob.obFree ]
+inPlainValues = ofInputs \v -> \case
+  SDate -> [sCompare ">=" v (intLit (day 1900)), sCompare "<" v (intLit (day 2100))]
+  SReal -> [sIsInt v, sCompare ">=" v (realLit 0)]
+  SOther "TIME" -> sIsInt v : withinTheDay v
+  SOther "DATETIME" -> [sCompare ">=" v (toReal (intLit (day 1900))), sCompare "<" v (toReal (intLit (day 2100))), sIsInt (sTimes v (realLit 86400))]
+  _ -> []
  where
-  plain fuel = \case
-    Val v _ srt -> case srt of
-      SDate -> [sCompare ">=" v (intLit (day 1900)), sCompare "<" v (intLit (day 2100))]
-      SReal -> [sIsInt v, sCompare ">=" v (realLit 0)]
-      SOther "TIME" -> [sIsInt v]
-      SOther "DATETIME" -> [sCompare ">=" v (toReal (intLit (day 1900))), sCompare "<" v (toReal (intLit (day 2100))), sIsInt (sTimes v (realLit 86400))]
-      _ | fuel > 0, Just cds <- Map.lookup srt ob.obDatatypes ->
-            [ sImplies (testerOf cds cd v) (sAnd inner)
-            | cd <- cds, let inner = concat [ plain (fuel - 1) (fieldOf cd i (Val v always srt)) | i <- [0 .. length cd.cdFields - 1] ], not (null inner) ]
-      _ -> []
-    _ -> []
   day y = serialOfDay (Time.fromGregorian y 1 1)
+
+-- | What to ask of the inputs besides, one after the other, where what the solver
+-- took for them cannot be written in L4: others may do.
+inOtherValues :: [Obligation -> [SExpr]]
+inOtherValues = [inPlainValues, inWrittenValues]
+
+-- | That each TIME in the inputs is one that L4 can write: not a leap second
+-- within the day, which only TOTIME reads.
+inWrittenValues :: Obligation -> [SExpr]
+inWrittenValues = ofInputs \v -> \case
+  SOther "TIME" -> [sOr [sCompare ">=" v (realLit (lastMinute * clockStep)), noLeapSecond v]]
+  _ -> []
+
+-- | This of every input, and of every part of one, to a depth of two.
+ofInputs :: (SExpr -> Sort -> [SExpr]) -> Obligation -> [SExpr]
+ofInputs of' ob = concat [ go (2 :: Int) (Val (Atom fv.fvSymbol) always fv.fvSort) | fv <- ob.obFree ]
+ where
+  go fuel = \case
+    Val v _ srt -> case of' v srt of
+      [] | fuel > 0, Just cds <- Map.lookup srt ob.obDatatypes ->
+            [ sImplies (testerOf cds cd v) (sAnd inner)
+            | cd <- cds, let inner = concat [ go (fuel - 1) (fieldOf cd i (Val v always srt)) | i <- [0 .. length cd.cdFields - 1] ], not (null inner) ]
+      said -> said
+    _ -> []
