@@ -137,6 +137,7 @@ By default a marked rule leaves the exit status alone: the run passes when nothi
 `--fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1 (a finding gives 2); use it where a script is the only reader.
 The JSON report's `ok` is then false, and its `failOnMayRefuse` says which way the run was made.
 Removing a condition can change when a rule that may refuse refuses, so for such a rule the finding that a condition adds nothing, admits nothing new or can be deleted holds “where the rule answers”, and says so; so do the two findings that say what the rule evaluates to.
+A condition that keeps another from being worked out where that would refuse, or stop with an error, is not reported as adding nothing.
 A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is, because `YMD` refuses a month or a day that does not exist, and a year that is not a whole number, and `l4 verify` reads what is written, not what the inputs are.
 It is analysed and marked like any other, with each of the three reasons `YMD` can refuse with, such as `YMD: that month has no such day in that year`.
 The same holds for a deadline counted in `months` or `years` from the `periods` library, even with a whole count written, as `WITHIN 2 months` is, because those two words refuse a count that is not whole: the reasons are `a period of months counts whole months, and this count is not whole` and the same for years.

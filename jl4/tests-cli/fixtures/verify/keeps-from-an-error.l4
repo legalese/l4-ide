@@ -1,0 +1,80 @@
+-- A condition may add nothing to what the others say, and yet keep one of them
+-- from being worked out where it refuses or stops with an error. Without it the
+-- rule gives no answer there. So it is not said to add nothing. The #EVALs give
+-- each rule at such an input, and then what is left of it without the condition.
+DECLARE Licence IS ONE OF `charity`, `small trader`, `company`
+
+-- the table has no row for a charity
+GIVEN l IS A Licence
+GIVETH A NUMBER
+`the fee for` l MEANS
+  CONSIDER l
+    WHEN `small trader` THEN 50
+    WHEN `company`      THEN 0
+
+GIVEN l IS A Licence
+GIVETH A NUMBER
+`the levy on` l MEANS
+  CONSIDER l
+    WHEN `small trader` THEN 50
+    WHEN `company`      THEN 0
+    WHEN `charity`      THEN REFUSE "no levy is set for a charity"
+
+GIVEN l IS A Licence
+GIVETH A BOOLEAN
+DECIDE `need not pay` l IF
+     l EQUALS `charity`
+  OR `the fee for` l EQUALS 0
+
+GIVEN l IS A Licence
+GIVETH A BOOLEAN
+DECIDE `is free of the levy` l IF
+     l EQUALS `charity`
+  OR `the levy on` l EQUALS 0
+
+GIVEN m IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is late in 2024` m IF
+     m GREATER THAN 12
+  OR DATE_SERIAL (DATE_FROM_DMY 1 m 2024) AT LEAST DATE_SERIAL (DATE_FROM_DMY 1 7 2024)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is four times and a remainder` n IF
+      n EQUALS FLOOR n
+  AND n EQUALS 4 TIMES FLOOR (n DIVIDED BY 4) PLUS n MODULO 4
+
+-- a CONSIDER with a case left out, in the rule itself
+GIVEN l IS A Licence
+      paid IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `is a company that has paid` l paid IF
+      l EQUALS `company`
+  AND CONSIDER l
+        WHEN `company` THEN paid
+
+-- These add nothing, and the rule answers as often without them: what comes
+-- before one is worked out either way.
+GIVEN l IS A Licence
+GIVETH A BOOLEAN
+DECIDE `need not pay, the company last` l IF
+     `the fee for` l EQUALS 0
+  OR l EQUALS `company`
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `has a share of at most two` n IF
+      n GREATER THAN 5
+  AND n GREATER THAN 3
+  AND 12 DIVIDED BY n AT MOST 2
+
+#EVAL `need not pay` `charity`
+#EVAL `the fee for` `charity` EQUALS 0
+#EVAL `is free of the levy` `charity`
+#EVAL `the levy on` `charity` EQUALS 0
+#EVAL `is late in 2024` 13
+#EVAL DATE_SERIAL (DATE_FROM_DMY 1 13 2024) AT LEAST DATE_SERIAL (DATE_FROM_DMY 1 7 2024)
+#EVAL `is four times and a remainder` 2.5
+#EVAL 2.5 EQUALS 4 TIMES FLOOR (2.5 DIVIDED BY 4) PLUS 2.5 MODULO 4
+#EVAL `is a company that has paid` `small trader` TRUE
+#EVAL CONSIDER `small trader` WHEN `company` THEN TRUE

@@ -39,6 +39,11 @@ Such a condition is taken by itself in each place.
 That can hide a finding, and never makes a false one.
 The report says how many conditions of a rule this is, and `--json` gives the number as `takenAlone`.
 
+## Conditions that keep a rule from an error
+
+An error or a refusal counts as an answer.
+So a condition that keeps a rule from one, such as a test for 0 before a division, is not reported as redundant, even where it changes nothing else.
+
 ## Exit status
 
 | Status | Meaning                                                                                                         |

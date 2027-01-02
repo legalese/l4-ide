@@ -750,6 +750,10 @@ comparedFindingsTable =
   , ("numbers",
       [ ("`is a senior member`", "vacuous-guard"), ("`is below, at or above nought`", "unreachable-outcome")
       , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
+  , ("keeps-from-an-error",
+      [ ("`has a share of at most two`", "vacuous-guard"), ("`is four times and a remainder`", "vacuous-guard")
+      , ("`need not pay, the company last`", "vacuous-guard") ])
+  , ("keeps-from-no-end", [("`counts down by threes`", "vacuous-guard")])
   , ("needed-once", [("`both qualify`", "vacuous-guard"), ("`needed nowhere, unknown`", "vacuous-guard"), ("`needed nowhere`", "vacuous-guard")])
   , ("never-answers", [])
   , ("one-of-two-uses", [])
@@ -786,6 +790,7 @@ evaluatedTable =
 neededTable :: [(String, [String])]
 neededTable =
   [ ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
+  , ("keeps-from-an-error", concat [ [answer, "no answer"] | answer <- ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"] ])
   , ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
   ]
 

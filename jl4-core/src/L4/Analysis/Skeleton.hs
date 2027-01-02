@@ -38,6 +38,8 @@ module L4.Analysis.Skeleton
   , Atom (..)
   , AtomKey (..)
   , skeletonOf
+  , scanAnd
+  , scanOr
   , atomKey
   , nodeCount
   , normalFormWithin

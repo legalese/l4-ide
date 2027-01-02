@@ -1,0 +1,38 @@
+-- A condition can also keep a rule from calling itself for ever. It adds nothing
+-- to what the call says, where that ends, and without it the call never does. So it
+-- is not said to add nothing.
+IMPORT prelude
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `counts down` n IF
+     n AT MOST 0
+  OR `counts down` (n MINUS 1)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is even` n IF
+     n EQUALS 0
+  OR     n GREATER THAN 1
+     AND `is even` (n MINUS 2)
+
+-- in a rule that calls another which does so
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is below nought or counts` n IF
+     n LESS THAN 0
+  OR `counts up to ten` n
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `counts up to ten` n IF
+     n EQUALS 10
+  OR `counts up to ten` (n PLUS 1)
+
+-- This adds nothing: the call is worked out as often without it.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `counts down by threes` n IF
+     n AT MOST 0
+  OR n LESS THAN 0
+  OR `counts down by threes` (n MINUS 3)

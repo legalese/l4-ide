@@ -63,7 +63,7 @@ module LSP.L4.Analysis.Verify
 import Base
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
-import Data.Functor ((<&>))
+import Data.Functor (($>), (<&>))
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Map.Strict as Map
@@ -79,7 +79,10 @@ import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Prove.Lower (Input (..))
+import L4.Prove.Total (Answers (..), answersOf)
+import L4.Prove.Types (ProveEnv (..))
 import L4.Cycles (libraryFile)
+import L4.Desugar (carameliseExprByUnique)
 import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReachApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
@@ -91,7 +94,7 @@ import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
 import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart, writtenName)
 import LSP.L4.Analysis.Report
 import LSP.L4.Analysis.Solver (Solver)
-import LSP.L4.Analysis.Together (Reply (..), askTogether, neverAnswers)
+import LSP.L4.Analysis.Together (Reply (..), askTogether, givesOf, neverAnswers)
 
 ----------------------------------------------------------------------------
 -- Configuration
@@ -303,7 +306,7 @@ analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
     -- a placeholder is a rule not yet written, and no refusal (ruling R7)
     let MkRefusals why later = reachOf decide
-    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) cfg source tc (inputsOf decide) callees decide
+    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) (mayNotAnswer decide) cfg source tc (inputsOf decide) callees decide
     pure report { drRefusals = Set.toList why, drPlaceholders = Set.toList later }
  where
   modules = map (.module') (tc : Rules.transitiveDependencies tc)
@@ -323,6 +326,8 @@ analyseModule cfg solver source tc =
   -- solver. A REFUSE is neither TRUE nor FALSE.
   conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a), not (placeholder a) ]
   program = programOf tc
+  -- What is ASSUMEd is given, as an input is.
+  mayNotAnswer decide e = answersOf program { peAssumes = Map.empty } (Map.keys program.peAssumes <> map getUnique (concatMap (.inNames) (inputsOf decide))) e < Always
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
   inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
   callees = unfoldableRules tc
@@ -388,9 +393,9 @@ moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 -- cases are read ('casesOf').
 analyseDecide
   :: Monad m
-  => (Space -> m (Set Int)) -> (Set Int -> Space -> Ask m) -> Bool
+  => (Space -> m (Set Int)) -> (Set Int -> Space -> Ask m) -> Bool -> (Expr Resolved -> Bool)
   -> VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> [Input] -> Callees -> Decide Resolved -> m DecisionReport
-analyseDecide silentIn askAbout mayRefuse cfg source tc inputs callees decide@(MkDecide _ _ _ body0)
+analyseDecide silentIn askAbout mayRefuse mayNotAnswer cfg source tc inputs callees decide@(MkDecide _ _ _ body0)
   | returned == Just TC.contractUnique = skipped (NoConditions True)
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
       Nothing
@@ -432,10 +437,10 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc inputs callees decide@(M
     | otherwise = (noMeanings space,)
   -- a call is asked about as what it means
   asked meanings space = space { spOrder = filter (\v -> v `Map.notMember` meanings.cmDefs && v `Set.notMember` meanings.cmUnasked) space.spOrder }
-  checking meanings space silent = settled (askAbout silent (asked meanings space)) (spaceOrder space)
+  checking meanings space silent = settled (askAbout silent (asked meanings space)) (concat [ [v, givesOf v] | v <- spaceOrder space ])
   -- apart, no condition of the rule is one of another drawing of it
-  rewritten draw body told space
-    | cfg.coalesceAtoms = rewriting draw body0 body told space
+  rewritten draw answers body told space
+    | cfg.coalesceAtoms = rewriting draw answers body0 body told space
     | otherwise = \_ _ -> Nothing
   known meanings space silent = Known
     { knLabels = spaceLabels source space
@@ -459,13 +464,20 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc inputs callees decide@(M
         (writtenNode, reading4) = runState (skeletonOf False told) reading3
         -- a condition of the rule as written is the same one in a copy of it
         again e = evalState (skeletonOf False e) (countingFrom reading3 reading4)
-        (writtenExpr, space) = toBool meanings.cmSpace writtenNode
+        (writtenExpr, space2) = toBool meanings.cmSpace writtenNode
+        -- where it answers, if there may be inputs at which it does not
+        (answers, (reading5, space))
+          | cfg.coalesceAtoms && mayNotAnswer body0 = first Just (runState (whereItAnswers mayNotAnswer told) (reading4, space2))
+          | otherwise = (Nothing, (reading4, space2))
+        againAnswers e = answers $> case runState (whereItAnswers mayNotAnswer e) (countingFrom reading4 reading5, space) of
+          (still, (_, space')) | space'.spNext == space.spNext -> Just still
+          _ -> Nothing
     ((neverSaid, findings), unclear) <-
       if isJust constant
         then pure ((False, []), 0)
         else do
           silent <- silentIn (asked meanings space)
-          checking meanings space silent (analyseBody (known meanings space silent) (rewritten again body told space) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
+          checking meanings space silent (analyseBody (known meanings space silent) answers (rewritten again againAnswers body told space) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
     pure $ report meanings space Analysis
       { anAtoms = length (atomsOf normalised)
       , anAtomClasses = length (spaceOrder space1)
@@ -736,21 +748,29 @@ placeOf copies n = (, nodeCount maxBound n) <$> startOf n
 
 -- | The rule as written with a piece of its source made TRUE, or made FALSE: in
 -- each of the places that use it alone, and in all of them. 'Nothing' where
--- that says no more than the walk did, because one place uses it. A rule that
--- comes to hold a condition it did not have is 'Nothing' too.
-type Rewritten = Piece -> Bool -> Maybe ([Maybe (Formula Int)], Maybe (Formula Int))
+-- that says no more than the walk did, because one place uses it and the rule
+-- answers at every input. A rule that comes to hold a condition it did not have
+-- is 'Nothing' too.
+type Rewritten = Piece -> Bool -> Maybe ([Maybe Remade], Maybe Remade)
 
--- | 'Rewritten', given how to draw a rule, the rule, the rule with its local
--- definitions put in place, that with its names told apart, and the space that
--- its conditions are in.
-rewriting :: (Expr Resolved -> Node) -> Expr Resolved -> Expr Resolved -> Expr Resolved -> Space -> Rewritten
-rewriting draw body0 body told space = \p value ->
+-- | A rule made into another: what it is, and where it answers, if the rule may
+-- not answer at every input.
+data Remade = Remade
+  { rmBody    :: Formula Int
+  , rmAnswers :: Maybe (Formula Int)
+  }
+
+-- | 'Rewritten', given how to draw a rule, how to tell where one answers, the
+-- rule, the rule with its local definitions put in place, that with its names told
+-- apart, and the space that its conditions are in.
+rewriting :: (Expr Resolved -> Node) -> (Expr Resolved -> Maybe (Maybe (Formula Int))) -> Expr Resolved -> Expr Resolved -> Expr Resolved -> Space -> Rewritten
+rewriting draw answers body0 body told space = \p value ->
   let uses = Map.findWithDefault 0 p usedAt
       each | uses > manyUses = [Nothing]
            | otherwise = [ asFormula (fixed p value (== i)) | i <- [0 .. uses - 1] ]
    in case () of
         _ | Set.member p unread -> Just ([Nothing], Nothing)
-          | uses > 1 || Set.member p guards -> Just (each, asFormula (fixed p value (const True)))
+          | uses > 1 || Set.member p guards || isJust (answers told) -> Just (each, asFormula (fixed p value (const True)))
           | otherwise -> Nothing
  where
   -- an expression, and each answer of it if it is a chain
@@ -776,7 +796,7 @@ rewriting draw body0 body told space = \p value ->
   manyUses = 50
   asFormula e =
     let (formula, space') = toBool space (draw e)
-     in if space'.spNext == space.spNext then Just formula else Nothing
+     in if space'.spNext == space.spNext then Remade formula <$> sequence (answers e) else Nothing
   -- It stays where it is, beside what makes it TRUE or FALSE: a condition that
   -- is its own at each occurrence is known by how many are before it.
   fixed p value chosen = evalState (go told) (0 :: Int)
@@ -787,6 +807,44 @@ rewriting draw body0 body told space = \p value ->
       | otherwise = traverseOf (gplate @(Expr Resolved)) go e
     made e = (if value then Or else And) emptyAnno e (constant value)
   constant value = App emptyAnno (Def (if value then TC.trueUnique else TC.falseUnique) (MkName emptyAnno (NormalName (literalText value)))) []
+
+-- | Where a rule answers, and neither refuses nor stops with an error: what is
+-- worked out for it at an input, each part after the one before it and only as
+-- far as is needed, all gives a value. Whether a condition that may not give one
+-- does, at an input, is a variable of its own ('givesOf'), which a solver may know
+-- more of.
+-- A CONSIDER gives none where no case of it is met and it has no OTHERWISE.
+whereItAnswers :: (Expr Resolved -> Bool) -> Expr Resolved -> State (Reading, Space) (Formula Int)
+whereItAnswers mayNotAnswer = go . carameliseExprByUnique
+ where
+  go e = case e of
+    Where _ x _ -> go x
+    Not _ x -> go x
+    And {} -> inTurn (\x rest -> FOr [FNot x, rest]) (scanAnd e)
+    Or {} -> inTurn (\x rest -> FOr [x, rest]) (scanOr e)
+    Implies _ p q -> inTurn (\x rest -> FOr [FNot x, rest]) [p, q]
+    Inert {} -> pure FTrue
+    _ | Just rows <- GR.normaliseGuarded e, not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
+          foldr row (maybe (pure FFalse) go rows.grOtherwise) rows.grRows
+      | mayNotAnswer e -> value e <&> \case
+          FVar v -> FVar (givesOf v)
+          _ -> FFalse
+      | otherwise -> pure FTrue
+  inTurn past = foldr (\x rest -> do
+    gives <- go x
+    v <- value x
+    after' <- rest
+    pure (FAnd [gives, past v after'])) (pure FTrue)
+  row (test, answer) rest = do
+    gives <- go test
+    v <- value test
+    here <- go answer
+    later <- rest
+    pure (FAnd [gives, FOr [FNot v, here], FOr [v, later]])
+  value x = state \(reading, space) ->
+    let (n, reading') = runState (skeletonOf False x) reading
+        (formula, space') = toBool space n
+     in (formula, (reading', space'))
 
 -- | Something of each site of a skeleton, named as 'analyseBody' names sites.
 siteMap :: (Node -> Maybe a) -> Node -> Map Text a
@@ -1075,9 +1133,10 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 -- with the last clauses of a rule written as clauses: they are read again in
 -- each way of getting to them. The places are not only those drawn: a
 -- definition can be used inside what is read as one condition too. So each such
--- finding is tried on the rule itself ('tried').
-analyseBody :: Known -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
-analyseBody kn rewritten normal written = do
+-- finding is tried on the rule itself ('tried'), which also tells whether the
+-- rule still answers wherever it does now.
+analyseBody :: Known -> Maybe (Formula Int) -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
+analyseBody kn answersAt rewritten normal written = do
     whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
@@ -1136,12 +1195,15 @@ analyseBody kn rewritten normal written = do
     | otherwise = Nothing
    where made value = Just (second (value ==) <$> f.findingPart)
   lastStep = ("." <>) . snd . Text.breakOnEnd "."
-  -- a condition that the rule did not have before is not known to be anything
+  -- A condition that the rule did not have before is not known to be anything.
+  -- A part can also keep another from being worked out, which would refuse or
+  -- raise: then the rule answers at inputs at which it would not without it.
   unchanged = \case
     Nothing -> pure False
-    Just e -> allChecks
-      [ not <$> sat BDQ.heldTrue (FAnd [written.dBody, FNot e])
-      , not <$> sat BDQ.heldTrue (FAnd [FNot written.dBody, e]) ]
+    Just new -> allChecks
+      ([ not <$> sat BDQ.heldTrue (FAnd [written.dBody, FNot new.rmBody])
+       , not <$> sat BDQ.heldTrue (FAnd [FNot written.dBody, new.rmBody]) ]
+       <> [ not <$> sat BDQ.heldTrue (FAnd [now, FNot still]) | Just now <- [answersAt], Just still <- [new.rmAnswers] ])
 
   sat ctx e = hold kn e >>= both ctx >>= meets
 
