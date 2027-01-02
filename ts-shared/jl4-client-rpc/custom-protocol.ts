@@ -784,6 +784,7 @@ export type DutyNode = { id: number } & (
     }
   /** A call of a rule this is already inside: it starts again. */
   | { kind: 'again'; rule: number; name: string; args: string[] }
+  /** A contract that is worked out, and whose duties are not in the tree; or a REFUSE. */
   | { kind: 'other'; text: string }
 )
 
@@ -829,6 +830,13 @@ export interface DutyInput {
   value: string
 }
 
+/** A failure that a breach names: whose it is, and why. */
+export interface DutyFailure {
+  /** Null when it names nobody. */
+  by: string | null
+  because: string | null
+}
+
 export interface DutyStage {
   /** From when it holds: `passed` stages hold past it, not at it. */
   at: number
@@ -840,8 +848,10 @@ export interface DutyStage {
   /** How the contract starts, at its start. */
   way?: DutyWay
   standing: 'open' | 'fulfilled' | 'breached'
-  by?: string | null
-  because?: string | null
+  /** Each failure that a breach names, in the order `l4 run` lists them. */
+  failures?: DutyFailure[]
+  /** Another failure at the same moment may still join them: `l4 run` says PROVISIONALLY. */
+  provisional?: boolean
   owing: DutyOwing | null
 }
 

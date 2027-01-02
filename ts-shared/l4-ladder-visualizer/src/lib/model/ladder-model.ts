@@ -51,15 +51,12 @@ import {
 } from '../eval/type.js'
 import type { Expr } from '../eval/type.js'
 import type { L4Connection } from '../l4-connection.js'
+import { displayLabel, oneSpace } from './one-space.js'
 
 /** Which elicitation cue a box should wear. */
 export type ElicitationMark = 'next' | 'needed'
 
-/** A label as the editor shows it: the backticks that quote L4 names go, and a label written
- *  over several lines is shown on one. */
-export function displayLabel(label: string): string {
-  return label.replace(/`/g, '').replace(/\s+/g, ' ').trim()
-}
+export { displayLabel }
 
 /** What a call of `elem` says, its words as `displayLabel` shows a label. */
 export function displayPhrase(p: MemberPhrase): MemberPhrase {
@@ -123,18 +120,15 @@ export function forDisplay(fn: FunDecl): FunDecl {
   return { ...fn, name: displayLabel(fn.name), body: go(fn.body) }
 }
 
-/** Spaces and line breaks run together: a head written over several lines is shown on one. */
-const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
-
 /**
  * The rule's head as the bar shows it: as written, backticks and all, its arguments in place
  * (`` a `is before` b ``), or from its name and inputs when the server does not send it.
  */
 function headOf(fn: VizFunDecl): string {
-  if (fn.head) return oneLine(fn.head)
-  const name = oneLine(fn.name.label)
+  if (fn.head) return oneSpace(fn.head)
+  const name = oneSpace(fn.name.label)
   return fn.params.length
-    ? `${name} OF ${fn.params.map((p) => oneLine(p.label)).join(', ')}`
+    ? `${name} OF ${fn.params.map((p) => oneSpace(p.label)).join(', ')}`
     : name
 }
 
@@ -194,9 +188,7 @@ function openCalls(
     case 'App':
       if (e.expansion) {
         out.set(e.id.id, {
-          name: (e.$type === 'App' ? e.fnName : e.name).label
-            .replace(/\s+/g, ' ')
-            .trim(),
+          name: oneSpace((e.$type === 'App' ? e.fnName : e.name).label),
           atomId: e.atomId,
         })
         openCalls(e.expansion, out)

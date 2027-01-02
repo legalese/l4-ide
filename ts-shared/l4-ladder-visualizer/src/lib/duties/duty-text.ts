@@ -10,8 +10,9 @@ import {
   type UBoolValue,
 } from '@repo/ladder-core'
 import type { FunDecl as VizFunDecl } from '@repo/viz-expr'
-import type { DutyClause, DutyModal } from 'jl4-client-rpc'
+import type { DutyClause, DutyFailure, DutyModal } from 'jl4-client-rpc'
 import { displayLabel as plain, forDisplay } from '../model/ladder-model.js'
+import { sameSpaces, wordsOf } from '../model/one-space.js'
 import { guardsOf, isBox, type Cases } from './cases.js'
 import {
   L4_WORDS,
@@ -106,8 +107,7 @@ export function fill(
   }
   for (const p of pieces)
     if (p.as === 'modal') add(p)
-    else
-      for (const text of p.text.split(/\s+/)) if (text) add({ text, as: p.as })
+    else for (const text of wordsOf(p.text)) add({ text, as: p.as })
   end()
   return { lines, w: Math.ceil(widest) }
 }
@@ -355,6 +355,28 @@ export function testText(n: Cases, lane: number, measure: Measure): TestText {
   }
 }
 
+/** What `l4 run` says of a breach that another failure at the same moment may still join. */
+export const PROVISIONALLY = 'BREACHED, PROVISIONALLY'
+
+/** A reason, which has no quotes here: a text all the same, with its own spaces. */
+const reason = (because: string) => sameSpaces(because.replace(/`/g, '')).trim()
+
+/** A breach on one line, in the words of `l4 run`: each failure that it names, with its own
+ *  reason. With more than one, a failure that names nobody says so. */
+export function breachText(
+  failures: readonly DutyFailure[],
+  provisional = false
+): string {
+  const nobody = failures.length > 1 ? ['BY (nobody named)'] : []
+  const named = failures.map((f) =>
+    [
+      ...(f.by === null ? nobody : [`BY ${plain(f.by)}`]),
+      ...(f.because === null ? [] : [`BECAUSE ${reason(f.because)}`]),
+    ].join(' ')
+  )
+  return `${provisional ? `${PROVISIONALLY}:` : 'BREACH'} ${named.join('; ')}`.trim()
+}
+
 /** How a contract ends: a pill, with the reason under it. */
 export interface EndText {
   readonly as: 'fulfilled' | 'breach'
@@ -383,7 +405,7 @@ export function endText(
     ? fill(
         [
           { text: 'BECAUSE', as: 'key' },
-          { text: plain(because), as: 'row' },
+          { text: reason(because), as: 'row' },
         ],
         width - 26,
         measure

@@ -120,6 +120,7 @@ The tree is drawn again as you edit. When it cannot be drawn, the tab says why i
 
 The tree does not show every kind of contract yet.
 A contract is not drawn when it, or a rule it calls, uses one of these: `EVERY`, `UNTIL`, `EXPIRES`, `AFTER`, `BEFORE`, a `WITHIN` with `OF`, `RECORD`, `COMMIT`, `ATTEST`, or something that reads what has happened so far, such as `RECALL`, `EVER FAILED` or `THE DEADLINE`.
+A contract that comes out of a function, a record's field or a `JUST` is a box with its text, which says that it is not drawn here; what is owed under it stands above the tree when a `#TRACE` comes to it.
 A rule whose `WITHIN` is a calendar period, such as `2 months`, is drawn, but a `#TRACE` of it is not.
 The tab then says which of them the contract uses, and on which line.
 
@@ -127,6 +128,7 @@ Click _Duty tree_ above a `#TRACE` to see the same tree with the events of that 
 
 - Click the timeline to see in the tree what is owed at that point. _Hide_ folds the timeline up again.
 - Use the mouse wheel to zoom, and swipe sideways to scroll.
+- _BREACHED, PROVISIONALLY_ above the tree means what it means in `l4 run`: another duty may still turn out to be breached at the same moment.
 
 Cmd+click (Ctrl+click) a card to see where it is written.
 

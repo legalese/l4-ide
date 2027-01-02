@@ -11,9 +11,16 @@ import {
   holdsAt,
   stageAt,
 } from '../lib/duties/duty-model.js'
-import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
+import {
+  breachText,
+  cardText,
+  endText,
+  fill,
+  SIZE,
+} from '../lib/duties/duty-text.js'
 import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
 import type { LookBox, Measure } from '../lib/view/look.js'
+import { displayLabel } from '../lib/model/ladder-model.js'
 import { and, guard, or, ubool } from './fixtures.js'
 
 /** Monospaced: 7px a character. */
@@ -614,7 +621,83 @@ describe('the text of a card', () => {
   })
 })
 
+describe('a breach in words', () => {
+  const late = { by: null, because: 'the goods were late' }
+  const bob = { by: '`Bob`', because: null }
+
+  it('gives each party its own reason, and says which names nobody', () => {
+    expect(breachText([late, bob])).toBe(
+      'BREACH BY (nobody named) BECAUSE the goods were late; BY Bob'
+    )
+    expect(breachText([bob, { by: 'Cy', because: 'no song' }])).toBe(
+      'BREACH BY Bob; BY Cy BECAUSE no song'
+    )
+  })
+  it('says no more of a single one than the run does', () => {
+    expect(breachText([late])).toBe('BREACH BECAUSE the goods were late')
+    expect(breachText([bob])).toBe('BREACH BY Bob')
+    expect(breachText([])).toBe('BREACH')
+  })
+  it('says PROVISIONALLY in the words of the run', () => {
+    expect(breachText([{ by: 'Ann', because: 'shipped' }], true)).toBe(
+      'BREACHED, PROVISIONALLY: BY Ann BECAUSE shipped'
+    )
+  })
+})
+
+describe('the spaces of a text', () => {
+  it('are kept in quotes, and one anywhere else', () => {
+    expect(displayLabel('`a   name`  EQUALS\n  "a  b"')).toBe(
+      'a name EQUALS "a  b"'
+    )
+    expect(displayLabel('"say \\"a  b\\""   c')).toBe('"say \\"a  b\\"" c')
+    // a quote in a name opens no text
+    expect(displayLabel('`5" pipe`   MEANS  "x"')).toBe('5" pipe MEANS "x"')
+  })
+  it('stay when the text is set in lines', () => {
+    const line = (text: string, width: number) =>
+      fill([{ text, as: 'code' }], width, mono).lines.map((l) =>
+        l.map((p) => p.text).join(' ')
+      )
+    expect(line('call "a  b"  c', 1e6)).toEqual(['call "a  b"  c'])
+    expect(line('"one two  three"', 90)).toEqual(['"one', 'two  three"'])
+  })
+  it('stay on a card and in a reason', () => {
+    const d = duty(0, 'Ann', { action: 'call', inputs: ['"a  b"'] })
+    expect(cardText(d, null, 0, mono).label).toBe('Ann MUST call "a  b"')
+    expect(cardText(d, null, 0, mono).what).toEqual([
+      [
+        { text: 'call', as: 'text' },
+        { text: '"a  b"', as: 'code' },
+      ],
+    ])
+    expect(endText('breach', null, 'two  spaces', 300, mono).because).toEqual([
+      [
+        { text: 'BECAUSE', as: 'key' },
+        { text: 'two  spaces', as: 'row' },
+      ],
+    ])
+  })
+})
+
 describe('the layout', () => {
+  it('says under a contract that is worked out that it is not drawn', () => {
+    const words = (text: string) => {
+      const { items } = layoutDuties({
+        tree: treeOf({ kind: 'other', id: 0, text }, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      })
+      const box = items.find((i) => i.k === 'box')!
+      return box.k === 'box'
+        ? box.lines.map((l) => l.map((p) => p.text).join(' '))
+        : []
+    }
+    expect(words('f OF 3')).toEqual(['f OF 3', 'a contract, not drawn here'])
+    expect(words('REFUSE "not said"')).toEqual(['REFUSE "not said"'])
+  })
+
   const tree = () => {
     ids = 0
     const call = (name: string, body: DutyNode): DutyNode => ({

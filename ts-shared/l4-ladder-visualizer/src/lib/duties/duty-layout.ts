@@ -57,6 +57,8 @@ const GAP = {
 /** The ids of the ends that are not written. */
 const FULFILLED = -1
 const BREACH = -2
+/** Under the text of a contract whose duties are not in the tree, which could be read as one. */
+const NOT_DRAWN = 'a contract, not drawn here'
 
 export type Side = 'hence' | 'lest' | 'then' | 'else' | 'otherwise'
 
@@ -258,9 +260,13 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     id: number,
     as: 'folded' | 'again' | 'other',
     text: Line,
-    mark: number
+    mark: number,
+    note = ''
   ): Placed => {
-    const { lines, w } = fill(text, GAP.END - 26 - mark, measure)
+    const own = fill(text, GAP.END - 26 - mark, measure)
+    const under = fill([{ text: note, as: 'row' }], GAP.END - 26, measure)
+    const lines = [...own.lines, ...under.lines]
+    const w = Math.max(own.w, under.w)
     return {
       items: [
         {
@@ -446,7 +452,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
   }
 
   const call = (n: NodeOf<'call'>): Placed => {
-    if (!n.body) return box(n.id, 'other', called(n), 0)
+    if (!n.body) return box(n.id, 'other', called(n), 0, NOT_DRAWN)
     if (folded.has(calls.get(n.id)!)) {
       inside.set(
         n.id,
@@ -495,7 +501,14 @@ export function layoutDuties(input: LayoutInput): DutyScene {
       case 'again':
         return box(n.id, 'again', called(n), 18)
       case 'other':
-        return box(n.id, 'other', [{ text: plain(n.text), as: 'code' }], 0)
+        return box(
+          n.id,
+          'other',
+          [{ text: plain(n.text), as: 'code' }],
+          0,
+          // a REFUSE is not a contract with duties of its own
+          /^REFUSE\b/.test(n.text) ? '' : NOT_DRAWN
+        )
     }
   }
 

@@ -25,6 +25,7 @@ import {
   type Or,
   type UBoolValue,
 } from '@repo/ladder-core'
+import { oneSpace, wordsOf } from '../model/one-space.js'
 
 /** The type faces the layout measures with; the stylesheet sets the same ones. */
 export type Font =
@@ -392,10 +393,9 @@ export function phraseText(p: MemberPhrase): {
   items: readonly string[]
   whole: string
 } {
-  const one = (t: string) => t.replace(/\s+/g, ' ').trim()
-  const head = `${one(p.member)} ${one(p.words)}`
-  const items = (p.items ?? []).map(one)
-  const list = p.list ? one(p.list) : undefined
+  const head = `${oneSpace(p.member)} ${oneSpace(p.words)}`
+  const items = (p.items ?? []).map(oneSpace)
+  const list = p.list ? oneSpace(p.list) : undefined
   if (items.length === 0) {
     const left = list ? `${head} ${list}` : head
     return { left, items, whole: left }
@@ -413,7 +413,7 @@ export function phraseText(p: MemberPhrase): {
 
 /** A case's pattern with the names it binds apart: `JUST c` → `JUST` and `c`. */
 export function splitBinds(c: ChipCase): { pattern: string; binds: string } {
-  const pattern = c.pattern.replace(/\s+/g, ' ').trim()
+  const pattern = oneSpace(c.pattern)
   const tail = c.binds.join(' ')
   if (c.binds.length && pattern.endsWith(' ' + tail))
     return { pattern: pattern.slice(0, -tail.length - 1), binds: tail }
@@ -451,7 +451,7 @@ export function look(input: LookInput): LookScene {
   const wrap = (text: string): string[] => {
     const out: string[] = []
     let cur = ''
-    for (const word of text.split(/\s+/).filter(Boolean)) {
+    for (const word of wordsOf(text)) {
       const next = cur ? cur + ' ' + word : word
       if (cur && tw(next, 'text') > LINE_WIDTH) {
         out.push(cur)

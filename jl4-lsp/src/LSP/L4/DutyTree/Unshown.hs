@@ -14,12 +14,14 @@ module LSP.L4.DutyTree.Unshown
   , reachOf
   , unshownInRule
   , unshownInTrace
+  , oneSpace
   ) where
 
 import Base
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
+import Data.Char (isSpace)
 import qualified Data.List as List
 import Language.LSP.Protocol.Types (uriToFilePath)
 import qualified Optics
@@ -92,7 +94,7 @@ unshownInTrace :: Reach -> Trace -> Maybe Text
 unshownInTrace reach t = sentence "this #TRACE" reach (concatMap periodForm (reached reach (exprsOf t)))
  where
   periodForm = \ case
-    Regulative _ o | Just (MkDeadline _ d _) <- o.due, isPeriod d -> [("WITHIN " <> Text.unwords (Text.words (prettyLayout d)), rangeOf d)]
+    Regulative _ o | Just (MkDeadline _ d _) <- o.due, isPeriod d -> [("WITHIN " <> oneSpace (prettyLayout d), rangeOf d)]
     _ -> []
   isPeriod e = case Optics.view annInfo (getAnno e) of
     Just (TypeInfo (TyApp _ n []) _) -> getUnique n == TC.periodUnique
@@ -183,6 +185,25 @@ formsOf = \ case
 firstWord :: Text -> Anno -> Text
 firstWord word a = fromMaybe word (listToMaybe
   [ w | AnnoCsn _ c <- a.payload, t <- c.payload.tokens, w <- Text.words (displayPosToken t) ])
+
+-- | On one line, with one space for any white space, but for that in a text in
+-- quotes: its spaces are a part of it, and @"a  b"@ is not @"a b"@.
+oneSpace :: Text -> Text
+oneSpace = Text.strip . outside
+ where
+  outside t = case Text.break (`elem` ['"', '`']) t of
+    (before, rest)
+      | Just (q, more) <- Text.uncons rest, Just (within, after) <- upTo q more ->
+          spaces False before <> Text.cons q (Text.snoc (spaces (q == '"') within) q) <> outside after
+      | otherwise -> spaces False before <> spaces False rest
+  -- what stands before the quote that closes it, and after; a text can have a
+  -- quote in it, after a backslash
+  upTo :: Char -> Text -> Maybe (Text, Text)
+  upTo q t = case Text.break (\ c -> c == q || (q == '"' && c == '\\')) t of
+    (before, rest) -> Text.uncons rest >>= \ case
+      (c, after) | c == q -> Just (before, after)
+      _ -> (\ (more, after) -> (before <> Text.take 2 rest <> more, after)) <$> upTo q (Text.drop 2 rest)
+  spaces inText = Text.concat . map (\ g -> if Text.all isSpace g && not (inText && Text.all (== ' ') g) then " " else g) . Text.groupBy (\ a b -> isSpace a == isSpace b)
 
 -- | Each form once, where it is written first, the file's own before those of
 -- the files it imports; the first three of them by name.

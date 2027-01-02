@@ -178,7 +178,7 @@ spec = describe "l4/dutyTree" do
       map (at ["at"]) stages `shouldBe` [Number 0, Number 10, Number 15]
       map (at ["owing", "party"]) stages `shouldBe` ["Tenant", "Landlord", Null]
       map (at ["standing"]) stages `shouldBe` ["open", "open", "breached"]
-      map (`at` last stages) [["by"], ["because"]] `shouldBe` ["Tenant", "the rent was not paid"]
+      map (\ k -> at ["failures", "0", k] (last stages)) ["by", "because"] `shouldBe` ["Tenant", "the rent was not paid"]
 
   it "says so when the file no longer has the rule" do
     withServer \server -> do
@@ -624,7 +624,63 @@ spec = describe "l4/dutyTree" do
   it "names every party that a breach names" do
     tree <- traced ["#TRACE ((PARTY Buyer MUST pay x WITHIN 5) ROR (PARTY Seller MUST deliver WITHIN 5)) AT 0 WITH"]
     at ["standing"] (last (stagesOf tree)) `shouldBe` "breached"
-    at ["by"] (last (stagesOf tree)) `shouldBe` "Buyer, Seller"
+    map (at ["by"]) (items (at ["failures"] (last (stagesOf tree)))) `shouldBe` ["Buyer", "Seller"]
+
+  it "gives each failure that a breach names its own reason" do
+    let late = "(PARTY Buyer MUST pay x WITHIN 3 LEST BREACH BECAUSE \"the money was late\")"
+        failures contract = do
+          tree <- traced ["#TRACE (" <> contract <> ") AT 0 WITH"]
+          pure [ (at ["by"] f, at ["because"] f) | f <- items (at ["failures"] (last (stagesOf tree))) ]
+    failures (late <> " RAND (PARTY Seller MUST deliver WITHIN 3)")
+      >>= (`shouldBe` [(Null, "the money was late"), ("Seller", Null)])
+    failures (late <> " ROR (PARTY Seller MUST deliver WITHIN 3 LEST BREACH BY Seller BECAUSE \"no  goods\")")
+      >>= (`shouldBe` [(Null, "the money was late"), ("Seller", "no  goods")])
+
+  it "says that a breach is provisional where the run does" do
+    let provisional events = do
+          tree <- traced
+            (["#TRACE ((PARTY Buyer MUST NOT pay x WITHIN 9) RAND (PARTY Seller MUST NOT deliver WITHIN 9)) AT 0 WITH", "  PARTY Buyer DOES pay 1 AT 2"] <> events)
+          pure [ (at ["standing"] s, at ["provisional"] s) | s <- drop 1 (stagesOf tree) ]
+    provisional [] >>= (`shouldBe` [("breached", Bool True)])
+    -- a later event shows that nothing more came at that moment
+    provisional ["  PARTY Seller DOES deliver AT 3"] >>= (`shouldBe` [("breached", Bool True), ("breached", Null)])
+
+  it "gives a contract that comes out of a function, a field or a JUST as its text" do
+    tree <- traced
+      [ "DECLARE Terms HAS next IS A DEONTIC Party Act"
+      , ""
+      , "GIVEN f IS A FUNCTION FROM NUMBER TO DEONTIC Party Act"
+      , "      terms IS A Terms"
+      , "      m IS A MAYBE (DEONTIC Party Act)"
+      , "GIVETH DEONTIC Party Act"
+      , "`worked out` f terms m MEANS"
+      , "  CONSIDER m"
+      , "  WHEN JUST c THEN f 3 RAND terms's next RAND c"
+      , "  OTHERWISE FULFILLED"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH DEONTIC Party Act"
+      , "`the payment` n MEANS PARTY Buyer MUST pay x WITHIN n"
+      , ""
+      , "#TRACE `worked out` `the payment` (Terms (`the payment` 4)) (JUST (`the payment` 5)) AT 0 WITH" ]
+    [ (at ["kind"] n, at ["text"] n) | n <- items (at ["root", "lanes", "0", "body", "parts"] tree) ]
+      `shouldBe` [("other", "f OF 3"), ("other", "terms's next"), ("other", "c")]
+    -- what is owed under them is said all the same
+    map (at ["due"]) (items (at ["owing", "all"] (stagesOf tree !! 0))) `shouldBe` map Number [3, 4, 5]
+
+  it "keeps the spaces of a text, which make it another text" do
+    tree <- withServer \server -> do
+      open server "lease" 1 (Text.unlines
+        [ "DECLARE Actor IS ONE OF alice"
+        , "DECLARE Act IS ONE OF call HAS why IS A STRING"
+        , "#TRACE (PARTY alice   MUST call \"a  b\"   WITHIN 9) AT 0 WITH"
+        , "  PARTY alice DOES call \"a b\" AT 1"
+        , "  PARTY alice DOES call \"a  b\" AT 2" ])
+      ask server 2 "l4/dutyTree" ["trace" .= (0 :: Int)] >>= either (fail . Text.unpack) pure
+    at ["title"] tree `shouldBe` "PARTY alice MUST call \"a  b\" WITHIN 9"
+    at ["root", "inputs"] tree `shouldBe` toJSON ["\"a  b\"" :: Text]
+    [ (at ["event", "inputs", "0", "value"] s, at ["moves", "0", "did"] s) | s <- drop 1 (stagesOf tree) ]
+      `shouldBe` [("\"a b\"", "passed"), ("\"a  b\"", "taken")]
 
   -- the evaluator goes on with the other side of a RAND; what it does there is
   -- told, and nothing is said to be owed under a breach

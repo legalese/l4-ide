@@ -695,6 +695,7 @@
   }
   .inputs {
     font-family: var(--ladder-code-font);
+    white-space: pre-wrap;
     color: var(--l4-tok-variable, var(--case-ink));
   }
   .on .inputs {

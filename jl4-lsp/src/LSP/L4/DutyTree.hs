@@ -55,7 +55,7 @@ import Language.LSP.Protocol.Types (TextDocumentIdentifier, VersionedTextDocumen
 import qualified Optics
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Evaluate.ValueLazy hiding (Blame (..))
+import L4.Evaluate.ValueLazy hiding (Blame (before, anchor, after, alsoDecisive))
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), evalExprInEnvironment, moduleEnvironment, prettyReductionOutcome)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
 import qualified L4.EvaluateLazy.DeonticStep as Step
@@ -72,7 +72,7 @@ import L4.Viz.Ladder (decideHead)
 
 import LSP.L4.Actions (vizConfigOf)
 import LSP.L4.Analysis.Load (LeftOut (..), Loaded (..))
-import LSP.L4.DutyTree.Unshown (Reach, reachOf, unshownInRule, unshownInTrace)
+import LSP.L4.DutyTree.Unshown (Reach, oneSpace, reachOf, unshownInRule, unshownInTrace)
 import LSP.L4.Rules (TypeCheckResult (..), transitiveDependencies)
 import qualified LSP.L4.Viz.Ladder as Ladder
 import qualified LSP.L4.Viz.VizExpr as V
@@ -276,8 +276,22 @@ data Way
   deriving stock (Generic)
   deriving anyclass (NFData)
 
-data Standing = Open | IsFulfilled | IsBreached (Maybe Text) (Maybe Text)
+data Standing
+  = Open
+  | IsFulfilled
+  | IsBreached Bool [Fault]
+    -- ^ each failure that the breach names, in the order the run lists them;
+    -- and whether another at the same moment may still join them, of which the
+    -- run says @PROVISIONALLY@
   deriving stock (Generic)
+  deriving anyclass (NFData)
+
+-- | A failure: whose it is, if it names anybody, and its own reason.
+data Fault = Fault
+  { by      :: Maybe Text
+  , because :: Maybe Text
+  }
+  deriving stock (Eq, Ord, Generic)
   deriving anyclass (NFData)
 
 data Owing = Owes Owed | EachOf [Owing] | OneOf [Owing]
@@ -333,7 +347,9 @@ instance Aeson.ToJSON Stage where
     standing = case s.standing of
       Open -> ["standing" .= ("open" :: Text)]
       IsFulfilled -> ["standing" .= ("fulfilled" :: Text)]
-      IsBreached by why -> ["standing" .= ("breached" :: Text), "by" .= by, "because" .= why]
+      IsBreached provisional fs -> ["standing" .= ("breached" :: Text), "failures" .= fs] <> [ "provisional" .= True | provisional ]
+instance Aeson.ToJSON Fault where
+  toJSON f = Aeson.object ["by" .= f.by, "because" .= f.because]
 instance Aeson.ToJSON Happened where
   toJSON e = Aeson.object ["party" .= e.party, "action" .= e.action, "inputs" .= e.inputs]
 instance Aeson.ToJSON Input where
@@ -451,10 +467,6 @@ siteOf program r = r >>= \ at -> Map.lookup at program.sites
 -- | As L4 prints it, on one line.
 shown :: LayoutPrinter a => a -> Text
 shown = oneSpace . prettyLayout
-
--- | With one space for any white space.
-oneSpace :: Text -> Text
-oneSpace = Text.unwords . Text.words
 
 -- | The file a place is in, when it is not this one.
 elsewhere :: Rules -> SrcRange -> Maybe Text
@@ -979,20 +991,17 @@ stagesOf program rig0 docEnv index tr = do
 
   standingOf = \ case
     ValFulfilled -> IsFulfilled
-    ValBreached r -> let failures = toList (blameList (breachBlame r)) in
-      IsBreached (every ", " (mapMaybe whom failures)) (every "; " (mapMaybe because failures))
+    ValBreached r -> let blame = breachBlame r in
+      IsBreached blame.provisional (nubOrd (map failureOf (toList (blameList blame))))
     _ -> Open
-  -- a breach can name several failures: each of them is said, once
-  every between = \ case [] -> Nothing; ts -> Just (Text.intercalate between (nubOrd ts))
-  whom = \ case
+  failureOf = \ case
     MissedDeadline party act _ _
-      | plainNF party -> Just (shown party)
-      | otherwise -> Just (maybe (shown party) (shown . partyOf . (.written)) (siteOf program (rangeOf act)))
-    DeclaredBreach party _ _ -> shown <$> party
-  because = \ case
-    MissedDeadline {} -> Nothing
-    DeclaredBreach _ why _ -> unquoted . shown <$> why
-  unquoted t = fromMaybe t (Text.stripPrefix "\"" t >>= Text.stripSuffix "\"")
+      | plainNF party -> Fault (Just (shown party)) Nothing
+      | otherwise -> Fault (Just (maybe (shown party) (shown . partyOf . (.written)) (siteOf program (rangeOf act)))) Nothing
+    DeclaredBreach party why _ -> Fault (shown <$> party) (textOf <$> why)
+  textOf = \ case
+    MkNF (ValString t) -> t
+    nf -> shown nf
 
   owingOf :: Position -> Value NF -> IO (Maybe Owing)
   owingOf p = \ case

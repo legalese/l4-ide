@@ -62,6 +62,7 @@
   } from './decide.js'
   import { notKnown } from './known.js'
   import { layoutDuties, paint, type Item } from './duty-layout.js'
+  import { breachText, PROVISIONALLY } from './duty-text.js'
   import {
     dutiesOf,
     dutyModel,
@@ -133,9 +134,15 @@
 
   /** Where the contract stands: as decided, or at the point picked on the timeline. */
   const standing = $derived.by(() => {
-    if (decided) return { as: decided.as, by: null, because: null }
+    if (decided) return { as: decided.as, failures: [], provisional: false }
     const s = model.stages[stage]
-    return s && { as: s.standing, by: s.by, because: s.because }
+    return (
+      s && {
+        as: s.standing,
+        failures: s.failures ?? [],
+        provisional: s.provisional ?? false,
+      }
+    )
   })
 
   const picture = $derived(
@@ -159,13 +166,7 @@
   /** What a breached contract ends in. */
   const breach = $derived(
     standing?.as === 'breached'
-      ? [
-          'BREACH',
-          standing.by && `BY ${plain(standing.by)}`,
-          standing.because && `BECAUSE ${plain(standing.because)}`,
-        ]
-          .filter(Boolean)
-          .join(' ')
+      ? breachText(standing.failures, standing.provisional)
       : undefined
   )
   const duties = $derived(new Map(dutiesOf(tree.root).map((d) => [d.id, d])))
@@ -681,15 +682,19 @@
     />
     <span class="standing" role="status" aria-live="polite">
       {#if standing?.as === 'fulfilled' || breach}
-        <!-- to be seen in the tree -->
+        <!-- to be seen in the tree, but for a breach that is provisional -->
         <span class="sr-only">{breach ?? 'FULFILLED'}</span>
+        {#if standing?.provisional}
+          <span class="provisional" aria-hidden="true">{PROVISIONALLY}</span>
+        {/if}
       {:else}
         {#each picture.loose as o, i (i)}
           <span class="loose"
             >{plain(o.party)}
             <b>{o.modal}</b>
-            {plain(o.action)}
-            {o.inputs.map(plain).join(' ')}
+            <span class="act"
+              >{[o.action, ...o.inputs].map(plain).join(' ')}</span
+            >
             {#if o.due !== null}<Sign as="due" />
               {clock.long(o.due)}{/if}</span
           >
@@ -1054,6 +1059,7 @@
     font-family: var(--vscode-editor-font-family, monospace);
     font-size: 12px;
     font-weight: 400;
+    white-space: pre-wrap;
   }
   .standing {
     min-width: 0;
@@ -1061,6 +1067,13 @@
     font-size: 12px;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  .act {
+    white-space: pre;
+  }
+  .provisional {
+    font-weight: 600;
+    color: var(--no-ink);
   }
   .standing b {
     font-weight: 700;
