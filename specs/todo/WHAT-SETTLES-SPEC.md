@@ -30,16 +30,25 @@ What is known is a list of expressions with their outcomes; the author's constra
 
 ## 2. The laws
 
-1. **More never unsettles** (property test, Lean): more facts, fewer cases, or a coarser outcome.
+The facts are finitely many, as the inputs of a rule are.
+
+1. **More never unsettles** (property test, Lean): more facts, finer facts, fewer cases, or a coarser outcome of the rule.
+   Coarser facts can unsettle: a fact that refuses for one of two reasons may be enough with its reasons and not without them.
 2. **Duality** (property test, Lean): a set settles exactly when it meets, for every two cases that differ in the rule, the set of facts on which they differ.
-   So the smallest settling sets are the smallest hitting sets, a fact that two such cases differ in alone is in every settling set, and a fact is in no minimal settling set exactly when it is in no minimal difference set.
-3. **Independent inputs** (Lean, the main claim; property test against the planner's diagram): if the facts are the inputs and every combination of their values can occur, the one minimal set is the inputs in which two cases that differ in the rule can differ alone.
+   So the smallest settling sets are the smallest hitting sets, and a fact is in no minimal settling set exactly when it is in no minimal difference set.
+   Where all the facts together settle the rule, a fact is in every settling set exactly when two cases that differ in the rule differ in it alone.
+   Without that condition no set settles, and "in every set" is true of every fact and says nothing.
+3. **Independent inputs** (Lean, the main claim; property test against the planner's diagram): if the facts are the inputs, and what can occur is a condition on each input by itself, the one minimal set is the inputs in which two cases that differ in the rule can differ alone.
    For yes-or-no inputs they are the variables on which the reduced diagram branches.
-   Several minimal sets come only from a constraint, or from a fact drawn from others.
-4. **Trees** (property test; soundness in Lean): a tree's worst case is at most the size of any settling set, and sorting answers more coarsely never shortens it.
+   Several minimal sets come only from a constraint that joins inputs, or from a fact drawn from others.
+   So `--given` on an input keeps this law, and `--given` on a drawn fact, or `--assuming`, may not.
+4. **Trees** (property test; soundness in Lean): in a sound tree a branch sorts cases only by something that the facts asked so far settle, and at every leaf the facts asked settle the rule on the leaf's cases.
+   Whoever answers the questions as a case does then ends at that case's leaf, with its outcome.
+   Such a tree exists with a worst case of at most the size of any settling set, and sorting answers more coarsely never shortens it.
 5. **Engines agree** (property test): two engines answer one question alike, and every two cases shown are such a pair to the evaluator.
 
 The laws are about functions and sets: Lean needs no model of the evaluator.
+Laws 1 to 4 were first written without their conditions; stating them in Lean found the conditions, and that law 1 was false as it stood.
 
 ## 3. Facts, conditions and answers
 
@@ -50,7 +59,8 @@ A condition that the rule tests (`L4.Coverage.Rungs.conditionsOf`) is not asked:
 A tree may branch on it once the facts asked settle it, which is the sentence again with the condition in the rule's place.
 So no code works out which inputs a condition reads, and a rule whose answer is an amount ends in "the wage? That settles it."
 Two refusals are one outcome whatever their reasons, which are printed; the lowering does not carry them.
-The outcome is the engine's type parameter, and law 1 keeps every claim true of a coarser one.
+The outcome is the engine's type parameter.
+A claim is worked out with the outcomes that it is reported for and never carried over from finer or coarser ones, since law 1 goes one way for the rule and the other way for the facts.
 A run that does not end is no outcome: "not worked out".
 Where the rule reads the clock, every case is at one moment (`atTime`), and the report opens "as at 2 January 2027".
 
@@ -73,7 +83,8 @@ order    :: Monad m => Engine m e o c -> e -> Map e o -> [e] -> Map e [o] -> Lim
 
 Both primitives take a list: a solver answers a batch in one run, as `Together.hs` and `l4 coverage` do with `push` and `pop`.
 `smallest` first asks, in one batch, for each fact whether the others settle the rule.
-The pairs found are the facts in every set; if those settle, they are the only minimal set (law 2): the whole answer for independent inputs, in one more question.
+The facts asked about are the inputs, with or without more, so together they settle the rule, and law 2 applies.
+The pairs found give the facts in every set; if those settle, they are the only minimal set (law 2): the whole answer for independent inputs, in one more question.
 Otherwise it takes the smallest hitting sets of the difference sets so far, asks whether each settles, narrows each new pair, and ends when every minimal hitting set settles.
 `order` asks whether there is a tree of depth d, for d from 0, and returns the tree, or the depth it proved is needed and the size of the smallest set.
 Ties go to the order in which the rule lists its inputs.
@@ -219,7 +230,7 @@ Admitted: the two readings of a refusal (§5), which cost exactness only for a f
 | Decision    | Taken                                                                                  | Why                                                       |
 | ----------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | A condition | B: it sorts answers; any rule may still be named as a fact                             | a clerk looks up a date; only this ends on an amount      |
-| The outcome | A: three kinds; B: law 1 on coarser ones; neither: the engine's parameter              | the evaluator gives three, and the lowering can tell them |
+| The outcome | A: three kinds; neither: the engine's parameter                                        | the evaluator gives three, and the lowering can tell them |
 | Engines     | B: table first; A: the diagram, but third; neither: the table on samples, and `orElse` | the table needs no prover, finds pairs, and replays       |
 | Interface   | A: a case and a pair over known answers; neither: lists, and what to differ on         | B's `tests` is the same primitive asked of a condition    |
 | Seam        | B: `lowerTerms`; neither: the second case as shared `Input`s                           | true to `lowerAtoms`; 40 s against 0.06 s                 |
