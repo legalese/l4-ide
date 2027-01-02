@@ -38,6 +38,8 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
 - B2. An event is tried after all earlier ones and kept, with 200 and a verdict: `discharging` (the contract is fulfilled), `advancing`, `breaching` (who) or `passed over` (why, and for good).
   Read `ticks` too, the rows for missed deadlines (B8) that the request wrote (ours: also with 409, 422 or 503): who must buy within 4 and buys at 8 is `passed over`, and only `ticks` says `breaching`.
   `breaching` is how the contract stands, whoever sent the event; it gives one name, and the position all, under `position.standing.breach.names` (on `main` one).
+  The reason of a `passed over` is that of the sender's own duty, a ban last: a false `PROVIDED`, or else too early, or else another act; "not this party's to do" says that no duty of the sender was open.
+  Rows written before #1700 was mended stay as they are, and a reason there can be another party's.
 - B3. What cannot be an event is 422: an unknown party or act, `pay` without an amount, a text with `--`.
   Where the rules give no answer (`REFUSE`, a missing input, a limit), 503.
   Neither is kept, but a limit can strike just after the writing: repeat with the same key.
@@ -89,7 +91,7 @@ On 2026-11-29: before this reaches `main`, `` `the limit` `` is read as `unstabl
 The rest was chosen in building, but B8's first sentence follows from B6's reason.
 
 It needs `l4 lts`; `main`'s lacks `confirmProposed`, which tells an act taken from one passed over.
-Tests: `jl4-service/test/LedgerRoutesSpec.hs`, `LedgerStoreSpec.hs` (restart, kill, races, keys), `jl4-core/test/LedgerSpec.hs`; some expect ours in B8.
+Tests: `jl4-service/test/LedgerRoutesSpec.hs`, `LedgerStoreSpec.hs` (restart, kill, races, keys), `jl4-core/test/LedgerSpec.hs`, `KeptEventSpec.hs` (B2); some expect ours in B8.
 Their `d3-atomic.l4` is not read on `main` (`RECALL ALL`, `COMMIT`).
 
 ## Part 2: a check of the store before a new version

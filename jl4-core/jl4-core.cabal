@@ -429,6 +429,7 @@ test-suite jl4-core-test
     LtsMarkingSpec
     LtsWhatIfSpec
     LedgerSpec
+    KeptEventSpec
     DominatorsSpec
     RelationalSpec
     BlawxAssumeSpec

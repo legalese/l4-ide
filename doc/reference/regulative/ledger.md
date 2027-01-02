@@ -203,6 +203,11 @@ Unlike an answer to an evaluation request, it is not a `200`: nothing was append
 
 A row holds the act (`event`), the two times (`at` and `txTime`, see [The clock](#the-clock)), the `verdict`, the head the proposer says it decided against (`decidedAgainst`), the retry key, and the `ruleVersion`, which is the deployment version the row was appended under.
 The `verdict` is one of four: `discharging` (the contract ended fulfilled), `breaching` (it ended in breach, naming the party), `advancing` (it moved to another position) and `passed over` (no obligation in force took the act, and `because` says why).
+`because` gives the reason of the sender's own obligation: its `PROVIDED` came out false, or else its window had not opened yet, or else it is about another act.
+A duty or a permission of the sender answers before a ban.
+A line that ends a part at anybody's act (`UNTIL ANY PARTY DOES terminate`) counts as the sender's own for that act.
+"Not this party's to do" means that no obligation of the sender was open.
+Versions before the change for [legalese/l4-ide#1700](https://github.com/legalese/l4-ide/issues/1700) could give the reason of another party's obligation, and rows are never rewritten.
 Every act that evaluates is appended with its verdict, a breach included, because the record of a breach is part of the history.
 No per-deployment list of acts to refuse is built.
 
