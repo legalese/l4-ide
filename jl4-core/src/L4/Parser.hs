@@ -36,6 +36,7 @@ import Data.Char (isAlpha, isAlphaNum, isSpace)
 import Generics.SOP.BasicFunctors
 import Generics.SOP.NS
 import qualified Data.IntMap.Strict as IntMap
+import qualified Data.Map.Strict as Map
 import qualified Data.List.Extra as List
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -258,6 +259,31 @@ arithLayoutWarnings pstate =
     . List.nubOrdOn (.range)
     . List.sortOn (.range)
     $ pstate.arithLayoutChanges
+
+-- | The marks (@\@desc@, @\@export@) that nothing took, in source order, one
+-- warning for each: a parser that reads a text twice records its marks twice.
+unusedDescWarnings :: Resolve.DescS -> [Resolve.Warning]
+unusedDescWarnings descS =
+  fmap (uncurry Resolve.DescNotUsed)
+    . List.nubOrdOn ((.range) . fst)
+    . List.sortOn ((.range) . fst)
+    $ [ (w, place) | Resolve.DescUnused w place <- descS.descWarnings ]
+
+-- | For each annotation with no code before it on its line, where the next word
+-- of code starts. Spaces, comments and other annotations are not code.
+marksAboveCode :: [PosToken] -> Map.Map SrcPos SrcPos
+marksAboveCode ts =
+  Map.fromList
+    [ (t.range.start, next)
+    | (before, t, Just next) <- List.zip3 codeBefore visible (drop 1 nextCode)
+    , isAnnotation t
+    , maybe True (\ b -> b.range.end.line < t.range.start.line) before
+    ]
+ where
+  visible = filter (\ t -> case computedPayload t of { TSpaces _ -> False; _ -> True }) ts
+  codeBefore = List.scanl (\ code t -> if isAnnotation t then code else Just t) Nothing visible
+  nextCode = List.scanr (\ t next -> if isAnnotation t then next else Just t.range.start) Nothing visible
+  isAnnotation t = case computedPayload t of { TAnnotations _ -> True; _ -> False }
 
 -- | The transition warnings for a tight @NOT@ ('notOperand'), in source
 -- order, one per @NOT@.
@@ -1128,7 +1154,32 @@ directive = do
 -- a line that starts where they do is the next event: in
 -- @WAITUNTIL 17@ above a @PARTY@ line, the @PARTY@ line is no input.
 contractEvents :: AnnoParser [Expr Name]
-contractEvents = annoHole $ lmany (`blockElement` mkPos 1)
+contractEvents = annoHole $ lmany \ col -> waitUntilEvent col <|> blockElement col (mkPos 1)
+
+-- | @WAITUNTIL time@ as an event of a @#TRACE@, given the column where the
+-- events start. The time is any expression, as the one after the @AT@ of an
+-- event is: @WAITUNTIL Day (Sep 6 2026)@, @WAITUNTIL start PLUS 5@.
+--
+-- @WAITUNTIL@ is a function, not a keyword, and is applied like any other
+-- everywhere else. Here the line is an event, and no operator makes an event,
+-- so nothing after it can belong to anything but the time. With @OF@, or with
+-- nothing after it that belongs to this event, it is left to 'blockElement'.
+waitUntilEvent :: Pos -> Parser (Expr Name)
+waitUntilEvent col =
+  attachAnno $
+    App emptyAnno
+      <$> annoHole (try (hidden waitUntilWord <* lookAhead timeFollows))
+      <*> annoHole ((: []) <$> blockElement col (mkPos 1))
+  where
+    waitUntilWord = do
+      line <- currentLine
+      n <- name
+      guard (rawName n == NormalName "WAITUNTIL")
+      tok <- lookAhead anySingle
+      let here = tok.range.start
+      guard (here.line == unPos line || here.column > unPos col)
+      pure n
+    timeFollows = notFollowedBy (plainToken (TKeywords TKOf))
 
 -- | The expression of an @#ASSERT REFUSED@.
 --
@@ -5131,7 +5182,7 @@ execParserForTokensIn env p file input ts =
         -- makes it order-independent, since pstate is complete by now.
         localisedNlgs = fmap (withDefaultLang moduleLang) pstate.nlgs
         (withNlg, nlgS) = Resolve.addNlgCommentsToAst moduleLang pstate.langs localisedNlgs a
-        (withDesc, _descS) = Resolve.addDescCommentsToAst pstate.descs withNlg
+        (withDesc, descS) = Resolve.addDescCommentsToAst (marksAboveCode ts) pstate.descs withNlg
         (withFixity, fixityS) = Resolve.addFixityCommentsToAst pstate.fixities withDesc
         (withNonassertable, naS) = Resolve.addNonassertableCommentsToAst pstate.nonassertables withFixity
         (withEndsBecause, ebS) = Resolve.addEndsBecauseCommentsToAst pstate.endsBecauses withNonassertable
@@ -5141,7 +5192,7 @@ execParserForTokensIn env p file input ts =
         naWarnings = fmap Resolve.renderNonassertableWarning naS.nonassertableWarnings
         ebWarnings = fmap Resolve.renderEndsBecauseWarning ebS.endsBecauseWarnings
       in
-        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ notReachWarnings pstate ++ arithLayoutWarnings pstate, pstate)
+        Right (annotatedA, overriddenLangWarnings ts ++ spacedSlotWarnings ts ++ nlgS.warnings ++ refWarnings ++ fixityWarnings ++ naWarnings ++ ebWarnings ++ unusedDescWarnings descS ++ notReachWarnings pstate ++ arithLayoutWarnings pstate, pstate)
   where
     st = PState
       { nlgs = []

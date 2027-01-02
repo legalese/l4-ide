@@ -13,10 +13,10 @@ module L4.Parser.AnnotationWarning
 import Base
 import qualified Base.Text as Text
 
-import L4.Annotation (HasSrcRange (..), emptyAnno)
-import L4.Lexer (LangTag (..))
+import L4.Annotation (AnnoElement_ (..), Anno_ (..), ConcreteSyntaxNode_ (..), CsnCluster_ (..), HasSrcRange (..), emptyAnno)
+import L4.Lexer (LangTag (..), TAnnotations (..), TokenType (..), computedPayload)
 import L4.Parser.ArithGrouping (ArithTree (..))
-import L4.Parser.ResolveAnnotation (ArithLayoutChange (..), NlgWithSpan, NotReachChange (..), Warning (..), WithSpan (..))
+import L4.Parser.ResolveAnnotation (ArithLayoutChange (..), DefinitionKind (..), DescSpot (..), NlgWithSpan, NotReachChange (..), UnusedDescPlace (..), Warning (..), WithSpan (..))
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
 import qualified L4.Print as Print
@@ -53,6 +53,8 @@ annotationWarningCode = \ case
   NotReachChanged {}                   -> "lint/not-reach-changed"
   -- decided by Claude 2026-12-23, pending Meng's review (legalese/l4-ide#1234)
   ArithLayoutChanged {}                -> "lint/arithmetic-layout-changed"
+  -- decided by Claude 2027-01-02, pending Meng's review (legalese/l4-ide#1747)
+  DescNotUsed {}                       -> "lint/misplaced-annotation"
 
 annotationWarningMessage :: Warning -> Text
 annotationWarningMessage = \ case
@@ -150,6 +152,7 @@ annotationWarningMessage = \ case
     "An @ends-because annotation has no source location. This might be an internal compiler error."
   NotReachChanged change -> notReachChangedMessage change.payload
   ArithLayoutChanged change -> arithLayoutChangedMessage change.payload
+  DescNotUsed mark place -> descNotUsedMessage mark.payload place
  where
   tagOf :: NlgWithSpan -> Text
   tagOf nlg = maybe "" (\ (MkLangTag t) -> t) (nlgLangTag nlg.payload)
@@ -164,10 +167,10 @@ annotationWarningMessage = \ case
   ownerOf :: Name -> Maybe Name -> Text
   ownerOf name = quoted . fromMaybe name
 
-  -- A name in backticks whether or not L4 needs them, so that two names in one
-  -- sentence read alike.
-  quoted :: Name -> Text
-  quoted n = let t = Print.prettyLayout n in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
+-- | A name in backticks whether or not L4 needs them, so that two names in one
+-- sentence read alike.
+quoted :: Name -> Text
+quoted n = let t = Print.prettyLayout n in if "`" `Text.isPrefixOf` t then t else "`" <> t <> "`"
 
 -- | Where a warning points, or 'Nothing' when it has no place in the source.
 annotationWarningSpan :: Warning -> Maybe SrcSpan
@@ -194,6 +197,78 @@ annotationWarningSpan = \ case
   EndsBecauseAnnotationNoLocation _    -> Nothing
   NotReachChanged change               -> Just change.range
   ArithLayoutChanged change            -> Just change.range
+  DescNotUsed mark _                   -> Just mark.range
+
+-- | The warning for an @\@export@, a @\@desc@ or a @\@nonexhaustive@ that
+-- stands where nothing takes it (legalese/l4-ide#1747): where it is, and where
+-- it would be used. The words are those of the one for a later clause
+-- ('L4.TypeCheck.Types.ClauseAnnotationUnused').
+descNotUsedMessage :: Desc -> UnusedDescPlace -> Text
+descNotUsedMessage (MkDesc ann _) place = Text.intercalate "\n" $ case place of
+  InDefinition defKind name TooFarRight home ->
+    ("This " <> mark <> " is above " <> quoted name <> ", but too far to the right, so it is not used.")
+      : if isForA defKind then ["If it is for " <> quoted name <> ", begin it where the line below it begins.", "If not, move it to the one it is for, or remove it."] else advice defKind home
+  InDefinition _ name FarAbove _ ->
+    ("This " <> mark <> " is above " <> quoted name <> ", but too far to the right and not directly above it, so it is not used.") : whatItIsFor
+  InDefinition defKind name spot home ->
+    ("This " <> mark <> " is " <> spotText name spot <> ", where it is not used.") : advice defKind home
+  InDirective ->
+    ("This " <> mark <> " is inside a directive, where it is not used.") : whatItIsFor
+  NotDirectlyAbove name ->
+    ("This " <> mark <> " is above " <> quoted name <> ", but not on a line of its own directly above it, so it is not used.") : whatItIsFor
+  InSectionGiven ->
+    ("This " <> mark <> " is inside the GIVEN of a heading, where it is not used.") : whatItIsFor
+  Above what ->
+    ("This " <> mark <> " is above " <> what <> ", where it is not used.") : whatItIsFor
+  OnLineOf what ->
+    ("This " <> mark <> " is on the line of " <> what <> ", where it is not used.") : whatItIsFor
+ where
+  -- as written: the parser reads the three as one kind of annotation
+  mark = case [ a | AnnoCsn _ c <- ann.payload, t <- c.payload.tokens, TAnnotations a <- [computedPayload t] ] of
+    TExport _ : _ -> "@export"
+    TNonexhaustive _ : _ -> "@nonexhaustive"
+    _ -> "@desc"
+
+  spotText name = \ case
+    Between opening later -> "between the " <> opening <> " and the " <> later <> " of " <> quoted name
+    Within -> "inside " <> quoted name
+    AtTheEnd -> "at the end of " <> quoted name
+    TooFarRight -> "above " <> quoted name
+    FarAbove -> "above " <> quoted name
+
+  advice defKind home
+    | mark == "@desc", TypeDeclaration <- defKind =
+        [ "A type takes its @desc from above its " <> home <> ", a field from above the field or from the end of its last line, and a value takes none."
+        , "Move it to the one it describes, or remove it."
+        ]
+    | Just taker <- takes defKind = [taker <> " takes its " <> mark <> " from above " <> (if home == "ASSUME" then "it" else "its " <> home) <> " only" <> ofInputs home <> ".", moveIt]
+    | otherwise = ["An " <> mark <> " is for a rule, not for " <> notARule defKind <> ".", "Move it above the rule it is meant for, or remove it."]
+
+  takes = \ case
+    TopRule -> Just "A rule"
+    LocalRule | mark /= "@export" -> Just "A definition in a WHERE or a LET"
+    Assumption | mark == "@desc" -> Just "An ASSUME"
+    _ -> Nothing
+
+  -- an @desc under an input is likely to be the input's
+  ofInputs home
+    | mark == "@desc", home == "GIVEN" = ", and an input from above the input or from the end of its line"
+    | otherwise = ""
+
+  notARule = \ case
+    TypeDeclaration -> "a type"
+    Assumption -> "an ASSUME"
+    _ -> "a definition in a WHERE or a LET"
+
+  isForA defKind = isJust (takes defKind) || (mark == "@desc" && defKind == TypeDeclaration)
+
+  -- Not "above what it is for": above the heading or the directive it stands
+  -- on, it would be the next rule's.
+  whatItIsFor
+    | mark == "@desc" = ["An @desc is for a rule, a type, an input or a field.", "Move it to the one it describes, or remove it."]
+    | otherwise = ["An " <> mark <> " is for a rule, and goes above the rule's first line.", moveIt]
+
+  moveIt = "Move it there, or remove it."
 
 -- | The transition warning for a tight @NOT@ (SET-OPERATORS-SPEC §18.4,
 -- R-NOT-2, Q3): what the @NOT@ negates now, what it used to negate, and the

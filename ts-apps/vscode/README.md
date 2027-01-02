@@ -26,6 +26,8 @@ Click _Decision graph_ above any rule and open an interactive ladder diagram tha
 
 Above a regulative rule — `PARTY … MUST … WITHIN … HENCE … LEST …` — the offer is _Show state graph_ instead: a map of every place the rule can be and every action or missed deadline that moves it, drawn in a pane beside the editor and redrawn as you edit.
 
+Click _Duty tree_ above a contract rule to see who must do what, by when, and what follows if they do or don't. Click it above a `#TRACE` to step through the events and see what is owed after each.
+
 ### Live result inspector and solving
 
 Annotate rules with `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, or `#ASSERT` and watch results update live as you edit. Click _Track result_ in the codelens to pin it to the Inspector tab — no re-running, no extra terminal.
@@ -104,6 +106,31 @@ The L4 Tools sidebar (click **L4 Tools** in the status bar) has seven tabs:
 ### Decision graph
 
 Open an L4 file with boolean rules, look for the _Decision graph_ codelens above each rule, and click it to open the live ladder-diagram visualisation. Click a box to answer it, and the circle at the end shows the answer so far.
+
+### Duty tree
+
+Open an L4 file with a contract, a rule that gives a `DEONTIC`, and click the _Duty tree_ codelens above the rule. Each duty is a card with its `PARTY`, what they `MUST`, `MAY` or `MUST NOT` do, its `PROVIDED` drawn as a decision graph, and its `WITHIN`. An arrow to the right leads to the `HENCE`, an arrow down to the `LEST`. An `IF` is a box of its own: an arrow to the right leads to the `THEN`, an arrow down to the `ELSE`. The cases of a `BRANCH` or a `CONSIDER` stand one below another in the same way. At the far right is the `FULFILLED` of the whole contract, and below its last duty the `BREACH` of one that has no `LEST`. Each is filled once it is reached.
+
+Click a duty and answer _Yes_ or _No_, or press `Y` or `N`, to see what follows from it. Answer an `IF` or a `WHEN` the same way. _Undo_ and _Reset_ work as in the decision graph.
+
+What follows from a duty is shown only for a contract in which one duty is open at a time and one condition at most decides the way to each end, as only there is it always what `l4 run` gives; `BREACH` is then said without a name.
+For any other contract, such as one with a `RAND` or a `ROR`, a sentence above the tree says why, only its conditions take answers, and a `#TRACE` in the file shows what happens with given events.
+
+The tree is drawn again as you edit. When it cannot be drawn, the tab says why in its place.
+
+The tree does not show every kind of contract yet.
+A contract is not drawn when it, or a rule it calls, uses one of these: `EVERY`, `UNTIL`, `EXPIRES`, `AFTER`, `BEFORE`, a `WITHIN` with `OF`, `RECORD`, `COMMIT`, `ATTEST`, or something that reads what has happened so far, such as `RECALL`, `EVER FAILED` or `THE DEADLINE`.
+A contract that comes out of a function, a record's field or a `JUST` is a box with its text, which says that it is not drawn here; what is owed under it stands above the tree when a `#TRACE` comes to it.
+A rule whose `WITHIN` is a calendar period, such as `2 months`, is drawn, but a `#TRACE` of it is not.
+The tab then says which of them the contract uses, and on which line.
+
+Click _Duty tree_ above a `#TRACE` to see the same tree with the events of that `#TRACE` on a timeline at the bottom:
+
+- Click the timeline to see in the tree what is owed at that point. _Hide_ folds the timeline up again.
+- Use the mouse wheel to zoom, and swipe sideways to scroll.
+- _BREACHED, PROVISIONALLY_ above the tree means what it means in `l4 run`: another duty may still turn out to be breached at the same moment.
+
+Cmd+click (Ctrl+click) a card to see where it is written.
 
 ### MCP — AI agent integration
 

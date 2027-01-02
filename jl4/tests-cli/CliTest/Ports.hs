@@ -174,7 +174,10 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   it "coverage: ends on a CONSIDER whose last WHEN is only a name" $ do
     done <- timeout (60 * 1000000) $
       runL4WithEnvExtra [("GHCRTS", "-M1g")] bin ["coverage", "--all", "--json", fixtureDir </> "ports-when-only-a-name.l4"]
-    fmap (\(Output code _ _) -> code) done `shouldBe` Just ExitSuccess
+    let ended = fmap (\(Output code _ _) -> code) done
+    -- it ended; without a solver one row is left undecided and the status is 2
+    ended `shouldSatisfy` (`elem` [Just ExitSuccess, Just (ExitFailure 2)])
+    whereZ3 $ ended `shouldBe` Just ExitSuccess
     (_, report) <- jsonRun run ["coverage", "--all", "--json", fixtureDir </> "ports-when-only-a-name.l4"]
     let answers name = nub (sort [ a | b <- arrayAt "buckets" (decision report name), w <- arrayAt "witnesses" b, Just a <- [stringAt "answer" w] ])
     answers "`fee by colour`" `shouldBe` ["1", "2"]
@@ -191,7 +194,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       (file, [ (name, kind) | d <- decisionsIn report, Just name <- [stringAt "name" d], f <- arrayAt "findings" d, Just kind <- [stringAt "kind" f], kind == "unsat" ])
         `shouldBe` (file, [])
 
-  it "verify: still reads the date library's order as the calendar's" $ do
+  it "verify: still reads the date library's order as the calendar's" $ withZ3 $ do
     (ran, _, _) <- run Nothing ["run", fixtureDir </> "ports-library-order-of-dates.l4"]
     ran `shouldBe` ExitSuccess
     (_, report) <- verifyJson [fixtureDir </> "ports-library-order-of-dates.l4"]
@@ -200,11 +203,14 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   it "coverage, verify: a rule with an @nlg line is found, and reported, by its name alone" $
     forM_ [["coverage", "--json"], ["verify", "--format", "json"]] \args -> do
       (code, report) <- jsonRun run (args <> ["--decision", "in order", fixtureDir </> "ports-rule-with-nlg.l4"])
-      (args, code, map (stringAt "name") (decisionsIn report)) `shouldBe` (args, ExitSuccess, [Just "`in order`"])
+      (args, map (stringAt "name") (decisionsIn report)) `shouldBe` (args, [Just "`in order`"])
+      -- without a solver, coverage leaves a row undecided and its status is 2
+      (if args == ["coverage", "--json"] then whereZ3 else id) $
+        (args, code) `shouldBe` (args, ExitSuccess)
 
   -- A WITH that gives a section GIVEN its value at a call. unstable decided the
   -- claims that hold, and the walk that reads the claim did not read the call.
-  it "prove: decides a WITH that gives a section GIVEN its value, and asks for every value of one it leaves" $ do
+  it "prove: decides a WITH that gives a section GIVEN its value, and asks for every value of one it leaves" $ withZ3 $ do
     (_, report) <- jsonRun run ["prove", "--json", fixtureDir </> "ports-prove-with.l4"]
     let claims = arrayAt "assertions" report
     map (stringAt "verdict") claims `shouldBe` map Just ["holds", "holds", "proved", "refuted", "refuted"]
@@ -212,7 +218,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
 
   -- The pass that gives a WITH its meaning does not cross IMPORT, so a call from
   -- another file reads the GIVEN as it is, whatever the file it is in does.
-  it "prove: reads a section GIVEN of an imported rule that a call from here leaves out" $ do
+  it "prove: reads a section GIVEN of an imported rule that a call from here leaves out" $ withZ3 $ do
     (_, report) <- jsonRun run ["prove", "--json", fixtureDir </> "ports-prove-with-importer.l4"]
     let claims = arrayAt "assertions" report
     map (stringAt "verdict") claims `shouldBe` map Just ["holds", "refuted", "refuted"]

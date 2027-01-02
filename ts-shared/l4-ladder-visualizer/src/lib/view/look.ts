@@ -26,6 +26,7 @@ import {
   type Or,
   type UBoolValue,
 } from '@repo/ladder-core'
+import { oneSpace, wordsOf } from '../model/one-space.js'
 
 /** The type faces the layout measures with; the stylesheet sets the same ones. */
 export type Font =
@@ -37,6 +38,8 @@ export type Font =
   | 'tab' // a panel's heading: 600 11px
   | 'code' // a call's name, as written: the editor's font, 12px
   | 'subj' // what a CONSIDER depends on: 600 12px
+  | 'bold' // who a duty is on: 600 13px
+  | 'key' // L4's keywords on a duty: 700 11px
 
 export type Measure = (text: string, font: Font) => number
 
@@ -75,7 +78,53 @@ export const LOOK = {
   LAMP_R: 13,
 } as const
 
-const NOTE_MISSING = 'no branch: evaluation would stop here'
+/** The words of the picture. */
+export interface LookWords {
+  readonly and: string
+  readonly any: string
+  readonly not: string
+  readonly always: string
+  readonly never: string
+  readonly if: string
+  readonly then: string
+  /** Before what a CONSIDER considers. */
+  readonly on: string
+  /** Over the cases of an IF or a BRANCH. */
+  readonly first: string
+  /** Beside a case without a branch. */
+  readonly missing: string
+  /** The cases OTHERWISE covers, when they are too many to name. */
+  readonly more: (first: string, others: number) => string
+}
+
+const WORDS: LookWords = {
+  and: 'and',
+  any: 'any of',
+  not: 'not',
+  always: 'always',
+  never: 'never',
+  if: 'if',
+  then: 'then',
+  on: 'depends on',
+  first: 'the first that holds',
+  missing: 'no branch: evaluation would stop here',
+  more: (first, others) => `${first} and ${others} more`,
+}
+
+/** L4's own words, for a condition drawn as a part of something else. */
+export const L4_WORDS: LookWords = {
+  and: 'AND',
+  any: 'OR',
+  not: 'NOT',
+  always: 'TRUE',
+  never: 'FALSE',
+  if: 'IF',
+  then: 'THEN',
+  on: 'CONSIDER',
+  first: 'BRANCH',
+  missing: '',
+  more: (first) => `${first}, …`,
+}
 
 /** Room after a call's name for the mark that folds it. */
 export const FOLD_MARK = 18
@@ -218,6 +267,8 @@ export interface LookScene {
   readonly inverters: readonly { readonly x: number; readonly y: number }[]
   readonly source: { readonly x: number; readonly y: number }
   readonly lamp: LookLamp
+  /** Drawn as a part of something else: no dot at the start, and a plain dot at the end. */
+  readonly small: boolean
 }
 
 export interface LookInput {
@@ -241,6 +292,9 @@ export interface LookInput {
     readonly label: string
     readonly detail?: string
   }
+  readonly words?: LookWords
+  /** Draw it as a part of something else, with little around it; `lit` when current arrives. */
+  readonly small?: { readonly lit: boolean }
 }
 
 /* ------------------------------------------------------------------ layout */
@@ -340,10 +394,9 @@ export function phraseText(p: MemberPhrase): {
   items: readonly string[]
   whole: string
 } {
-  const one = (t: string) => t.replace(/\s+/g, ' ').trim()
-  const head = `${one(p.member)} ${one(p.words)}`
-  const items = (p.items ?? []).map(one)
-  const list = p.list ? one(p.list) : undefined
+  const head = `${oneSpace(p.member)} ${oneSpace(p.words)}`
+  const items = (p.items ?? []).map(oneSpace)
+  const list = p.list ? oneSpace(p.list) : undefined
   if (items.length === 0) {
     const left = list ? `${head} ${list}` : head
     return { left, items, whole: left }
@@ -361,7 +414,7 @@ export function phraseText(p: MemberPhrase): {
 
 /** A case's pattern with the names it binds apart: `JUST c` → `JUST` and `c`. */
 export function splitBinds(c: ChipCase): { pattern: string; binds: string } {
-  const pattern = c.pattern.replace(/\s+/g, ' ').trim()
+  const pattern = oneSpace(c.pattern)
   const tail = c.binds.join(' ')
   if (c.binds.length && pattern.endsWith(' ' + tail))
     return { pattern: pattern.slice(0, -tail.length - 1), binds: tail }
@@ -369,7 +422,8 @@ export function splitBinds(c: ChipCase): { pattern: string; binds: string } {
 }
 
 export function look(input: LookInput): LookScene {
-  const { fn, values, moot, measure: tw } = input
+  const { fn, values, moot, small, measure: tw } = input
+  const words = input.words ?? WORDS
   const folded = input.folded ?? new Set<NodeId>()
   const val = (e: IRExpr): UBoolValue => values.get(e.id) ?? 'UnknownV'
   const {
@@ -391,14 +445,14 @@ export function look(input: LookInput): LookScene {
     WORD_MAX,
     SHOW,
     CUT,
-    MARGIN,
-    LAMP_R,
   } = LOOK
+  const MARGIN = small ? 8 : LOOK.MARGIN
+  const LAMP_R = small ? 5 : LOOK.LAMP_R
 
   const wrap = (text: string): string[] => {
     const out: string[] = []
     let cur = ''
-    for (const word of text.split(/\s+/).filter(Boolean)) {
+    for (const word of wordsOf(text)) {
       const next = cur ? cur + ' ' + word : word
       if (cur && tw(next, 'text') > LINE_WIDTH) {
         out.push(cur)
@@ -440,9 +494,9 @@ export function look(input: LookInput): LookScene {
   function lay(e: IRExpr): Lay {
     switch (e.$type) {
       case 'TrueE':
-        return pill(e, 'always', 'yes')
+        return pill(e, words.always, 'yes')
       case 'FalseE':
-        return pill(e, 'never', 'no')
+        return pill(e, words.never, 'no')
       case 'UBoolVar':
       case 'App':
         return box(e)
@@ -458,11 +512,11 @@ export function look(input: LookInput): LookScene {
           const name = input.callNames?.get(e.id) ?? e.label ?? ''
           return frame(e, lay(e.args[0]), name, false, true)
         }
-        return series(e, e.args, 'and')
+        return series(e, e.args, words.and)
       case 'Not':
-        return frame(e, lay(e.negand), 'not', true)
+        return frame(e, lay(e.negand), words.not, true)
       case 'Implies': {
-        const scope = frame(e.scope, lay(e.scope), 'if', false)
+        const scope = frame(e.scope, lay(e.scope), words.if, false)
         const req = lay(e.requirement)
         const cy = Math.max(scope.cy, req.cy)
         const below = Math.max(scope.h - scope.cy, req.h - req.cy)
@@ -473,7 +527,7 @@ export function look(input: LookInput): LookScene {
             { x: 0, y: cy - scope.cy, L: scope },
             { x: scope.w + GAP, y: cy - req.cy, L: req },
           ],
-          ops: ['then'],
+          ops: [words.then],
           w: scope.w + GAP + req.w,
           h: cy + below,
           cy,
@@ -498,7 +552,10 @@ export function look(input: LookInput): LookScene {
   }
 
   function box(e: Leaf, isFolded = false): Lay {
-    const said = e.phrase && !isFolded ? phraseText(e.phrase) : undefined
+    // Not in a small drawing: what draws one (a duty's condition) draws a box's lines and
+    // nothing beside it, so the words of a list would be lost. It says the call's label there.
+    const said =
+      e.phrase && !isFolded && !small ? phraseText(e.phrase) : undefined
     const { pre, text } = splitOwner(said ? said.left : e.label)
     const lines = wrap(text)
     const wid = Math.max(
@@ -597,9 +654,9 @@ export function look(input: LookInput): LookScene {
     // words that count as TRUE are not a heading: the group holds by them
     const items = e.args.filter((a) => !isConnective(a))
     if (items.length === 0)
-      return lay({ $type: 'FalseE', id: e.id, label: 'never' })
+      return lay({ $type: 'FalseE', id: e.id, label: words.never })
     const ks = items.map(lay)
-    const tab = heading ?? 'any of'
+    const tab = heading ?? words.any
     const iw = Math.max(
       ...ks.map((k) => k.w),
       Math.ceil(tw(tab, 'tab')) + 24 - FORK * 2
@@ -630,7 +687,7 @@ export function look(input: LookInput): LookScene {
       const { pattern, binds } = splitBinds(c)
       let covers = c.covers.join(', ')
       if (c.covers.length > 1 && tw(covers, 'small') > 180)
-        covers = `${c.covers[0]} and ${c.covers.length - 1} more`
+        covers = words.more(c.covers[0]!, c.covers.length - 1)
       const w =
         Math.ceil(
           tw(pattern, 'chip') +
@@ -668,7 +725,7 @@ export function look(input: LookInput): LookScene {
     const pattern = e.consider?.kind !== 'condition'
     const subj =
       pattern && e.consider?.scrutinee ? e.consider.scrutinee : undefined
-    const tab = subj ? 'depends on' : 'the first that holds'
+    const tab = subj ? words.on : words.first
     const headW = subj
       ? tw(tab + ' ', 'tab') + tw(subj, 'subj') + 28
       : tw(tab, 'tab') + 24
@@ -682,9 +739,9 @@ export function look(input: LookInput): LookScene {
       const results = lane.args.slice(1).filter(isOperative)
       let body: Lay | undefined
       let note: string | undefined
-      if (missing) note = NOTE_MISSING
+      if (missing) note = words.missing
       else if (off) note = ''
-      else body = results.length ? series(lane, results, 'and') : undefined
+      else body = results.length ? series(lane, results, words.and) : undefined
       return {
         lane,
         guard,
@@ -975,12 +1032,14 @@ export function look(input: LookInput): LookScene {
   }
 
   const root = lay(fn.body)
-  const bx = MARGIN + 30
-  const top = MARGIN + 8
+  const bx = small ? MARGIN + 18 : MARGIN + 30
+  const top = small ? MARGIN + 2 : MARGIN + 8
   const y = top + root.cy
-  const source = { x: MARGIN + 6, y: r1(y) }
-  wire(`M${MARGIN + 6} ${r1(y)}H${bx}`, true)
-  const out = draw(root, bx, top, true)
+  const x0 = small ? MARGIN : MARGIN + 6
+  const source = { x: x0, y: r1(y) }
+  const lit = small?.lit ?? true
+  wire(`M${x0} ${r1(y)}H${bx}`, lit)
+  const out = draw(root, bx, top, lit)
   const { lamp } = input
   const labelHalf =
     Math.max(
@@ -988,11 +1047,14 @@ export function look(input: LookInput): LookScene {
       lamp.detail ? tw(lamp.detail, 'small') : 0
     ) / 2
   // far enough out that the words under the circle clear the last panel
-  const lx = bx + root.w + Math.max(40, Math.ceil(labelHalf) + 8)
+  const lx = bx + root.w + (small ? 23 : Math.max(40, Math.ceil(labelHalf) + 8))
   wire(`M${r1(bx + root.w)} ${r1(y)}H${r1(lx - LAMP_R)}`, out)
-  const width = Math.ceil(lx + Math.max(LAMP_R + 44, labelHalf + MARGIN))
-  const below = Math.max(root.h - root.cy, LAMP_R + 18 + (lamp.detail ? 14 : 0))
-  const height = Math.ceil(top + root.cy + below + MARGIN)
+  const width = Math.ceil(
+    lx + (small ? LAMP_R + 6 : Math.max(LAMP_R + 44, labelHalf + MARGIN))
+  )
+  const under = small ? LAMP_R : LAMP_R + 18 + (lamp.detail ? 14 : 0)
+  const below = Math.max(root.h - root.cy, under)
+  const height = Math.ceil(top + root.cy + below + (small ? 10 : MARGIN))
   return {
     width,
     height,
@@ -1004,5 +1066,6 @@ export function look(input: LookInput): LookScene {
     inverters,
     source,
     lamp: { x: r1(lx), y: r1(y), r: LAMP_R, ...lamp },
+    small: small !== undefined,
   }
 }

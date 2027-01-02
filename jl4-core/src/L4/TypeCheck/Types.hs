@@ -2087,6 +2087,16 @@ data InputDefault = MkInputDefault
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | How much the check for missing branches, and for missing clauses, works out
+-- and lists before it stops ('L4.TypeCheck.usualListCaps').
+data ListCaps = MkListCaps
+  { uncoveredSets :: !Int -- ^ 'L4.TypeCheck.maxUncoveredNablas'
+  , missingListed :: !Int -- ^ 'L4.TypeCheck.maxMissingSuggestions'
+  , firstListed   :: !Int -- ^ 'L4.TypeCheck.maxOverflowSuggestions'
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
 -- | The defaults a rule or a record constructor declares, keyed by its
 -- 'Unique', then by the 'Unique' of the input or field that carries each.
 type InputDefaults = Map Unique (Map Unique InputDefault)
@@ -2211,6 +2221,7 @@ data CheckEnv =
     -- inside, and never carried across imports.
     , errorContext         :: !CheckErrorContext
     , sectionStack         :: ![NonEmpty Text]
+    , listCaps             :: !ListCaps
     , localBindings        :: !(Set Unique)
     -- ^ Uniques of the lexical LOCAL bindings currently in scope: function
     -- parameters, WHERE\/LET bindings, pattern variables, and type variables.
@@ -2368,6 +2379,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depO
     , inOwnSlots = False
     , errorContext = None
     , sectionStack = []
+    , listCaps = accEnv.listCaps
     , localBindings = Set.empty
     , inputAt = Map.empty
     , keptPlaceholders = Set.empty
@@ -4412,6 +4424,7 @@ extendEnv cis env0 =
     , inGuard = e.inGuard
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
+    , listCaps = e.listCaps
     , localBindings = e.localBindings
     , inputAt = e.inputAt
     , keptPlaceholders = e.keptPlaceholders

@@ -1,0 +1,59 @@
+-- A case that no input gets to, because the rule stops with an error before it.
+-- The table of fees has no row for a charity.
+
+DECLARE Licence IS ONE OF charity, trader, company
+
+GIVEN l IS A Licence
+GIVETH A NUMBER
+`the fee for` l MEANS
+  CONSIDER l
+    WHEN trader  THEN 2
+    WHEN company THEN 0
+
+-- No case before the third takes a charity.
+GIVEN l IS A Licence
+GIVETH A STRING
+`the desk for` l MEANS
+  BRANCH
+    IF `the fee for` l EQUALS 0       THEN "first"
+    IF `the fee for` l GREATER THAN 1 THEN "second"
+    IF l EQUALS charity               THEN "third"
+    OTHERWISE "fourth"
+
+-- A company is taken by the first case, and a charity stops the rule there.
+GIVEN l IS A Licence
+GIVETH A STRING
+`the queue for` l MEANS
+  BRANCH
+    IF `the fee for` l EQUALS 0 THEN "first"
+    IF NOT l EQUALS trader      THEN "second"
+    OTHERWISE "third"
+
+-- The cases before the third take a charity, and no error comes first.
+GIVEN l IS A Licence
+GIVETH A STRING
+`the door for` l MEANS
+  BRANCH
+    IF l EQUALS charity         THEN "first"
+    IF `the fee for` l EQUALS 0 THEN "second"
+    IF l EQUALS charity         THEN "third"
+    OTHERWISE "fourth"
+
+-- A charity with another number than 0 does not come to these cases.
+GIVEN l IS A Licence
+      n IS A NUMBER
+GIVETH A STRING
+DECIDE `the hall for` l 0 IS
+  BRANCH
+    IF `the fee for` l EQUALS 0 THEN "first"
+    IF l EQUALS charity         THEN "second"
+    OTHERWISE "third"
+DECIDE `the hall for` l n IS "any"
+
+#EVAL `the desk for` charity
+#EVAL `the desk for` company
+#EVAL `the queue for` charity
+#EVAL `the queue for` company
+#EVAL `the door for` charity
+#EVAL `the hall for` charity 0
+#EVAL `the hall for` charity 1

@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+consider-second-item.l4:18:1-47:
+  "no decision yet"
+consider-second-item.l4:19:1-56:
+  "refused the first time"
+consider-second-item.l4:20:1-65:
+  "granted before, now refused"
+consider-second-item.l4:21:1-65:
+  "refused twice"
+consider-second-item.l4:22:1-76:
+  "withdrawn, then refused"

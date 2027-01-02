@@ -437,7 +437,7 @@ pruneGeneratedConsiders = total [] Map.empty
         | Just PmConsider{} <- view annPmSynthetic ann
         , App _ r [] <- s ->
             arms rn ann s (getUnique r) (Map.lookup (getUnique r) known) [] known brs
-      App _ r [] | Just a <- lookup (getUnique r) rn -> Just a
+      App ann r [] | Just a <- lookup (getUnique r) rn -> Just (standingAt ann a)
       Lam{}   -> Just (over (gplate @(Expr Resolved)) (total rn Map.empty) e)
       Where{} -> Just (over (gplate @(Expr Resolved)) (total rn Map.empty) e)
       LetIn{} -> Just (over (gplate @(Expr Resolved)) (total rn Map.empty) e)
@@ -493,7 +493,14 @@ pruneGeneratedConsiders = total [] Map.empty
 
     renameName :: Rename -> Expr Resolved -> Expr Resolved
     renameName rn = \ case
-      App _ r [] | Just a <- lookup (getUnique r) rn -> a
+      App ann r [] | Just a <- lookup (getUnique r) rn -> standingAt ann a
+      e -> e
+
+    -- The input is where the name that stands for it is, so that what is made of
+    -- it can still be found in the text.
+    standingAt :: Anno -> Expr Resolved -> Expr Resolved
+    standingAt ann = \ case
+      App _ r [] -> App ann r []
       e -> e
 
     branchBody :: Lens' (Branch Resolved) (Expr Resolved)

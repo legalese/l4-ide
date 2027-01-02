@@ -16,6 +16,7 @@
 module LSP.L4.Analysis.Together
   ( Reply (..)
   , askTogether
+  , givesOf
   , neverAnswers
   ) where
 
@@ -49,7 +50,10 @@ instance Monoid Reply where
   mempty = Reply [] 0
 
 -- | How to ask about nodes of a rule's decision diagram, given its conditions
--- by the variables they have there. A node comes after those it branches to.
+-- by the variables they have there. 'givesOf' such a variable is the one that is
+-- TRUE where the condition gives a value. The solver is not told of it where a
+-- rule that calls itself may never end, as it follows such a rule only so far: then
+-- it is either. A node comes after those it branches to.
 -- Without a condition that a solver can say more of than that it is TRUE or
 -- FALSE, there is nothing to ask, and none is started. The effort is how many
 -- times the usual the solver may take for each.
@@ -74,7 +78,7 @@ askTogether solver effort program rule inputs every = case together <|> together
 
   -- the nodes that depend on a condition the solver can say something of
   readsOf known = foldl' (\seen b -> if IntSet.member b.on telling || IntSet.member b.whenFalse seen || IntSet.member b.whenTrue seen then IntSet.insert b.node seen else seen) IntSet.empty
-   where telling = IntSet.fromList [ v | (v, e) <- known, not (isInputItself e) ]
+   where telling = IntSet.fromList (concat [ [v, givesOf v] | (v, e) <- known, not (isInputItself e) ])
 
   script known space branches chunk = renderScript $
     [SList [Atom "set-option", Atom ":rlimit", Atom (tshow (effort * stepsEach))]]
@@ -83,7 +87,9 @@ askTogether solver effort program rule inputs every = case together <|> together
       <> [ SList [Atom "define-fun", named b.node, SList [], Atom "Bool", SList [Atom "ite", condition b.on, named b.whenTrue, named b.whenFalse]] | b <- used ]
       <> concat [ [SList [Atom "push", Atom "1"], SList [Atom "assert", named n], SList [Atom "check-sat"], SList [Atom "pop", Atom "1"]] | n <- chunk ]
    where
-    points = IntMap.fromList (zip (map fst known) (map space.asPoint [0 ..]))
+    points = IntMap.fromList (concat
+      [ (v, space.asPoint i) : [ (givesOf v, space.asGives i) | not (space.asSpace.obCautious || space.asSpace.obDeep) ]
+      | (i, (v, _)) <- zip [0 ..] known ])
     condition v = IntMap.findWithDefault (open v) v points
     open v = Atom ("|l4.open." <> tshow v <> "|")
     named = \case
@@ -105,6 +111,11 @@ askTogether solver effort program rule inputs every = case together <|> together
   own = Set.fromList [ getUnique r | i <- inputs, r <- i.inNames ]
   tshow :: Show a => a -> Text
   tshow = Text.pack . show
+
+-- | The variable that is TRUE where the condition with this one gives a value, and
+-- neither refuses nor stops with an error.
+givesOf :: Int -> Int
+givesOf v = negate v - 1
 
 -- | Of these conditions, those that come to a REFUSE whatever the inputs are,
 -- such as one that reads a rule that is still TBD. They are neither TRUE nor

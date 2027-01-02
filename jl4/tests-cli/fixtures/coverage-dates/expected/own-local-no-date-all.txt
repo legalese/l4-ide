@@ -102,7 +102,7 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
     the edge of c1, at x = 0
       y = 1  T  gives TRUE
       y = 2  F  gives FALSE
-    the edge of c2, at y = 2
+    the edge of c2, at y = 0
       x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
@@ -133,9 +133,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 0, y = 4  gives FALSE
                         x = 2, y = 4  gives FALSE
     F  F    witnessed   x = 3, y = 6 (found by the solver)  gives FALSE
-    the edge of c1, at y = 0
-      x = 0  F  gives FALSE
-      x = 1  T  gives TRUE
+    the edge of c1, at x = 2
+      y = 3  T  gives TRUE
+      y = 4  F  gives FALSE
     the edge of c2, at y = 0
       x = 2  T  gives TRUE
       x = 3  F  gives FALSE
@@ -162,9 +162,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 5, y = 3  gives FALSE
                         x = 3, y = 2  gives FALSE
                         x = 4, y = 2  gives FALSE
-    the edge of c1, at x = 3
-      y = 12  T  gives FALSE
-      y = 13  F  gives FALSE
+    the edge of c1, at x = 0
+      y = 0  T  gives TRUE
+      y = 1  F  gives FALSE
     the edge of c2, at y = 0
       x = 2  T  gives FALSE
       x = 3  F  gives FALSE
@@ -189,12 +189,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 2, y = 2  gives FALSE
                         x = 0, y = 4  gives FALSE
                         x = 2, y = 4  gives FALSE
-    the edge of c1, at x = 2
-      y = 1  T  gives FALSE
-      y = 2  F  gives FALSE
-    the edge of c2, at y = 3
+    the edge of c1, at x = 3
+      y = 2  T  gives TRUE
+      y = 3  F  gives FALSE
+    the edge of c2, at y = 0
       x = 2  F  gives FALSE
-      x = 3  T  gives FALSE
+      x = 3  T  gives TRUE
 
   `a local __LEQ__`  72:1  4 buckets: 4 witnessed, 0 impossible
     c1  x AT MOST y  76:3
@@ -216,12 +216,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 2, y = 2  gives FALSE
                         x = 0, y = 4  gives FALSE
                         x = 2, y = 4  gives FALSE
-    the edge of c1, at x = 2
-      y = 1  T  gives FALSE
-      y = 2  F  gives FALSE
-    the edge of c2, at y = 3
+    the edge of c1, at x = 3
+      y = 2  T  gives TRUE
+      y = 3  F  gives FALSE
+    the edge of c2, at y = 0
       x = 2  F  gives FALSE
-      x = 3  T  gives FALSE
+      x = 3  T  gives TRUE
 
   `a local __GT__`  83:1  4 buckets: 4 witnessed, 0 impossible
     c1  x GREATER THAN y  87:3
@@ -243,11 +243,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 3, y = 2  gives FALSE
                         x = 4, y = 2  gives FALSE
                         x = 4, y = 4  gives FALSE
-    the edge of c1, at x = 3
-      y = 3  F  gives FALSE
-      y = 4  T  gives FALSE
-    the edge of c2, at y = 0
-      x = 2  T  gives FALSE
+    the edge of c1, at x = 0
+      y = 0  F  gives FALSE
+      y = 1  T  gives TRUE
+    the edge of c2, at y = 3
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
   `a local __GEQ__`  94:1  4 buckets: 4 witnessed, 0 impossible
@@ -270,11 +270,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 3, y = 2  gives FALSE
                         x = 4, y = 2  gives FALSE
                         x = 4, y = 4  gives FALSE
-    the edge of c1, at x = 3
-      y = 3  F  gives FALSE
-      y = 4  T  gives FALSE
-    the edge of c2, at y = 0
-      x = 2  T  gives FALSE
+    the edge of c1, at x = 0
+      y = 0  F  gives FALSE
+      y = 1  T  gives TRUE
+    the edge of c2, at y = 3
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
   `a local __EQUALS__`  105:1  4 buckets: 4 witnessed, 0 impossible
@@ -297,11 +297,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 0, y = 4  gives FALSE
                         x = 2, y = 4  gives FALSE
     F  F    witnessed   x = 3, y = 4  gives FALSE
-    the edge of c1, at x = 3
-      y = 3  T  gives FALSE
-      y = 4  F  gives FALSE
-    the edge of c2, at y = 3
-      x = 2  T  gives FALSE
+    the edge of c1, at x = 0
+      y = 0  T  gives TRUE
+      y = 1  F  gives FALSE
+    the edge of c2, at y = 0
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
   `a local __CONS__`  116:1  4 buckets: 4 witnessed, 0 impossible
@@ -332,11 +332,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 4, y = 0  gives FALSE
                         x = 5, y = 0  gives FALSE
                         x = 3, y = 2  gives FALSE
-    the edge of c1, at x = 6
-      y = -1  F  gives FALSE
-      y = 0   T  gives FALSE
-    the edge of c2, at y = 0
-      x = 2  T  gives FALSE
+    the edge of c1, at x = 2
+      y = 3  F  gives FALSE
+      y = 4  T  gives TRUE
+    the edge of c2, at y = 4
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
   `a local __AND__`  127:1  2 buckets: 2 witnessed, 0 impossible
@@ -416,11 +416,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
                         x = 4, y = 3  gives FALSE
                         x = 3, y = 4  gives FALSE
                         x = 4, y = 4  gives FALSE
-    the edge of c1, at y = 3
-      x = 2  T  gives FALSE
+    the edge of c1, at y = 0
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
-    the edge of c2, at x = 3
-      y = 2  T  gives FALSE
+    the edge of c2, at x = 0
+      y = 2  T  gives TRUE
       y = 3  F  gives FALSE
 
   15 decisions covered: 54 buckets, 54 witnessed

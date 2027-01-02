@@ -412,6 +412,9 @@ evalCrashFixture = fixtureDir </> "eval-crash.l4"
 runEvalTraceFixture :: FilePath
 runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
 
+veryLargeFixture :: FilePath
+veryLargeFixture = fixtureDir </> "very-large-rules.l4"
+
 runEvalTraceImporterFixture :: FilePath
 runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
 
@@ -2103,6 +2106,44 @@ spec bin = do
     it "returns ok=false in JSON on a typecheck error" $ do
       env <- jsonEnvelope bin ["check", errorFixture, "--json"]
       objField env "ok" `shouldBe` Just (Bool False)
+
+    it "--max-memory lowers or raises what a warning lists and how deep a rule may call itself" $ do
+      let starting word text = length (filter ((word `isPrefixOf`) . dropWhile (== ' ')) (lines text))
+      -- eleven months are missing in each of two CONSIDERs, and 131 clauses,
+      -- which are more than are listed
+      forM_ [[], ["--max-memory", "500"]] \ usual -> do
+        Output code _ serr <- runL4 bin (["check", veryLargeFixture] <> usual)
+        code `shouldBe` ExitSuccess
+        starting "WHEN " serr `shouldBe` 22
+        starting "These are the first" serr `shouldBe` 0
+        starting "DECIDE `months between`" serr `shouldBe` 0
+      Output _ _ little <- runL4 bin ["check", veryLargeFixture, "--max-memory", "10"]
+      starting "WHEN " little `shouldBe` 4
+      starting "These are the first 2 of the missing branches." little `shouldBe` 2
+      Output _ _ one <- runL4 bin ["check", veryLargeFixture, "--max-memory", "1"]
+      starting "WHEN " one `shouldBe` 2
+      Output _ _ much <- runL4 bin ["check", veryLargeFixture, "--max-memory", "2000"]
+      starting "DECIDE `months between`" much `shouldBe` 131
+      -- the rule calls itself ten thousand times
+      Output deep answer _ <- runL4 bin ["run", veryLargeFixture]
+      deep `shouldBe` ExitSuccess
+      answer `shouldSatisfy` ("10000" `isInfixOf`)
+      forM_ ["run", "trace"] \ verb -> do
+        Output _ sout serr <- runL4 bin [verb, veryLargeFixture, "--max-memory", "2"]
+        (sout <> serr) `shouldSatisfy` ("Recursion depth of 4000 " `isInfixOf`)
+      -- JL4_MAX_FRAME_DEPTH wins over the option
+      Output _ sout serr <- runL4WithEnvExtra [("JL4_MAX_FRAME_DEPTH", "300")] bin ["run", veryLargeFixture, "--max-memory", "2"]
+      (sout <> serr) `shouldSatisfy` ("Recursion depth of 300 " `isInfixOf`)
+      -- and each case of a batch is held to it
+      withSystemTempDirectory "l4-max-memory" \ dir -> do
+        let cases = dir </> "cases.json"
+        writeFile cases "[{\"n\": 3000}]"
+        Output code sout' _ <- runL4 bin ["batch", veryLargeFixture, "--inputs", cases]
+        code `shouldBe` ExitSuccess
+        sout' `shouldSatisfy` ("\"result\":3000" `isInfixOf`)
+        Output code' sout'' _ <- runL4 bin ["batch", veryLargeFixture, "--inputs", cases, "--max-memory", "1"]
+        code' `shouldBe` ExitFailure 1
+        sout'' `shouldSatisfy` ("Recursion depth of 2000" `isInfixOf`)
 
     it "fails on unparseable garbage input" $ do
       Output code _ _ <- runL4 bin ["check", garbageFixture]
@@ -10771,7 +10812,8 @@ spec bin = do
     it "joins a field read and the same read written as its selector applied" $ do
       env <- jsonEnvelope bin ["verify", verifyFieldReadsFixture, "--format", "json"]
       let found = findingsByDecision env
-      lookup "`either spelling contradicts`" found `shouldBe` Just ["unsat"]
+      -- a solver finds this one; the computed ones below are found without it
+      whereZ3 $ lookup "`either spelling contradicts`" found `shouldBe` Just ["unsat"]
       lookup "`two people`" found `shouldBe` Just []
       lookup "`computed, projection first`" found `shouldBe` Just ["unsat"]
       lookup "`computed, projection only`" found `shouldBe` Just ["unsat"]
@@ -10819,7 +10861,7 @@ spec bin = do
           objField summ "callsLeftOpaque" `shouldBe` Just (Number 1)
         Nothing -> expectationFailure "expected a summary"
       -- the call left as it is does not hide the contradiction: z3 still compares it with the exception it is made of
-      lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      whereZ3 $ lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just ["unsat"]
       Output _ sout _ <- runL4 bin ["verify", verifyUnfoldCallsFixture, "--max-nodes", "5"]
       sout `shouldSatisfy` ("not read through in `the arrow is broken`: `the offence is made out`" `isInfixOf`)
 
@@ -11248,7 +11290,9 @@ spec bin = do
         -- it says why: the imported file's parse error, which names that file
         (sout <> serr) `shouldSatisfy` ("helper.l4" `isInfixOf`)
         (sout <> serr) `shouldSatisfy` ("parse/unexpected-PLUS" `isInfixOf`)
-        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        -- without a solver, l4 prove says that too, beside the refusal of the file
+        (if cmd == "prove" then whereZ3 else id) $
+          (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
 
@@ -11256,7 +11300,8 @@ spec bin = do
         Output code sout serr <- runL4 bin [cmd, fixtureDir </> "analysis-imports" </> "missing" </> "main.l4"]
         code `shouldBe` ExitFailure 1
         (sout <> serr) `shouldSatisfy` ("no such module" `isInfixOf`)
-        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        (if cmd == "prove" then whereZ3 else id) $
+          (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
 
   OpenFisca.spec bin

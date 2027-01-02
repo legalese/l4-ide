@@ -152,6 +152,26 @@ spec bin = describe "l4 lts" do
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("--max-obligations must be a whole number that is 1 or more, not 0" `isInfixOf`)
 
+  it "--max-memory lowers or raises how many may be in force, unless --max-obligations or --max-open says" do
+    -- 20 for each megabyte, and 10000 at 500, which is the default
+    forM_ ["lts", "run", "trace"] \ verb -> do
+      (_, few, few') <- l4 [verb, doublingFixture, "--max-memory", "1"]
+      (few <> few') `shouldSatisfy` ("more than 20 obligations were open at once" `isInfixOf`)
+      (_, open, open') <- l4 [verb, doublingFixture, "--max-memory", "1", "--max-open", "50"]
+      (open <> open') `shouldNotSatisfy` ("more than 20 obligations" `isInfixOf`)
+      (open <> open') `shouldSatisfy` ("more than 50 obligations were open at once" `isInfixOf`)
+    forM_ ["lts", "run"] \ verb -> do
+      (_, sout, _) <- l4 [verb, doublingFixture, "--max-memory", "1", "--max-obligations", "50"]
+      sout `shouldNotSatisfy` ("ore than 20 obligations" `isInfixOf`)
+      -- `run` still holds what is open at once to its default, as --max-obligations alone does there
+      sout `shouldSatisfy` ((if verb == "lts" then "more than 50 obligations" else "more than 10000 obligations") `isInfixOf`)
+    within 60 (l4 ["lts", doublingFixture, "--max-memory", "500"]) \ (_, sout, _) ->
+      sout `shouldSatisfy` ("more than 10000 obligations were open at once" `isInfixOf`)
+    forM_ ["0", "1048577", "2.5", "none"] \ n -> do
+      (code, _, serr) <- l4 ["lts", doublingFixture, "--max-memory", n]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` (("--max-memory must be a whole number of megabytes from 1 to 1048576, not " <> n) `isInfixOf`)
+
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]
     code `shouldBe` ExitSuccess

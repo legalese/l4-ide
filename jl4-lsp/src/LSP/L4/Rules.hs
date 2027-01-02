@@ -1974,7 +1974,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.operatorInputs tcRes.implicitReaders tcRes.inputDefaults tcRes.untypedAssumeReaders
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
-        initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
+        initCheckEnv = foldl' unionCheckEnv (set #listCaps evalConfig.listCaps (TypeCheck.initialCheckEnv uri)) dependencies
         checked = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
         -- A program that carries a request (@l4 batch@, the service's wrapper
         -- path: 'EvaluateLazy.requestRecord') is the author's own source,

@@ -36,12 +36,12 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/step-bound-drop.l4
                         m = 0, x = 1  gives FALSE
                         m = 1, x = 1  gives FALSE
                         m = 2, x = 1  gives FALSE
-    the edge of c1, at x = 0
+    the edge of c1, at x = 3000
       m = 12  F  gives FALSE
-      m = 13  T  gives FALSE
-    the edge of c2, at m = 0
+      m = 13  T  gives TRUE
+    the edge of c2, at m = 13
       x = 2999  F  gives FALSE
-      x = 3000  T  gives FALSE
+      x = 3000  T  gives TRUE
 
   1 decision covered: 4 buckets, 4 witnessed
   solver: Z3 version $Z3_VERSION

@@ -89,6 +89,7 @@ Annotations attach information to the definition that follows them, or to the li
 ### @desc
 
 `@desc text` describes a rule, a type or an input. It goes on the line above a definition, or at the end of an input's line. Deployed functions show it to their callers.
+Anywhere else inside a rule or a type, such as between the `GIVETH` and the rule's name, it is not used, and [a warning](../errors/README.md#an-export-or-desc-where-nothing-uses-it) says where to put it.
 
 ```l4
 @desc The applicant's age in years
@@ -248,6 +249,8 @@ Each annotation escapes only what would otherwise be read as punctuation in that
 ### @export
 
 `@export` marks a function to be published as an endpoint when the file is deployed. The rest of the line is the function's description. Functions without `@export` stay internal.
+It goes on the line above the function's `GIVEN`, or above its first line if it has no `GIVEN`.
+Between the inputs and the function's name it publishes nothing, and [a warning](../errors/README.md#an-export-or-desc-where-nothing-uses-it) says where to put it.
 
 ```l4
 @export Check whether a person is old enough to apply

@@ -38,6 +38,8 @@ module L4.Analysis.Skeleton
   , Atom (..)
   , AtomKey (..)
   , skeletonOf
+  , scanAnd
+  , scanOr
   , atomKey
   , nodeCount
   , normalFormWithin
@@ -84,6 +86,10 @@ data Node = Node
     -- ^ where a reader finds it: 'start'; for a row, where the row starts; for
     -- the guard of a row, in that row, where the guard is written; for the
     -- negation of an earlier guard, nowhere
+  , row    :: !(Maybe Bool)
+    -- ^ for a row, whether its last part is its answer, and the others are what an
+    -- input has to meet to get there. Where its answer is TRUE there is no such
+    -- part, and all of it is what an input has to meet.
   , skel   :: !Skel
   }
 
@@ -187,7 +193,7 @@ skeletonOf normalForm = top . carameliseExprByUnique
     n <- draw e
     pure case n.start of
       Just _ -> n
-      Nothing -> n { start = writtenStart e, part = Whole <$> writtenPart e, look = writtenStart e <|> n.look }
+      Nothing -> n { start = writtenStart e, part = (Whole <$> writtenPart e) <|> n.part, look = writtenStart e <|> n.look, row = n.row <* guard (isNothing (writtenStart e)) }
 
   draw :: Expr Resolved -> State Reading Node
   draw e = case e of
@@ -220,32 +226,36 @@ skeletonOf normalForm = top . carameliseExprByUnique
   guarded e rows = do
     canonical <- traverse (go . fst) rows.grRows
     let (starts, restStarts) = GR.rowStarts (writtenStart e) e
-        -- a row that nobody wrote, as one of a rule written as clauses, is where
-        -- its answer is
-        asRow i b n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
+        -- A row that nobody wrote, as one of a rule written as clauses, is where
+        -- its answer is. Where that is the rows of the next input, nobody wrote it
+        -- either: it is its one row, if it has only one.
+        asRow i b answer before after' =
+          let n = placed i b answer (conj (before <> after'))
+           in if null before then n else n { row = Just (not (null after')) }
+        placed i b answer n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
           Just p -> n { part = (`AnswerOf` i) <$> writtenPart e, look = Just p }
-          Nothing -> n { part = Whole <$> writtenPart b, look = n.look <|> writtenStart b }
+          Nothing -> n { part = (Whole <$> writtenPart b) <|> answer, look = n.look <|> writtenStart b }
         guardAt i = copyOf (canonical !! i)
         negatedAt j = negateNode (unseen (guardAt j))
         prefixFor i
           | rows.grDisjoint = []
           | otherwise = map negatedAt [0 .. i - 1]
         allNegated = map negatedAt [0 .. length canonical - 1]
-        row i (_, b) = case GR.literalBool b of
+        rowAt i (_, b) = case GR.literalBool b of
           Just False -> pure Nothing
-          Just True -> pure (Just (asRow i b (conj (prefixFor i <> [guardAt i]))))
+          Just True -> pure (Just (asRow i b Nothing (prefixFor i <> [guardAt i]) []))
           Nothing -> do
             b' <- go b
-            pure (Just (asRow i b (conj (prefixFor i <> [guardAt i, b']))))
+            pure (Just (asRow i b b'.part (prefixFor i <> [guardAt i]) [b']))
         fallback = case rows.grOtherwise of
           Nothing -> pure Nothing
           Just b0 -> case GR.literalBool b0 of
             Just False -> pure Nothing
-            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 (conj allNegated)))
+            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 Nothing allNegated []))
             Nothing -> do
               b' <- go b0
-              pure (Just (asRow (length canonical) b0 (conj (allNegated <> [b']))))
-    rs <- sequence (zipWith row [0 ..] rows.grRows)
+              pure (Just (asRow (length canonical) b0 b'.part allNegated [b']))
+    rs <- sequence (zipWith rowAt [0 ..] rows.grRows)
     fb <- fallback
     pure case catMaybes (rs <> [fb]) of
       [] -> plain (SConst False)
@@ -280,7 +290,7 @@ negateNode n = case n.skel of
 
 -- | A node the reading makes up.
 plain :: Skel -> Node
-plain = Node Nothing Nothing Nothing Nothing
+plain = Node Nothing Nothing Nothing Nothing Nothing
 
 scanAnd :: Expr Resolved -> [Expr Resolved]
 scanAnd = \case

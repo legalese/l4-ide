@@ -16,6 +16,7 @@ module L4.Cli.Trace
 
 import Base (for_, forM_)
 import qualified Base.Text as Text
+import Data.Maybe (isJust)
 import qualified Data.Text.IO as TIO
 import Control.Exception (try, IOException)
 import Options.Applicative
@@ -48,6 +49,7 @@ data TraceOptions = TraceOptions
   , traceNoDeduplicateBindings :: Bool
   , traceFixedNow             :: FixedNowOpt
   , traceLimits               :: EvalLimits
+  , traceMemory               :: Int -- ^ @--max-memory@
   }
 
 traceOptionsParser :: Parser TraceOptions
@@ -70,6 +72,7 @@ traceOptionsParser = TraceOptions
   <*> switch (long "no-deduplicate-bindings" <> help "Disable binding deduplication (enabled by default)")
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> maxMemoryOption
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -88,7 +91,8 @@ traceCmd opts = do
     _ -> pure ()
 
   -- `l4 trace` needs the tracing-enabled EvalConfig variant.
-  evalConfig <- withEvalLimits opts.traceLimits =<< makeTraceEvalConfig opts
+  evalConfig <- withMaxMemory opts.traceMemory (isJust opts.traceLimits.limitOpen)
+    <$> (withEvalLimits opts.traceLimits =<< makeTraceEvalConfig opts)
 
   (errs, (mTc, mEval)) <- runOneshot evalConfig opts.traceFile \nfp -> do
     let uri = normalizedFilePathToUri nfp

@@ -25,7 +25,7 @@ reportOn :: String -> [T.Text] -> [Verdict] -> IO ProveReport
 reportOn stem source verdicts = do
   (_, tc) <- checkSource stem (T.unlines source)
   evalConfig <- resolveEvalConfig Nothing (lspDefaultPolicy defaultGraphVizOptions)
-  let inp = ProveInputs evalConfig (Loaded tc Map.empty []) Nothing
+  let inp = ProveInputs evalConfig (Loaded tc Map.empty [] tc) Nothing
   pure (reportOf hoverProveConfig inp (lowerQuestions hoverProveConfig inp) [ (v, Nothing) | v <- verdicts ])
 
 -- | As text, as JSON, and as the editor shows each row.

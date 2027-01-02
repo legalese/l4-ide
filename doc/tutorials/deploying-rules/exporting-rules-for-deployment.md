@@ -46,7 +46,7 @@ DECIDE `qualifies for discount` IF
 
 The descriptions become the rule's documentation in the API schema, and they are all an AI agent knows when it decides whether and how to call the rule, so write them with care. Rules without `@export` stay internal: other rules can use them, but they are not published.
 
-An `@export` anywhere else, such as between `GIVETH` and `DECIDE`, is not picked up, and the rule is not published. See [annotations](../../reference/syntax/README.md#annotations) for the details.
+An `@export` anywhere else in a rule, such as between `GIVETH` and `DECIDE`, is not used: the rule is not published, and a warning says where to put it. See [annotations](../../reference/syntax/README.md#annotations) for the details.
 
 ---
 
@@ -215,7 +215,7 @@ The same deployment also works with AI agents, chat clients and websites. To pic
 
 **Forgetting `@export`.** Without it, a rule is not published, however useful it is.
 
-**Putting `@export` in the wrong place.** It goes directly above `GIVEN`, not between `GIVETH` and the rule:
+**Putting `@export` in the wrong place.** It goes directly above `GIVEN`, not between `GIVETH` and the rule. L4 warns you there, and does not publish the rule:
 
 ```l4
 @export Square a number

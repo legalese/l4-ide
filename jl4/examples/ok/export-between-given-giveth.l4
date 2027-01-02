@@ -1,4 +1,4 @@
--- @export placed between GIVEN and GIVETH - does NOT work
+-- An @export between the GIVEN and the GIVETH is not used, and a warning says so
 GIVEN x IS A BOOLEAN
 @export default Export between GIVEN and GIVETH
 GIVETH A BOOLEAN

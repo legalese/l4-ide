@@ -39,6 +39,18 @@ Such a condition is taken by itself in each place.
 That can hide a finding, and never makes a false one.
 The report says how many conditions of a rule this is, and `--json` gives the number as `takenAlone`.
 
+## Conditions that keep a rule from an error
+
+A rule can stop with an error, as a division by 0 does, or it can `REFUSE`.
+
+- **When `l4 verify` asks whether a condition can go**, it counts an error or a refusal as an answer of its own, beside `TRUE` and `FALSE`.
+  So a condition that keeps a rule from one, such as a test for 0 before a division, is not reported as redundant, even where it changes nothing else.
+- **When the report says “where the rule answers”**, it means the inputs at which the rule gives `TRUE` or `FALSE`.
+  Of the inputs at which the rule stops with an error or refuses, such a sentence says nothing.
+
+Because of this, a condition that could go is sometimes not reported: one beside a part that may stop with an error, where `l4 verify` cannot tell that it never does, such as a call of an input that is a function, or beside a rule that calls itself, unless that rule only walks along a list.
+Nor is a part reported whose place in the file cannot be told.
+
 ## Exit status
 
 | Status | Meaning                                                                                                         |

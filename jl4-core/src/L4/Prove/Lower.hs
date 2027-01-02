@@ -83,6 +83,7 @@ module L4.Prove.Lower
   , Gap (..)
   , Obligation (..)
   , Input (..)
+  , typesOfInputs
   , Goal (..)
   , defaultDepth
   , maxDepth
@@ -134,7 +135,7 @@ import L4.Prove.Fold
 import L4.Prove.Smt
 import L4.Print (tryLoadTZPure)
 import L4.Utils.Calendar (formatDateIso)
-import L4.Prove.Total (Answers (..), answersOf, textFunctions)
+import L4.Prove.Total (Answers (..), Functions (..), answersOf, textFunctions)
 import L4.Prove.Types
 import L4.Syntax
 import L4.TypeCheck.Types (CheckEntity (..))
@@ -461,14 +462,18 @@ data Env = MkEnv
   { enProve :: !ProveEnv
   , enDepth :: !Int
   , enCalls :: !Calls
-  , enAnswers :: Map Unique Bool
-    -- ^ whether a rule gives a value whatever values it is given, worked out for
-    -- those it is asked of
+  , enAnswers :: Bool -> Unique -> Bool
+    -- ^ whether a rule gives a value whatever values it is given, and whether a
+    -- rule may be among them; worked out for those it is asked of
   }
 
 newEnv :: ProveEnv -> Int -> Calls -> Env
-newEnv penv depth calls = MkEnv penv depth calls $ MapLazy.map
-  (\(MkDecide _ _ (MkAppForm _ _ ps _) b) -> answersOf penv (map getUnique ps) b == Always) penv.peDecides
+newEnv penv depth calls = MkEnv penv depth calls \rules u ->
+  Map.findWithDefault False u (if rules then withRules else withNone)
+ where
+  withNone = known NoFunction
+  withRules = known Answering
+  known functions = MapLazy.map (\(MkDecide _ _ (MkAppForm _ _ ps _) b) -> answersOf penv functions (map getUnique ps) b == Always) penv.peDecides
 
 -- | What a call of a rule is written as.
 data Calls
@@ -722,13 +727,21 @@ deeper :: Env -> Ctx -> Closure -> [Term] -> Maybe SrcRange -> L Term
 deeper env cx clo args at =
   newGap [] (Gap ("`" <> clo.clName <> "`") at cx.cxRule (env.enCalls /= StepByStep) ends) >>= anything
  where
-  ends = Map.findWithDefault False (snd clo.clId) env.enAnswers && all (given (2 :: Int)) args
+  ends = all (given (2 :: Int)) args && env.enAnswers (not (all plain args)) (snd clo.clId)
   -- a value that is there, or a rule that gives one, whatever it is given: this
   -- far, a rule that is given rules
   given fuel = \case
     Clo d c -> d == always && fuel > 0
-      && answersOf env.enProve (c.clParams <> [ u | u <- nubOrd (map getUnique (toList c.clBody)), Just (Now t) <- [Map.lookup u c.clEnv], given (fuel - 1) t ]) c.clBody == Always
+      && answersOf env.enProve (if null others && all (plain . snd) around then NoFunction else Answering) (c.clParams <> map fst around) c.clBody == Always
+     where
+      around = [ (u, t) | u <- nubOrd (map getUnique (toList c.clBody)), Just (Now t) <- [Map.lookup u c.clEnv], given (fuel - 1) t ]
+      others = drop 1 (filter (not . plain) args)
     t -> defined t == always
+  -- no rule is in it
+  plain = \case
+    Clo {} -> False
+    Con _ _ _ fs -> all plain fs
+    _ -> True
 
 ----------------------------------------------------------------------------
 -- Symbols and sorts
@@ -1941,6 +1954,9 @@ data Input = Input
   , inType  :: !(Type' Resolved)
   }
 
+typesOfInputs :: [Input] -> Map Unique (Type' Resolved)
+typesOfInputs inputs = Map.fromList [ (getUnique n, i.inType) | i <- inputs, n <- i.inNames ]
+
 -- | What is to be shown of an expression, for every value of the inputs.
 data Goal
   = IsTrue
@@ -2394,7 +2410,7 @@ conditionsIn :: Env -> Map Unique Bound -> [Input] -> Text -> [Expr Resolved] ->
 conditionsIn env locals inputs rule atoms =
   -- what is known to give a value comes first: a call in it that is met again
   -- gives one there too
-  map snd . sortOn fst <$> for (sortOn (Down . fst) [ (answersOf env.enProve (map getUnique (concatMap (.inNames) inputs)) a, (i, a)) | (i, a) <- zip [0 :: Int ..] atoms ]) \(answers, (i, a)) -> do
+  map snd . sortOn fst <$> for (sortOn (Down . fst) [ (answersOf env.enProve (AnyFunction (typesOfInputs inputs)) (map getUnique (concatMap (.inNames) inputs)) a, (i, a)) | (i, a) <- zip [0 :: Int ..] atoms ]) \(answers, (i, a)) -> do
     modify' \known -> known { lsAnswers = answers > Perhaps }
     (v, w) <- lowerExpr env (startCtx rule) { cxLocals = locals } a >>= asSort env (startCtx rule) SBool
     pure (i, (v, if answers == Always then tru else w.gives))

@@ -63,6 +63,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Clauses with more or fewer patterns than the GIVEN names](#clauses-with-more-or-fewer-patterns-than-the-given-names)
 - [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases)
 - [Clause that is never used](#clause-that-is-never-used)
+- [An @export or @desc where nothing uses it](#an-export-or-desc-where-nothing-uses-it)
 - [Annotation above a later clause](#annotation-above-a-later-clause)
 - [A definition after clauses that is not another clause](#a-definition-after-clauses-that-is-not-another-clause)
 - [Unknown annotation](#unknown-annotation)
@@ -1801,6 +1802,57 @@ A clause that is never used is still checked against the rule's `GIVEN` and `GIV
 
 ---
 
+<a id="lint-misplaced-annotation"></a>
+
+### An @export or @desc where nothing uses it
+
+**Warning:**
+
+```
+This @export is between the GIVETH and the DECIDE of `the bonus`, where it is not used.
+A rule takes its @export from above its GIVEN only.
+Move it there, or remove it.
+```
+
+**What you wrote:**
+
+```l4
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+@export the bonus that an employee is paid
+DECIDE `the bonus` `the salary` IS `the salary` TIMES 0.1
+```
+
+**What went wrong:** An `@export` publishes a rule, and an `@desc` describes a rule, a type or an input, but only from certain places.
+Between a rule's `GIVETH` and its name is not one of them, so the rule above is not published.
+The rest of the file is read as usual.
+
+The first line of the warning says where the annotation stands.
+It can also be in a rule's body, inside a `DECLARE` or an `ASSUME`, at the end of a definition's last line, above or inside a directive such as `#EVAL`, inside the `GIVEN` of a heading, above a heading or an `IMPORT` or at the end of its line, or above a definition but far to its right.
+An `@nonexhaustive` in such a place gets the same warning.
+
+Earlier versions of L4 gave no warning, and could give the annotation to the next definition.
+If a rule that you did not mark is no longer published, look for this warning above it in the file.
+
+**How to fix it:** Move the annotation to the place that the warning names, or remove it.
+Here it goes above the `GIVEN`:
+
+```l4
+@export the bonus that an employee is paid
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the bonus` `the salary` IS `the salary` TIMES 0.1
+```
+
+- **For a rule:** above its `GIVEN`. If it has no `GIVEN`, above its `GIVETH`, and if it has neither, above the line with its name.
+- **For a type:** an `@desc` goes above its `DECLARE`. A value of a type, such as `Red` in `IS ONE OF Red, Green`, takes none.
+- **For an input, or a field of a type:** an `@desc` goes on the line above it, or at the end of its line.
+- **For a definition in a `WHERE` or a `LET`:** an `@desc` goes above it, as for a rule. Such a definition cannot be published.
+
+Above the second or a later clause of a rule written as clauses, the warning is [another one](#annotation-above-a-later-clause).
+
+---
+
 <a id="lint-misplaced-clause-annotation"></a>
 
 ### Annotation above a later clause
@@ -1828,6 +1880,7 @@ DECIDE `colour code` Green IS 2
 **What went wrong:** A rule written as clauses is one rule, and its annotations are written once, where a rule written as one definition has them.
 An `@export` between two clauses does not publish the rule, a `@desc` there does not describe it, and an `@nlg` there is not used when the rule is put into words.
 The warning appears once at each such annotation.
+An `@export` or an `@desc` elsewhere inside the rule, such as between the `GIVETH` and the first clause, gets [the warning for any rule](#an-export-or-desc-where-nothing-uses-it) instead.
 
 Definitions that share a name but are told apart by their types, such as `DECIDE show n IS n + 1` followed by `DECIDE show b IS b AND TRUE`, are separate definitions rather than one rule, and each keeps the annotations above it, so they draw no warning.
 

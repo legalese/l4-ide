@@ -16,6 +16,7 @@ import Control.Monad.Reader (MonadReader (..))
 import Control.Monad.Trans.Reader (ReaderT)
 import Data.Monoid (Ap (..))
 import Data.Tuple (swap)
+import Control.DeepSeq (NFData)
 import UnliftIO (MonadUnliftIO, atomically, evaluateDeep, STM, MonadIO(..))
 import qualified StmContainers.Map as STM
 import Control.Applicative
@@ -77,7 +78,9 @@ import qualified LSP.L4.Analysis.Prove as Prove
 import LSP.L4.Analysis.Report (plainStyle)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
+import qualified LSP.L4.DutyTree as DutyTree
 import L4.EvaluateLazy (EvalConfig)
+import L4.Lts.WhatIf (Trace (..), tracesOf)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
@@ -483,10 +486,12 @@ handlers evalConfig slots proofs recorder =
           -- "Decision graph" above every boolean DECIDE the ladder can
           -- draw, and "Show state graph" above every regulative one; both
           -- live in "LSP.L4.Actions" so a test can call them. The two never
-          -- stack (R13, LTS-VISUALISER.md §8).
+          -- stack (R13, LTS-VISUALISER.md §8). "Duty tree" stands above every
+          -- rule that returns a contract, beside the state graph's.
           visualizeDecides :: [CodeLens] =
             decisionGraphCodeLenses verTextDocId typeCheck
               <> stateGraphCodeLenses verTextDocId typeCheck
+              <> dutyTreeCodeLenses verTextDocId typeCheck
 
           mkRenderResultCodeLens srcPos label = CodeLens
             { _command = Just Command
@@ -498,11 +503,17 @@ handlers evalConfig slots proofs recorder =
             , _data_ = Nothing
             }
 
+          -- the #TRACEs by where they start, each with its place among them
+          traces = Map.fromList
+            [ (r.start, i) | (i, t) <- zip [0 ..] (tracesOf typeCheck.module'), Just r <- [rangeOfNode t.trDirective] ]
+
           directiveToCodeLens :: TopDecl Resolved -> [CodeLens]
           directiveToCodeLens = \case
             Directive _ d ->
               case rangeOfNode d of
-                Just node -> [mkRenderResultCodeLens node.start (directiveLabel d)]
+                Just node ->
+                  mkRenderResultCodeLens node.start (directiveLabel d)
+                    : [ dutyTreeLens verTextDocId node.start Nothing (Just i) | Contract {} <- [d], Just i <- [Map.lookup node.start traces] ]
                 _ -> []
             _ -> []
 
@@ -991,6 +1002,19 @@ handlers evalConfig slots proofs recorder =
               Left why -> Left (BadParams why)
               Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))
             Nothing -> pure (Left (NotRead "listed"))
+      -- The editor's: the Duty tree view, of a contract rule or a #TRACE. The
+      -- #TRACE is run again for each of its events, so safe mode here too.
+    , requestHandler (SMethod_CustomMethod (Proxy @DutyTree.DutyTreeMethodName)) $ \ide params ->
+        analysisRequest slots Right params \(p :: DutyTree.DutyTreeParams) _ -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          (mLoaded, version) <- runAction "l4/dutyTree" ide $
+            (,) <$> Load.load safely nuri <*> FileStore.getVersionedTextDoc p.textDocument
+          case mLoaded of
+            Just loaded -> DutyTree.dutyTree safely version loaded p <&> \case
+              Left (DutyTree.Unread why) -> Left (ForNow why)
+              Left (DutyTree.Refused why) -> Left (Failed why)
+              Right tree -> Right tree
+            Nothing -> pure (Left (ForNow (notRead "drawn")))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.
@@ -1022,6 +1046,10 @@ data AnalysisFailure
     -- ^ the file cannot be read as L4 at all; what was not done
   | Failed Text
     -- ^ the analysis could not run, such as a solver that cannot be used
+  | ForNow Text
+    -- ^ the file may be half typed, and this says nothing of what it will be:
+    -- a view may leave what it showed before. The error's data is
+    -- @{"unread": true}@, which is how the view knows.
 
 -- | How many analyses may run at once (@jl4-lsp --max-analyses@). Each holds
 -- a slot from loading its file to its report; a request that finds none free
@@ -1049,11 +1077,11 @@ withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
 -- encoded, on the thread that sends every message to the client, holding up
 -- all of them, out of reach of a cancel, and holding no slot.
 analysisRequest
-  :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
+  :: forall p cfg r (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, Aeson.ToJSON r, NFData r, MessageResult m ~ Aeson.Value, ErrorData m ~ Aeson.Value)
   => AnalysisSlots
   -> (p -> Either Text cfg)
   -> Aeson.Value
-  -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
+  -> (p -> cfg -> IO (Either AnalysisFailure r))
   -> ServerM c (Either (TResponseError m) Aeson.Value)
 analysisRequest slots toConfig params run = case Aeson.fromJSON params of
   Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
@@ -1065,10 +1093,13 @@ analysisRequest slots toConfig params run = case Aeson.fromJSON params of
  where
   failure = \case
     BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
-    NotRead what ->
-      TResponseError (InL LSPErrorCodes_RequestFailed)
-        ("the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again") Nothing
+    NotRead what -> TResponseError (InL LSPErrorCodes_RequestFailed) (notRead what) Nothing
     Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
+    ForNow why -> TResponseError (InL LSPErrorCodes_RequestFailed) why (Just (Aeson.object ["unread" Aeson..= True]))
+
+-- | That a file cannot be read as L4 at all, and what was not done for it.
+notRead :: Text -> Text
+notRead what = "the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again"
 
 noDecisionNamed :: [Text] -> Text
 noDecisionNamed names = "no decision named " <> Text.intercalate ", " names

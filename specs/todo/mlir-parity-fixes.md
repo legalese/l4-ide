@@ -453,9 +453,11 @@ false`) rather than compute a garbage/trapping payload bind. Nullary user
     enum before interpreting.
   - **`trace=full` NUL rendering** — trace envelopes differ on embedded NUL;
     the trace sub-matrix is not a gate (JS trace pool is a one-node stub).
-  - **§-section first-export drop** — the first `@export` in a `§`-sectioned
-    file is emitted as a helper. Probes work around it with a sacrificial
-    leading export; root-cause it in the frontend section walker someday.
+  - ✅ **§-section first-export drop** — explained and gone (2027-01-02,
+    legalese/l4-ide#1747). The probes wrote `@export` between the `GIVETH` and
+    the `DECIDE`, where it went to the next rule; the `§` had no part in it. The
+    place now draws a warning, and the two string probes have their marks above
+    the `GIVEN` and no sacrificial export.
   - **Scalar-name-colliding user types** — a user `DECLARE` colliding with a
     scalar builtin name confuses schema typing (pre-existing, also
     service-side; ledger-#7's `unfoldSynonymType` fixed only the SynonymDecl

@@ -81,17 +81,18 @@ l4 batch late-fee.l4 --inputs invoices.csv --format csv --output results.csv
 
 ## Options
 
-| Option                      | What it does                                                                                |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `-i`, `--inputs FILE`       | the cases; `-` reads them from standard input                                               |
-| `--input-format FORMAT`     | `csv`, `json` or `yaml`; needed with `-` or another file extension                          |
-| `-e`, `--entrypoint NAME`   | which rule to run; otherwise the `@export default` rule, or the first `@export` in the file |
-| `-c`, `--continue-on-error` | goes on after a case that fails                                                             |
-| `--validate-only`           | checks the cases without running the rule                                                   |
-| `-f`, `--format FORMAT`     | `ndjson` (one JSON object on each line, the default), `json`, `csv` or `yaml`               |
-| `-o`, `--output FILE`       | writes the results to a file                                                                |
-| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                                    |
-| `--presumption MODE`        | `soft` (the default) or `hard`: see [Facts a case leaves out](#facts-a-case-leaves-out)     |
+| Option                      | What it does                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `-i`, `--inputs FILE`       | the cases; `-` reads them from standard input                                                                      |
+| `--input-format FORMAT`     | `csv`, `json` or `yaml`; needed with `-` or another file extension                                                 |
+| `-e`, `--entrypoint NAME`   | which rule to run; otherwise the `@export default` rule, or the first `@export` in the file                        |
+| `-c`, `--continue-on-error` | goes on after a case that fails                                                                                    |
+| `--validate-only`           | checks the cases without running the rule                                                                          |
+| `-f`, `--format FORMAT`     | `ndjson` (one JSON object on each line, the default), `json`, `csv` or `yaml`                                      |
+| `-o`, `--output FILE`       | writes the results to a file                                                                                       |
+| `--max-memory MB`           | raises or lowers together the limits on very large rules (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                                                           |
+| `--presumption MODE`        | `soft` (the default) or `hard`: see [Facts a case leaves out](#facts-a-case-leaves-out)                            |
 
 It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
 A row that goes over a time or memory limit stops the batch, even with `--continue-on-error`.

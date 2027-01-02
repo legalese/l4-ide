@@ -7,15 +7,6 @@
 -- JS) makes the two disagree. SUBSTRING cases additionally cross on the
 -- third argument being a LENGTH (Text.take len . Text.drop start), not
 -- an end index as JS .substring would read it.
---
--- NOTE: the first @export in a §-sectioned file is emitted as a helper
--- (frontend/schema quirk), so the first DECIDE below is a SACRIFICIAL
--- throwaway; everything we actually curate cases for comes after it.
-
-GIVEN x IS A BOOLEAN
-GIVETH A BOOLEAN
-@export
-DECIDE probePrime IF x
 
 @export
 GIVEN s IS A STRING

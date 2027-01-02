@@ -1,7 +1,7 @@
 -- A rule written as clauses reads the annotations above its first clause as
--- a plain definition with the same layout reads its own, and gives them no
--- warning (refutation of legalese/l4-ide#545's review, round 3). Each group
--- below has a plain twin, written the same way, and the two answer alike.
+-- a plain definition with the same layout reads its own (refutation of
+-- legalese/l4-ide#545's review, round 3). Each group below has a plain twin,
+-- written the same way: the two answer alike, and warn alike (#1747).
 
 -- An @export above the GIVEN publishes the rule; a @desc between the GIVETH
 -- and the first clause is not the rule's, for the group as for its twin.
