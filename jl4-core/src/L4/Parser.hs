@@ -269,21 +269,31 @@ unusedDescWarnings descS =
     . List.sortOn ((.range) . fst)
     $ [ (w, place) | Resolve.DescUnused w place <- descS.descWarnings ]
 
--- | For each annotation with no code before it on its line, where the next word
--- of code starts. Spaces, comments and other annotations are not code.
-marksAboveCode :: [PosToken] -> Map.Map SrcPos SrcPos
-marksAboveCode ts =
+-- | Where each annotation stands among the code. Spaces, comments and other
+-- annotations are not code.
+marksInCode :: [PosToken] -> Map.Map SrcPos Resolve.MarkPlace
+marksInCode ts =
   Map.fromList
-    [ (t.range.start, next)
-    | (before, t, Just next) <- List.zip3 codeBefore visible (drop 1 nextCode)
-    , isAnnotation t
-    , maybe True (\ b -> b.range.end.line < t.range.start.line) before
+    [ ( t.range.start
+      , Resolve.MkMarkPlace
+          { ownLine = maybe True (\ b -> b.range.end.line < t.range.start.line) wordBefore
+          , opened = maybe False opensAList wordBefore
+          , next = (.range.start) <$> after
+          , wordBefore = (.range.start) <$> wordBefore
+          , wordAfter = (.range.start) <$> wordAfter
+          }
+      )
+    | (t, after, wordBefore, wordAfter) <-
+        List.zip4 visible (following isCode) (previous isWord) (following isWord)
+    , not (isCode t)
     ]
  where
   visible = filter (\ t -> case computedPayload t of { TSpaces _ -> False; _ -> True }) ts
-  codeBefore = List.scanl (\ code t -> if isAnnotation t then code else Just t) Nothing visible
-  nextCode = List.scanr (\ t next -> if isAnnotation t then next else Just t.range.start) Nothing visible
-  isAnnotation t = case computedPayload t of { TAnnotations _ -> True; _ -> False }
+  isCode t = case computedPayload t of { TAnnotations _ -> False; _ -> True }
+  isWord t = isCode t && computedPayload t /= TSymbols TComma
+  opensAList t = computedPayload t `elem` [TKeywords TKGiven, TKeywords TKWhere, TKeywords TKLet]
+  previous p = List.scanl (\ found t -> if p t then Just t else found) Nothing visible
+  following p = drop 1 (List.scanr (\ t found -> if p t then Just t else found) Nothing visible)
 
 -- | The transition warnings for a tight @NOT@ ('notOperand'), in source
 -- order, one per @NOT@.
@@ -5182,7 +5192,7 @@ execParserForTokensIn env p file input ts =
         -- makes it order-independent, since pstate is complete by now.
         localisedNlgs = fmap (withDefaultLang moduleLang) pstate.nlgs
         (withNlg, nlgS) = Resolve.addNlgCommentsToAst moduleLang pstate.langs localisedNlgs a
-        (withDesc, descS) = Resolve.addDescCommentsToAst (marksAboveCode ts) pstate.descs withNlg
+        (withDesc, descS) = Resolve.addDescCommentsToAst (marksInCode ts) pstate.descs withNlg
         (withFixity, fixityS) = Resolve.addFixityCommentsToAst pstate.fixities withDesc
         (withNonassertable, naS) = Resolve.addNonassertableCommentsToAst pstate.nonassertables withFixity
         (withEndsBecause, ebS) = Resolve.addEndsBecauseCommentsToAst pstate.endsBecauses withNonassertable

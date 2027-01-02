@@ -6,6 +6,7 @@ module L4.Parser.ResolveAnnotation (
   addNlgCommentsToAst,
   HasDesc(..),
   addDescCommentsToAst,
+  MarkPlace (..),
   pickDesc,
   HasFixity(..),
   addFixityCommentsToAst,
@@ -237,6 +238,14 @@ data UnusedDescPlace
     -- (its @GIVEN@, say).
   | InDirective
   | InSectionGiven
+  | BelowTheLast
+    -- ^ With nothing of the file below it.
+  | AtItem Text Name
+    -- ^ At an input or a field, called so, and for a rule.
+  | InsideItem Text Name
+  | RightOfItem Text Name
+    -- ^ On the lines directly above an input or a field, but indented more.
+  | AboveSectionGiven
   | NotDirectlyAbove Name
     -- ^ Before a definition at the top level, with something else between them.
   | Above Text
@@ -254,8 +263,7 @@ data DescSpot
   | AtTheEnd
     -- ^ After the definition, on its last line.
   | TooFarRight
-    -- ^ On the lines directly above the definition, but so far to its right that
-    -- it is not its own ('topLevelColumnSlack').
+    -- ^ On the lines directly above the definition, but indented more ('isAbove').
   | FarAbove
     -- ^ The same, but with something between the two, such as a heading.
   deriving stock (Show, Eq, Generic)
@@ -263,22 +271,41 @@ data DescSpot
 data DescS = DescS
   { descs :: ![DescWithSpan]
   , descWarnings :: ![DescWarning]
-  , aboveCode :: !(Map.Map SrcPos SrcPos)
-    -- ^ For each annotation on a line of its own, where the next word of code
-    -- starts.
+  , places :: !(Map.Map SrcPos MarkPlace)
+    -- ^ Where each annotation stands, by its first position.
+  , rightOfItem :: !(Map.Map SrcPos (Text, Name))
+    -- ^ The input or field that an annotation is directly above, but indented
+    -- more than ('RightOfItem'), for the warning if nothing takes it.
   }
   deriving stock (Generic, Eq, Show)
   deriving anyclass (SOP.Generic)
 
-addDescCommentsToAst :: HasDesc a => Map.Map SrcPos SrcPos -> [Desc] -> a -> (a, DescS)
-addDescCommentsToAst aboveCode descs ast =
+-- | Where an annotation stands among the code.
+data MarkPlace = MkMarkPlace
+  { ownLine :: !Bool
+    -- ^ No code stands before it on its line, but for a comma.
+  , opened :: !Bool
+    -- ^ The word before it is a @GIVEN@, a @WHERE@ or a @LET@: a list begins,
+    -- and the word takes no annotation itself.
+  , next :: !(Maybe SrcPos)
+    -- ^ Where the next token of code starts.
+  , wordBefore, wordAfter :: !(Maybe SrcPos)
+    -- ^ Where the last token before it starts, and the first one after it, but
+    -- for commas: the one after an input is no part of what comes next, and may
+    -- stand on either line.
+  }
+  deriving stock (Generic, Eq, Show)
+
+addDescCommentsToAst :: HasDesc a => Map.Map SrcPos MarkPlace -> [Desc] -> a -> (a, DescS)
+addDescCommentsToAst places descs ast =
   let
     (withSpan, missing) = preprocessDescs descs
     initialS =
       DescS
         { descs = List.sortOn (.range.start) withSpan
         , descWarnings = fmap DescMissingLocation missing
-        , aboveCode
+        , places
+        , rightOfItem = Map.empty
         }
   in
     runState (addDesc ast) initialS
@@ -1513,8 +1540,10 @@ class HasDesc a where
   addDesc :: a -> State DescS a
 
 instance HasName n => HasDesc (Module n) where
-  addDesc (MkModule uri ann sect) =
-    MkModule uri ann <$> addDesc sect
+  addDesc (MkModule uri ann sect) = do
+    sect' <- addDesc sect
+    dropWhere (const BelowTheLast) (const True)
+    pure $ MkModule uri ann sect'
 
 instance HasName n => HasDesc (Section n) where
   addDesc (MkSection ann lbl maka mgiven decls) = do
@@ -1527,9 +1556,14 @@ instance HasName n => HasDesc (Section n) where
     -- 'addDesc' consumes a range-sorted list, so it must be traversed first —
     -- otherwise a @desc written above a section-GIVEN parameter is handed to
     -- the section's first declaration instead.
+    -- What stands above that GIVEN is likely to be for the rule below, whose
+    -- GIVEN the author took it for. Only exactly above an input is it that one's.
+    places <- gets (.places)
+    for_ mgiven \ sig -> for_ (nodeSpan sig) \ given ->
+      dropWhere (const AboveSectionGiven) \ w ->
+        w.range.start < given.start && not (isAboveAnInput places given.start.line (inputStarts sig) w)
     mgiven' <- traverse addDesc mgiven
-    for_ (nodeSpan =<< mgiven) \ given -> do
-      dropAbove "the GIVEN of a heading" (Just given)
+    for_ (nodeSpan =<< mgiven) \ given ->
       writtenBetween Nothing ((.start) <$> listToMaybe (mapMaybe nodeSpan decls)) (dropUnclaimed (const InSectionGiven) given)
     decls' <- inTurn decls
     pure $ MkSection ann lbl maka mgiven' decls'
@@ -1566,7 +1600,7 @@ instance HasName n => HasDesc (TopDecl n) where
 instance HasName n => HasDesc (Declare n) where
   addDesc decl@(MkDeclare ann tySig appForm tyDecl) = do
     ann' <- attachLeadingDesc decl ann
-    insideDefinition TypeDeclaration decl appForm (firstInput tySig) (signatureWords tySig <> keywordAt TKDeclare "DECLARE" ann) do
+    insideDefinition TypeDeclaration decl appForm (signatureInputs tySig) (signatureWords tySig <> keywordAt TKDeclare "DECLARE" ann) do
       tySig' <- addDesc tySig
       app' <- addDesc appForm
       -- A field takes nothing written before the HAS, unless the HAS begins a
@@ -1594,7 +1628,7 @@ addDescDecide defKind dec@(MkDecide ann tySig appForm expr)
       -- Then the descs above the later clauses of a group, before the body,
       -- where the definitions of a WHERE would otherwise claim them.
       ann' <- claimLaterClauseDescs ann0
-      insideDefinition defKind dec appForm (firstInput tySig) (signatureWords tySig <> headWord) do
+      insideDefinition defKind dec appForm (signatureInputs tySig) (signatureWords tySig <> headWord) do
         tySig' <- addDesc tySig
         app' <- addDesc appForm
         expr' <- addDesc expr
@@ -1617,31 +1651,31 @@ addDescDecide defKind dec@(MkDecide ann tySig appForm expr)
 -- mark from a definition it was not written for (legalese/l4-ide#1747):
 --
 -- * what stands before the definition and is not its own by now is too far to
---   its right ('attachLeadingDesc', 'descPrecedesNode'). It is dropped, with a
+--   its right ('attachLeadingDesc', 'isAbove'). It is dropped, with a
 --   warning, and goes neither to a part of this definition nor to one further
---   down that is indented more. Only the words of the first input are kept, on
---   the line above it and in its column, for a @GIVEN@ with its inputs far to
---   its right; and
+--   down that is indented more. Only the words of an input on the same line
+--   are kept, exactly above it, for a @GIVEN@ with its inputs far to its
+--   right; and
 --
 -- * what none of them has taken by the end is dropped, with a warning
 --   ('dropUnclaimed'): an @\@export@ between the @GIVETH@ and the @DECIDE@,
 --   say. It would otherwise be the next definition's, which takes every mark
---   written before it ('descPrecedesNode'), so that a rule nobody marked was
+--   written before it, so that a rule nobody marked was
 --   published under the words for the rule above it.
 --
 -- The words are those the definition opens with, each with its place.
-insideDefinition :: (HasSrcRange a, HasName h) => DefinitionKind -> a -> h -> Maybe SrcPos -> [(Text, SrcPos)] -> State DescS b -> State DescS b
-insideDefinition defKind node named input openingWords act =
+insideDefinition :: (HasSrcRange a, HasName h) => DefinitionKind -> a -> h -> [SrcPos] -> [(Text, SrcPos)] -> State DescS b -> State DescS b
+insideDefinition defKind node named inputs openingWords act =
   case nodeSpan node of
     Nothing -> act
     Just whole -> do
-      aboveCode <- gets (.aboveCode)
-      let directlyAbove, forFirstInput :: DescWithSpan -> Bool
-          directlyAbove w = Map.lookup w.range.start aboveCode == Just whole.start
-          forFirstInput w = directlyAbove w && any (\ i -> i.line == whole.start.line && i.column == w.range.start.column) input
+      places <- gets (.places)
+      let directlyAbove, forAnInput :: DescWithSpan -> Bool
+          directlyAbove w = isAboveLine places whole.start.line w && (Map.lookup w.range.start places >>= (.next)) == Just whole.start
+          forAnInput w = directlyAbove w && isAboveAnInput places whole.start.line inputs w
       dropWhere
         (\ w -> place (if directlyAbove w then TooFarRight else FarAbove))
-        (\ w -> w.range.start < whole.start && not (forFirstInput w))
+        (\ w -> w.range.start < whole.start && not (forAnInput w))
       r <- act
       dropUnclaimed (place . spotOf whole) whole
       pure r
@@ -1665,9 +1699,20 @@ insideDefinition defKind node named input openingWords act =
     , (opening, _) : _ <- reverse earlier = Between opening later
     | otherwise = Within
 
--- | Where the first input of a signature is.
-firstInput :: TypeSig n -> Maybe SrcPos
-firstInput (MkTypeSig _ (MkGivenSig _ inputs) _) = (.start) <$> (nodeSpan =<< listToMaybe inputs)
+-- | Where the inputs of a signature are.
+signatureInputs :: TypeSig n -> [SrcPos]
+signatureInputs (MkTypeSig _ given _) = inputStarts given
+
+inputStarts :: GivenSig n -> [SrcPos]
+inputStarts (MkGivenSig _ inputs) = mapMaybe (fmap (.start) . nodeSpan) inputs
+
+-- | Whether a mark can be an input's that begins on this line after other
+-- words: it stands exactly above it, and is not for a rule.
+isAboveAnInput :: Map.Map SrcPos MarkPlace -> Int -> [SrcPos] -> DescWithSpan -> Bool
+isAboveAnInput places line inputs w =
+  isAboveLine places line w
+    && not (isForARule w.payload)
+    && any (\ i -> i.line == line && i.column == w.range.start.column) inputs
 
 -- | The @GIVEN@ and the @GIVETH@ (or @GIVES@) of a signature, with where each is.
 signatureWords :: TypeSig n -> [(Text, SrcPos)]
@@ -1698,13 +1743,36 @@ attachOnly test act = do
     modify' \ s -> s{descs = List.sortOn (.range.start) (elsewhere <> s.descs)}
   pure r
 
+-- | Attach to a node and its parts with only the annotations up to its last line
+-- in hand. Nothing further down can be for it, and without this each input and
+-- field of a long file would go through every annotation below it.
+upToLastLine :: Maybe SrcSpan -> State DescS a -> State DescS a
+upToLastLine Nothing act = act
+upToLastLine (Just node) act = do
+  s <- get
+  let (here, further) = List.span (\ w -> w.range.start.line <= node.end.line) s.descs
+  put s{descs = here}
+  r <- act
+  modify' \ after -> after{descs = after.descs <> further}
+  pure r
+
+-- | Attach to each input or field of a list in source order. Where the next one
+-- begins on the last line of this one, what stands exactly above it is its own.
+itemsInTurn :: (HasSrcRange a, HasDesc a) => [a] -> State DescS [a]
+itemsInTurn xs = for (zip xs (drop 1 (map nodeSpan xs) <> [Nothing])) \ (x, next) ->
+  upToLastLine (nodeSpan x) case (nodeSpan x, next) of
+    (Just this, Just after) | after.start.line == this.end.line -> do
+      places <- gets (.places)
+      attachOnly (\ w -> not (isAboveLine places after.start.line w && w.range.start.column == after.start.column)) (addDesc x)
+    _ -> addDesc x
+
 -- | Attach to each definition of a list in source order. Two can stand on one
 -- line, with a @;@ between them, and then the first one leaves what is written
 -- from the second one on, and, where both begin on that line, what stands
 -- above the second one.
 inTurn :: (HasSrcRange a, HasDesc a) => [a] -> State DescS [a]
 inTurn ds = for (zip ds (drop 1 (map nodeSpan ds) <> [Nothing])) \ (d, next) ->
-  case (nodeSpan d, next) of
+  upToLastLine (nodeSpan d) case (nodeSpan d, next) of
     (Just this, Just after) | after.start.line == this.end.line ->
       let aboveTheSecond :: DescWithSpan -> Bool
           aboveTheSecond w =
@@ -1727,10 +1795,9 @@ dropUnclaimed placeOf node =
 -- say where it is; this one is what the rule above rests on.
 onlyDirectlyAbove :: (HasSrcRange a, HasName h) => a -> h -> State DescS ()
 onlyDirectlyAbove node named = for_ (nodeSpan node) \ whole -> do
-  aboveCode <- gets (.aboveCode)
+  places <- gets (.places)
   dropWhere (const (NotDirectlyAbove (getName named))) \ w ->
-    w.range.start < whole.start
-      && fmap (.line) (Map.lookup w.range.start aboveCode) /= Just whole.start.line
+    w.range.start < whole.start && not (isAboveLine places whole.start.line w)
 
 -- | Drop what is written above something that takes no annotation.
 dropAbove :: Text -> Maybe SrcSpan -> State DescS ()
@@ -1740,7 +1807,9 @@ dropAbove what sp = for_ sp \ s -> dropWhere (const (Above what)) ((< s.start) .
 dropWhere :: (DescWithSpan -> UnusedDescPlace) -> (DescWithSpan -> Bool) -> State DescS ()
 dropWhere placeOf test = do
   unused <- takeMatchingDescs test
-  for_ unused \ w -> addDescWarning (DescUnused w (placeOf w))
+  items <- gets (.rightOfItem)
+  for_ unused \ w ->
+    addDescWarning (DescUnused w (maybe (placeOf w) (uncurry RightOfItem) (Map.lookup w.range.start items)))
 
 -- | In a group of clauses, the @\@desc@s and @\@export@s written between the
 -- clause above and a later clause belong to that clause ('PmMatrixClause'
@@ -1764,7 +1833,7 @@ claimLaterClauseDescs ann = case view annPmMatrix ann of
 instance HasName n => HasDesc (Assume n) where
   addDesc asm@(MkAssume ann tySig appForm mType mTypically) = do
     ann' <- attachLeadingDesc asm ann
-    insideDefinition Assumption asm appForm (firstInput tySig) (signatureWords tySig <> keywordAt TKAssume "ASSUME" ann) do
+    insideDefinition Assumption asm appForm (signatureInputs tySig) (signatureWords tySig <> keywordAt TKAssume "ASSUME" ann) do
       tySig' <- addDesc tySig
       app' <- addDesc appForm
       mType' <- traverse addDesc mType
@@ -1789,13 +1858,13 @@ instance HasName n => HasDesc (TypeSig n) where
 
 instance HasName n => HasDesc (GivenSig n) where
   addDesc (MkGivenSig ann names) =
-    MkGivenSig ann <$> traverse addDesc names
+    MkGivenSig ann <$> itemsInTurn names
 
 instance HasName n => HasDesc (OptionallyTypedName n) where
   addDesc name@(MkOptionallyTypedName ann n mType mTypically) = do
     mType' <- traverse addDesc mType
     mTypically' <- traverse addDesc mTypically
-    ann' <- attachLeadingOrInlineDesc name ann
+    ann' <- attachAtItem "input" False n name ann
     pure $ MkOptionallyTypedName ann' n mType' mTypically'
 
 instance HasDesc (GivethSig n) where
@@ -1806,7 +1875,7 @@ instance HasDesc (GivethSig n) where
 instance HasName n => HasDesc (TypeDecl n) where
   addDesc = \ case
     RecordDecl ann mcon names ->
-      RecordDecl ann mcon <$> traverse addDesc names
+      RecordDecl ann mcon <$> itemsInTurn names
     EnumDecl ann cons ->
       EnumDecl ann <$> traverse addDesc cons
     SynonymDecl ann ty ->
@@ -1817,13 +1886,14 @@ instance HasName n => HasDesc (TypeDecl n) where
 instance HasName n => HasDesc (ConDecl n) where
   addDesc con@(MkConDecl ann name names) =
     -- A value of a type takes no mark, and one above it is not its first field's.
-    MkConDecl ann name <$> writtenBetween ((.start) <$> nodeSpan con) Nothing (traverse addDesc names)
+    MkConDecl ann name <$> writtenBetween ((.start) <$> nodeSpan con) Nothing (itemsInTurn names)
 
 instance HasName n => HasDesc (TypedName n) where
   addDesc name@(MkTypedName ann n ty mTypically mExpr) = do
     ty' <- addDesc ty
     mTypically' <- traverse addDesc mTypically
-    ann' <- attachLeadingOrInlineDesc name ann
+    -- A computed field becomes a rule, and an @export at it publishes that.
+    ann' <- attachAtItem "field" (isJust mExpr) n name ann
     pure $ MkTypedName ann' n ty' mTypically' mExpr
 
 instance HasDesc (Type' n) where
@@ -1921,11 +1991,11 @@ instance HasName n => HasDesc (Expr n) where
     -- on the word's own line (@LET x BE 3@, @THEN LET x BE 3@), what is on the
     -- lines directly above that line is that definition's.
     locals opening ann ds = do
-      aboveCode <- gets (.aboveCode)
+      places <- gets (.places)
       let word = place opening ann
           onWordsLine = isJust word && fmap (.line) word == fmap (.start.line) (nodeSpan =<< listToMaybe ds)
           directlyAbove, beforeIn :: DescWithSpan -> Bool
-          directlyAbove w = onWordsLine && fmap (.line) (Map.lookup w.range.start aboveCode) == fmap (.line) word
+          directlyAbove w = onWordsLine && any (\ p -> isAboveLine places p.line w) word
           beforeIn w = maybe True (w.range.start <) (place TKIn ann)
       attachOnly (\ w -> beforeIn w && (maybe True (w.range.start >=) word || directlyAbove w)) (inTurn ds)
     place keyword ann = snd <$> listToMaybe (keywordAt keyword "" ann)
@@ -2038,16 +2108,33 @@ attachLeadingDesc node ann =
   case nodeSpan node of
     Nothing -> pure ann
     Just nodeRange -> do
-      matches <- takeMatchingDescs (descPrecedesNode nodeRange)
+      places <- gets (.places)
+      matches <- takeMatchingDescs (isAbove places nodeRange)
       pure $ maybe ann (\d -> setDesc d.payload ann) (pickLeadingDesc matches)
 
-attachLeadingOrInlineDesc :: (HasSrcRange a) => a -> Anno -> State DescS Anno
-attachLeadingOrInlineDesc node ann =
+-- | Give an input or a field what is directly above it, or at the end of its
+-- last line. An @\@export@ or a @\@nonexhaustive@ is for a rule and does not
+-- describe one: it is dropped, unless the item becomes a rule.
+--
+-- What stands inside the item is nobody's. It is dropped here, since it can be
+-- on the line above the next item's, where that one would take it.
+attachAtItem :: (HasSrcRange a, HasName n) => Text -> Bool -> n -> a -> Anno -> State DescS Anno
+attachAtItem called becomesARule name node ann =
   case nodeSpan node of
     Nothing -> pure ann
     Just nodeRange -> do
-      leadingMatches <- takeMatchingDescs (descPrecedesNode nodeRange)
-      inlineMatches <- takeMatchingDescs (descInlineFor nodeRange)
+      places <- gets (.places)
+      let above = isAbove places nodeRange
+          beside = isBeside places nodeRange
+          item = (called, getName name)
+          indentedMore w = isAboveLine places nodeRange.start.line w && w.range.start.column > nodeRange.start.column && (becomesARule || not (isForARule w.payload))
+      unless becomesARule $
+        dropWhere (const (uncurry AtItem item)) \ w -> (above w || beside w) && isForARule w.payload
+      leadingMatches <- takeMatchingDescs above
+      inlineMatches <- takeMatchingDescs beside
+      dropWhere (const (uncurry InsideItem item)) (isInside places nodeRange)
+      -- of several items on the line, the last one that begins further left is named
+      modify' \ s -> s{rightOfItem = Map.union (Map.fromList [ (w.range.start, item) | w <- s.descs, indentedMore w ]) s.rightOfItem}
       let mLeading = lastMaybe leadingMatches
           mInline = lastMaybe inlineMatches
       case (mLeading, mInline) of
@@ -2091,30 +2178,62 @@ addDescWarning w = modify' $ \s -> s{descWarnings = w : s.descWarnings}
 nodeSpan :: (HasSrcRange a) => a -> Maybe SrcSpan
 nodeSpan = fmap fromSrcRange . rangeOf
 
-descPrecedesNode :: SrcSpan -> WithSpan a -> Bool
-descPrecedesNode nodeRange desc =
-  let
-    nodeStart = nodeRange.start
-    descEnd = desc.range.end
-    descStart = desc.range.start
-    beforeNode =
-      descEnd.line < nodeStart.line
-        || (descEnd.line == nodeStart.line && descEnd.column <= nodeStart.column)
-    alignedWithNode =
-      descStart.column <= nodeStart.column + topLevelColumnSlack
-  in
-    beforeNode && alignedWithNode
+-- | Whether what is written before a rule, a type, an input or a field is its
+-- own: the one answer to that for all of them.
+--
+-- On a line of its own, a mark is for what begins on the next line of code, if
+-- it begins no further right than that line. One that is indented more was
+-- written for the line above it: of some 44,700 marks on lines of their own in
+-- legalese\/commons (2027-01-02), 550 were indented more, and all of them were. A
+-- second definition or input on the line is meant where the mark stands exactly
+-- above it.
+--
+-- At the end of a line of code, a mark is for what ends on that line
+-- ('isBeside'). Only after the word that opens a list and takes no annotation
+-- itself (@WHERE \@desc …@, @GIVEN \@desc …@) is it for what follows. After
+-- @DECLARE Parcel HAS@ it is most likely about the type, and so nobody's.
+isAbove :: Map.Map SrcPos MarkPlace -> SrcSpan -> DescWithSpan -> Bool
+isAbove places node w = case Map.lookup w.range.start places of
+  Just place
+    | not place.ownLine -> place.opened && place.next == Just node.start
+    | Just after <- place.next ->
+        after.line == node.start.line
+          && (w.range.start.column <= after.column || w.range.start.column == node.start.column)
+  _ -> False
 
-descInlineFor :: SrcSpan -> WithSpan a -> Bool
-descInlineFor nodeRange desc =
-  let
-    nodeEnd = nodeRange.end
-    descStart = desc.range.start
-  in
-    descStart.line == nodeEnd.line && descStart.column >= nodeEnd.column
+-- | Whether a mark is on a line of its own, and this is the next line of code.
+isAboveLine :: Map.Map SrcPos MarkPlace -> Int -> DescWithSpan -> Bool
+isAboveLine places line w = case Map.lookup w.range.start places of
+  Just place -> place.ownLine && fmap (.line) place.next == Just line
+  Nothing -> False
 
-topLevelColumnSlack :: Int
-topLevelColumnSlack = 8
+-- | Whether a mark stands at the end of an input or a field: after its last
+-- word, on the same line, with no other word between them.
+isBeside :: Map.Map SrcPos MarkPlace -> SrcSpan -> DescWithSpan -> Bool
+isBeside places node w = case Map.lookup w.range.start places of
+  Just place | not place.ownLine, Just before <- place.wordBefore ->
+    node.start <= before && before < node.end && maybe True (node.end <=) place.wordAfter
+  _ -> False
+
+-- | Whether a mark stands between two words of an input or a field. Its range
+-- can end with the comma after it, and what stands before that comma on a line
+-- of its own is not inside it.
+isInside :: Map.Map SrcPos MarkPlace -> SrcSpan -> DescWithSpan -> Bool
+isInside places node w = case Map.lookup w.range.start places of
+  Just place | Just before <- place.wordBefore, Just after <- place.wordAfter ->
+    node.start <= before && after < node.end
+  _ -> False
+
+-- | Whether a mark is an @\@export@ or a @\@nonexhaustive@, as written:
+-- @\@desc export duty@ is not.
+isForARule :: Desc -> Bool
+isForARule (MkDesc ann _) =
+  or [ True | AnnoCsn _ c <- ann.payload, t <- c.payload.tokens, TAnnotations a <- [computedPayload t], isRuleMark a ]
+ where
+  isRuleMark = \ case
+    TExport _ -> True
+    TNonexhaustive _ -> True
+    _ -> False
 
 lastMaybe :: [a] -> Maybe a
 lastMaybe [] = Nothing

@@ -133,7 +133,8 @@ askFile file ls = do
 
 -- | Put the mark before every line, and at the end of every line of code, and
 -- compare. Before a line it stands at the left edge, in the column of the line
--- of code below it, as far to the right of that as it still counts, and further.
+-- of code below it, one column further right, where it does not count any more,
+-- and eight.
 -- The rules that begin on the lines given first have words of their own, and
 -- either those or the mark's may be used.
 judge :: [Int] -> Text -> [Text] -> [(Int, Start)] -> Outcome
@@ -144,7 +145,7 @@ judge own file ls starts =
     [ place i c
     | i <- [0 .. length ls]
     , let beneath = maybe 0 indent (find isCode (drop i ls))
-    , c <- List.nub [0, beneath, beneath + 8, beneath + 20]
+    , c <- List.nub [0, beneath, beneath + 1, beneath + 8]
     ]
       <> [ atTheEnd i l | (i, l) <- numbered, isCode l ]
   numbered = zip [1 ..] ls
@@ -156,7 +157,7 @@ judge own file ls starts =
     in compared
         ("before line " <> Text.textShow (i + 1) <> " in column " <> Text.textShow (c + 1))
         (take i ls <> [Text.replicate c " " <> mark] <> drop i ls)
-        [ (n + 1, n `elem` own) | Just (n, l) <- [next], lookup n starts == Just ARule, c <= indent l + 8 ]
+        [ (n + 1, n `elem` own) | Just (n, l) <- [next], lookup n starts == Just ARule, c <= indent l ]
 
   atTheEnd :: Int -> Text -> Maybe [Text]
   atTheEnd i l = compared ("at the end of line " <> Text.textShow i) (take (i - 1) ls <> [l <> " " <> mark] <> drop i ls) []
