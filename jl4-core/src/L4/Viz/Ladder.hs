@@ -11,6 +11,8 @@ module L4.Viz.Ladder
     visualize
   , visualizeByName
   , visualizeByNameWithState
+  , visualizeByNameWithCases
+  , visualizeByNameWithStateAndCases
   , findDecideByName
   , findAllVisualizableDecides
   , VisualizableDecide(..)
@@ -27,6 +29,7 @@ module L4.Viz.Ladder
   , collectTypicallyDefaults
   , seamLabel
   , memberPhrase
+  , decideHead
   ) where
 
 import Base
@@ -39,6 +42,7 @@ import qualified Data.IntSet as IntSet
 import qualified Data.Set as Set
 import qualified Data.Map as DMap
 import qualified Data.List.NonEmpty as NE
+import qualified Data.List as List
 import Optics.State.Operators ((<%=), (%=))
 import Optics
 import Control.Monad.Extra (unlessM)
@@ -49,14 +53,15 @@ import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
 import L4.Syntax
 import L4.Print (prettyLayout)
 import L4.ExactPrint (exactprint)
-import L4.Lexer (PosToken)
+import L4.Lexer (PosToken (..), TokenType (TIdentifiers))
 import qualified L4.Transform as Transform (simplify, positionalCall, inlineLetsForViz, writtenAsClauses, holdsGeneratedNodes, clauseGroupLadderBudget, letInliningNodeBudget)
 import L4.Desugar
 import qualified L4.Export as Export
 import qualified L4.Refusal as Refusal
 import L4.Viz.VizExpr (RenderAsLadderInfo(..), VersionedDocId(..), FunDecl(..), IRExpr, InertContext(..), ID(..), UBoolValue(..))
 import qualified L4.Viz.VizExpr as VizExpr
-import L4.Viz.GuardedRows (guardedToLadder, hasEffectfulNode, normaliseGuarded, GuardedRows (..))
+import L4.Viz.GuardedRows (guardedToLadder, hasEffectfulNode, GuardedRows (..))
+import L4.Viz.MissingCases (MissingCases, guardedRows, labelled, noMissingCases)
 import L4.Viz.AtomKey (KeyEnv, mkKeyEnv, termKey, atomIdOfKey, withTypeExpander, withLocalsInScope, isEffectful, fieldReads)
 
 ------------------------------------------------------
@@ -128,6 +133,10 @@ data VizState = MkVizState
     -- ^ Leaf id -> the reason it refuses with, for a leaf evaluation can only
     -- ever refuse at: a @REFUSE@, or a bare reference to a definition that
     -- always refuses. The query plan never asks one (R7).
+  , missingCases :: MissingCases
+    -- ^ The cases the checker found missing from the module's CONSIDERs, each drawn
+    -- as a leaf that refuses ("L4.Viz.MissingCases"). Empty unless the caller gave
+    -- them ('visualizeByNameWithCases').
   }
   deriving stock (Generic)
 
@@ -137,8 +146,8 @@ data InputRef = MkInputRef
   }
   deriving stock (Eq, Ord, Show, Generic)
 
-mkInitialState :: NormalizedUri -> Module Resolved -> TC.Substitution -> Bool -> VizState
-mkInitialState uri mod' subst simp = MkVizState
+mkInitialState :: MissingCases -> NormalizedUri -> Module Resolved -> TC.Substitution -> Bool -> VizState
+mkInitialState cases uri mod' subst simp = MkVizState
   { moduleUri = uri
   , module' = mod'
   , substitution = subst
@@ -154,6 +163,7 @@ mkInitialState uri mod' subst simp = MkVizState
   , freshLeaves = 0
   , refusingDefs = Refusal.alwaysRefusing mod'
   , refusingAtoms = Map.empty
+  , missingCases = cases
   }
 
 ------------------------------------------------------
@@ -235,7 +245,7 @@ visualize :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution 
 visualize uri uriText version mod' subst simplify =
   case findVisualizableDecide mod' of
     Nothing -> Left InvalidProgramNoDecidesFound
-    Just decide -> fmap fst $ visualizeDecideWithState uri uriText version mod' subst simplify decide
+    Just decide -> fmap fst $ visualizeDecideWithState noMissingCases uri uriText version mod' subst simplify decide
 
 -- | Visualize a specific DECIDE by function name.
 -- Returns Nothing if the function is not found or not visualizable.
@@ -246,16 +256,28 @@ visualizeByName uri uriText version mod' subst simplify targetName =
 -- | Like 'visualizeByName' but also returns the 'VizState'
 -- (needed for query plan computation).
 visualizeByNameWithState :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
-visualizeByNameWithState uri uriText version mod' subst simplify targetName =
+visualizeByNameWithState = visualizeByNameWithStateAndCases noMissingCases
+
+-- | 'visualizeByName' with the cases the checker found missing from the module's
+-- CONSIDERs ('L4.Viz.MissingCases.missingCasesFrom' of its findings): each is a box
+-- that refuses. Without them such a rule is FALSE in the drawing where evaluation
+-- stops. The web editor draws and plans with them.
+visualizeByNameWithCases :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError RenderAsLadderInfo
+visualizeByNameWithCases cases uri uriText version mod' subst simplify targetName =
+  fmap fst $ visualizeByNameWithStateAndCases cases uri uriText version mod' subst simplify targetName
+
+-- | Like 'visualizeByNameWithCases' but also returns the 'VizState'.
+visualizeByNameWithStateAndCases :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
+visualizeByNameWithStateAndCases cases uri uriText version mod' subst simplify targetName =
   case findDecideByName mod' targetName of
     Nothing -> Left InvalidProgramNoDecidesFound
-    Just decide -> visualizeDecideWithState uri uriText version mod' subst simplify decide
+    Just decide -> visualizeDecideWithState cases uri uriText version mod' subst simplify decide
 
 -- | Internal: visualize a specific Decide, returning both the info and state.
-visualizeDecideWithState :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
-visualizeDecideWithState uri uriText version mod' subst simplify decide =
+visualizeDecideWithState :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
+visualizeDecideWithState cases uri uriText version mod' subst simplify decide =
   let initialEnv = MkVizEnv { localDecls = [] }
-      initialState = mkInitialState uri mod' subst simplify
+      initialState = mkInitialState cases uri mod' subst simplify
       verDocId = MkVersionedDocId uriText version
       (result, finalState) = (vizProgram verDocId decide).getViz initialEnv initialState
   in fmap (, finalState) result
@@ -289,7 +311,7 @@ findAllVisualizableDecides uri mod' subst =
     tryVisualize nuri sub d@(MkDecide _ _ (MkAppForm _ funResolved _ _) _body) =
       -- Try to actually visualize the decide - if it succeeds, it's visualizable
       let initialEnv = MkVizEnv { localDecls = [] }
-          initialState = mkInitialState nuri mod' sub False  -- simplify=False for checking
+          initialState = mkInitialState noMissingCases nuri mod' sub False  -- simplify=False for checking
           dummyVerDocId = MkVersionedDocId "" 0  -- Doesn't matter for checking
           (result, _) = (vizProgram dummyVerDocId d).getViz initialEnv initialState
       in case result of
@@ -387,7 +409,8 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
   -- input as the GIVEN does (or is @_@), is drawn as it always was.
   when (readsThrough && VizExpr.irExceeds Transform.clauseGroupLadderBudget vizBody) $
     throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
-  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody
+  refusing <- use #refusingAtoms
+  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody (VizExpr.refusalsIn vizBody refusing)
   where
     paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [VizExpr.Name]
     paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =
@@ -493,9 +516,10 @@ translateExpr shouldSimplify = top
 
       -- A refusal is drawn as an ordinary leaf, labelled with its own source
       -- (@REFUSE "…"@) so the picture says what it is. Explicit above the
-      -- wildcard because the wildcard would first try 'normaliseGuarded' on
-      -- it, and a refusal is not ladder STRUCTURE — it is a terminal.
-      Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg))
+      -- wildcard because the wildcard would first try 'guardedRows' on
+      -- it, and a refusal is not ladder STRUCTURE — it is a terminal. The answer
+      -- put in for a missing case is one too, labelled with its sentence.
+      Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg)) . labelled e
 
       App _ resolved [] -> do
         vid <- getFresh
@@ -508,7 +532,9 @@ translateExpr shouldSimplify = top
             -- every module numbers its own names from the same start, so an
             -- imported name can share an Int with one of this module's, and the
             -- planner would read the two as ONE variable. Such a leaf gets a fresh
-            -- id like any compound leaf. Mirrors 'LSP.L4.Viz.Ladder'.
+            -- id like any compound leaf. Mirrors 'LSP.L4.Viz.Ladder', but for one
+            -- thing: this drawing is given its own module only, so an imported
+            -- name that always refuses (@TBD@) is not marked as one here.
             | u.moduleUri /= thisModule -> leafFromExpr e
           _ -> varLeaf vid vname resolved
 
@@ -523,9 +549,12 @@ translateExpr shouldSimplify = top
       -- A first-match guarded chain over BOOLEAN bodies -- @IF-THEN-ELSE@, @BRANCH@,
       -- @CONSIDER@ -- is ladder structure, not a leaf. See "L4.Viz.GuardedRows".
       -- Every bail-out lands on 'leafFromExpr', i.e. the pre-existing behaviour.
+      -- A case that a CONSIDER misses is a row of its own, if the caller gave them
+      -- ('missingCases').
       _ -> do
         isBool <- hasBooleanType (getAnno e)
-        case normaliseGuarded e of
+        cases <- use #missingCases
+        case guardedRows cases e of
           Just rows
             | isBool
             , not (any (hasEffectfulNode . fst) rows.grRows) ->
@@ -620,6 +649,59 @@ refusingLeaf reason leaf = do
     (Just r, VizExpr.UBoolVar _ nm _ _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
     _ -> pure ()
   pure leaf
+
+-- | A DECIDE's head as written, its arguments in place (@a `is before` b@),
+-- on one line; 'Nothing' when it cannot be read back.
+--
+-- The type checker puts a mixfix head's name first and its arguments after
+-- it, so the head is printed word by word, each word where the source has it.
+-- An input the head does not write (only the GIVEN names it) follows the
+-- name as a call would give it: @`is eligible` OF applicant@.
+decideHead :: AppForm Resolved -> Maybe Text
+decideHead form@(MkAppForm _ _ ns _) =
+  headWith form [maybe (mkPrettyVizName r).label snd (writtenAt r) | r <- ns]
+
+-- | The head of the rule, as 'decideHead' reads it back, with these texts in
+-- its parameters' places. A head that writes its inputs after OF
+-- (@`may borrow` OF member@) keeps the OF.
+headWith :: AppForm Resolved -> [Text] -> Maybe Text
+headWith form@(MkAppForm _ n ns _) texts = do
+  guard (length texts == length ns)
+  nameWords <- writtenWords n
+  let name = Text.unwords (map snd nameWords)
+      args = zip (map writtenAt ns) texts
+      inPlace = nameWords <> [(pos, t) | (Just (pos, _), t) <- args]
+      written = [t | (Just _, t) <- args]
+      unwritten = [t | (Nothing, t) <- args]
+      shown = Text.unwords (map snd (List.sortOn fst inPlace))
+      withOf = maybe False ((Text.isPrefixOf (name <> " OF ")) . snd) (writtenAt form)
+  pure $ case () of
+    _ | withOf -> name <> " OF " <> Text.intercalate ", " (written <> unwritten)
+      | null unwritten -> shown
+      | otherwise -> shown <> " OF " <> Text.intercalate ", " unwritten
+
+-- | Each word of a name where the source has it, and its text. A mixfix
+-- rule's name is all its keywords, the first visible and the others hidden
+-- ('L4.TypeCheck.namedByKeywordNames'), so that a head reads back with its
+-- inputs between them: @a `scaled` b `shifted` c@.
+writtenWords :: Resolved -> Maybe [(SrcPos, Text)]
+writtenWords r = case wordGroups (getAnno n).payload of
+  [_] -> pure <$> writtenAt r
+  groups -> traverse (\ g -> writtenAt (overAnno (set #payload (map visible g)) n)) groups
+  where
+    n = getActual r
+    -- A new word at each cluster of a name's token; anything else (an
+    -- annotation of the word) goes with the word before it.
+    wordGroups = List.groupBy (\ _ el -> not (isWord el))
+    isWord = \ case
+      AnnoCsn _ c -> not (null c.payload.tokens) && all (isName . (.payload)) c.payload.tokens
+      AnnoHole _ -> False
+    isName = \ case
+      TIdentifiers _ -> True
+      _ -> False
+    visible = \ case
+      AnnoCsn rng c -> AnnoCsn rng (set (#payload % #visibility) Visible c)
+      el -> el
 
 -- | Where the source has this, and its text on one line; 'Nothing' when it
 -- cannot be read back, or has a comment in it ('commentOpeners'): the text of

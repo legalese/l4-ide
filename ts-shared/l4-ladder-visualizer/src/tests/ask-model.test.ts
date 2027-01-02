@@ -211,6 +211,38 @@ describe('AskModel', () => {
     expect(asked(m).label).toBe("loan's the book is rare")
   })
 
+  it('asks a call of elem in the words the decision graph has for it', async () => {
+    const phrase = {
+      member: "applicant's `nationality`",
+      words: 'is one of',
+      list: '`ASEAN founders`',
+      items: ['Indonesia', 'Malaysia', '`The Philippines`'],
+    }
+    const box: WireQuestion = {
+      kind: 'box',
+      atomId: 'atom-elem',
+      label: "elem OF (applicant's nationality), `ASEAN founders`",
+      phrase,
+    }
+    const { backend, calls } = backendOf((_, answers) => ({
+      determined: answers['atom-elem'] ?? null,
+      value: null,
+      next: box,
+      open: [box],
+      settled: {},
+    }))
+    const m = new AskModel(backend)
+    await m.refresh()
+    expect(asked(m)).toMatchObject({
+      kind: 'box',
+      label:
+        "applicant's nationality is one of ASEAN founders (Indonesia, Malaysia, The Philippines)",
+    })
+    await m.answer(true)
+    expect(calls.at(-1)!.answers).toEqual({ 'atom-elem': true })
+    expect(m.state).toEqual({ kind: 'decided', holds: true })
+  })
+
   it('sends the answers to a box and to a CONSIDER by atomId', async () => {
     const box: WireQuestion = {
       kind: 'box',

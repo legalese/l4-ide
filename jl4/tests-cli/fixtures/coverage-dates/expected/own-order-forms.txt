@@ -62,8 +62,8 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-order-forms.l4
       d = 31 December 2023  F  gives FALSE
       d = 1 January 2024    T  gives TRUE
     the edge of c3, at e = 29 February 2024
-      d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
 
   `at most, a function that a LET binds`  21:1  8 buckets: 6 witnessed, 2 impossible
     c1  d AT MOST e  26:6
@@ -126,8 +126,8 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-order-forms.l4
     the edge of c2, at e = 15 January 2025
       d = 31 December 2025  T  gives TRUE
       d = 1 January 2026    F  gives FALSE
-    the edge of c3, at e = 29 February 2024
-      d = 31 December 2025  T  gives FALSE
+    the edge of c3, at e = 15 January 2025
+      d = 31 December 2025  T  gives TRUE
       d = 1 January 2026    F  gives FALSE
 
   `before, a top-level function value`  33:1  8 buckets: 6 witnessed, 0 impossible, 2 undecided
@@ -192,8 +192,8 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-order-forms.l4
       d = 31 December 2023  F  gives FALSE
       d = 1 January 2024    T  gives TRUE
     the edge of c3, at e = 29 February 2024
-      d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
     a combination with – may be missing: where a condition has a value could not be worked out in full
     that depends on:
     - no solver can work out `__LT__` without all its inputs in `before, a top-level function value`  37:3
@@ -260,8 +260,8 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-order-forms.l4
     the edge of c2, at e = 15 January 2025
       d = 31 December 2025  T  gives TRUE
       d = 1 January 2026    F  gives FALSE
-    the edge of c3, at e = 29 February 2024
-      d = 31 December 2025  T  gives FALSE
+    the edge of c3, at e = 15 January 2025
+      d = 31 December 2025  T  gives TRUE
       d = 1 January 2026    F  gives FALSE
 
   4 decisions covered: 32 buckets, 24 witnessed, 6 impossible, 2 undecided, 1 with a combination that may be missing

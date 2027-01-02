@@ -27,7 +27,7 @@ import qualified L4.Lexer as Lexer
 import L4.Names (isSynthesisedAnno)
 import L4.Parser.SrcSpan
 import L4.Print
-import L4.Refusal (PlanDecline, planDecline)
+import L4.Refusal (PlanDecline, alwaysRefusingGiven, planDecline)
 import qualified L4.SmartPunctuation as SP
 import L4.Syntax
 import L4.TypeCheck
@@ -35,8 +35,10 @@ import qualified L4.Evaluate.ValueLazy   as EL
 import qualified L4.EvaluateLazy         as EL
 import qualified L4.EvaluateLazy.Machine as EL
 import qualified L4.Utils.IntervalMap as IV
+import L4.Viz.MissingCases (missingCasesFrom)
 import LSP.Core.PositionMapping
 import LSP.Core.Shake
+import LSP.L4.Analysis.Load (contractRules)
 import LSP.L4.Rules
 
 import qualified LSP.L4.Viz.Ladder as Ladder
@@ -220,14 +222,19 @@ decisionGraphCodeLenses verTextDocId typeCheck =
 
     -- Without simplification — simplification is a toggle inside the panel.
     lensTitle decide =
-      let cfg = Ladder.mkVizConfig verTextDocId typeCheck.module' typeCheck.substitution False
-      in case Ladder.doVisualize decide cfg of
-           Right _ -> Just "Decision graph"
-           Left (Ladder.ClauseGroupTooLarge budget) ->
-             Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
-           Left (Ladder.ClauseGroupTooLong _) ->
-             Just "No decision graph: these clauses are too long to draw"
-           Left _ -> Nothing
+      case Ladder.doVisualize decide cfg of
+        Right _ -> Just "Decision graph"
+        Left (Ladder.ClauseGroupTooLarge budget) ->
+          Just ("No decision graph: these clauses would draw more than " <> Text.pack (show budget) <> " boxes")
+        Left (Ladder.ClauseGroupTooLong _) ->
+          Just "No decision graph: these clauses are too long to draw"
+        Left _ -> Nothing
+
+    -- With the missing cases, which take boxes, so that the lens and the drawing agree
+    -- on what is too large. Made once for the module, not once for each rule.
+    cfg =
+      Ladder.withMissingCases (missingCasesFrom typeCheck.infos) $
+        Ladder.mkVizConfig verTextDocId typeCheck.module' typeCheck.substitution False
 
     decideToCodeLens decide =
       case (rangeOfNode decide, lensTitle decide) of
@@ -255,6 +262,34 @@ stateGraphCodeLenses verTextDocId typeCheck =
       , _data_ = Nothing
       }
 
+-- | The duty tree's lens: "Duty tree" above every top-level rule that returns a
+-- contract ("LSP.L4.DutyTree"). It stands beside "Show state graph", and also
+-- above a rule whose contract has a form that the tree does not show: clicking it
+-- says which.
+dutyTreeCodeLenses :: VersionedTextDocumentIdentifier -> TypeCheckResult -> [CodeLens]
+dutyTreeCodeLenses verTextDocId typeCheck = foldTopLevelDecides toLens typeCheck.module'
+  where
+    contracts = contractRules typeCheck
+    toLens decide@(MkDecide _ _ (MkAppForm _ name _ _) _) =
+      [ dutyTreeLens verTextDocId node.start (Just (prettyLayout (getActual name))) Nothing
+      | Set.member (getUnique name) contracts, Just node <- [rangeOfNode decide] ]
+
+-- | "Duty tree", above a rule or a @#TRACE@: command @l4.dutyTree@, arguments
+-- the document and what @l4/dutyTree@ is asked for, the rule's name and line,
+-- or the place of the @#TRACE@ among the file's.
+dutyTreeLens :: VersionedTextDocumentIdentifier -> SrcPos -> Maybe Text -> Maybe Int -> CodeLens
+dutyTreeLens verTextDocId srcPos rule place = CodeLens
+  { _command = Just Command
+    { _title = "Duty tree"
+    , _command = "l4.dutyTree"
+    , _arguments = Just
+        [ Aeson.toJSON verTextDocId
+        , Aeson.object (catMaybes [("rule" Aeson..=) <$> rule, ("line" Aeson..= srcPos.line) <$ rule, ("trace" Aeson..=) <$> place]) ]
+    }
+  , _range = pointRange $ srcPosToPosition srcPos
+  , _data_ = Nothing
+  }
+
 -- | Serve a click on the state-graph lens: the DOT for the @DECIDE@ starting
 -- at the given position, as @{ "name": …, "dot": … }@.
 stateGraphAtPos
@@ -275,6 +310,13 @@ stateGraphAtPos mtcRes verTextDocId srcPos = do
 -- ----------------------------------------------------------------------------
 -- Ladder visualisation
 -- ----------------------------------------------------------------------------
+
+-- | The configuration the editor draws a rule of this file with, before what
+-- one client asks for ('VisualiseOptions'): the rules of its imports are known,
+-- and a call of @elem@ says its phrase.
+vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
+vizConfigOf verTextDocId tcRes simp = Ladder.withMemberPhrases $
+  withCheck tcRes (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
 
 {- | What a client may ask of one @l4.visualize@ render, beyond the decision and
 the simplify flag.
@@ -367,7 +409,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
           -- ('VisualiseOptions'). Auto-refresh and l4/inlineExprs inherit
           -- this config, the choice included, and with it that a call of
           -- @elem@ says its phrase.
-          let baseConfig = Ladder.withMemberPhrases $ Ladder.withDependencies (dependencyModules tcRes) (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
+          let baseConfig = vizConfigOf verTextDocId tcRes simp
               vizConfig
                 | opts.expandCalls = Ladder.withCallExpansions baseConfig
                 | otherwise = baseConfig
@@ -463,9 +505,9 @@ module it imports. Decided when the graph is drawn and kept with it
 drawn last, the plan and the decline alike.
 
 QUESTIONS, option A, accepted by Meng 2026-12-26: no question list for such a
-rule, and the answer says why. So the plan that 'queryPlanForRecent' builds
-never meets a leaf evaluation can only refuse at: such a leaf is a @REFUSE@ the
-rule's reasons hold.
+rule, and the answer says why. So the only leaf evaluation can only refuse at that
+the plan 'queryPlanForRecent' builds can meet is a case that a CONSIDER misses: a
+@REFUSE@ would be one of the rule's reasons.
 -}
 drawnDecline :: TypeCheckResult -> Decide Resolved -> Maybe PlanDecline
 drawnDecline tcRes = planDecline (ladderModule tcRes : map (.module') (transitiveDependencies tcRes))
@@ -482,12 +524,25 @@ newly-added DECIDE would not surface its inline affordance until a manual re-vis
 See smucclaw/l4-ide#557. -}
 updateVizConfig :: VersionedTextDocumentIdentifier -> TypeCheckResult -> RecentlyVisualised -> Ladder.VizConfig
 updateVizConfig verTxtDocId tcRes recentlyVisualised =
-  Ladder.withDependencies (dependencyModules tcRes) $
+  withCheck tcRes $
     Ladder.retargetVizConfig verTxtDocId (ladderModule tcRes) tcRes.substitution
       (Ladder.getVizConfig recentlyVisualised.vizState)
 
-{- | The modules a check reaches through IMPORT, for 'Ladder.withDependencies':
-what a ladder reads the items of a list named from another file from. A config
+{- | A config that knows what the check knows beside the module: the items of a list named
+from an imported module ('Ladder.withDependencies'), which definitions of those modules
+always refuse, as the prelude's @TBD@ does ('Ladder.withRefusingImports'), and the cases
+it found missing from the module's CONSIDERs ('Ladder.withMissingCases'). Every config that
+draws for the editor goes through here ('visualise', 'updateVizConfig'); the one behind the
+lens only asks whether a rule can be drawn, and needs the missing cases alone. -}
+withCheck :: TypeCheckResult -> Ladder.VizConfig -> Ladder.VizConfig
+withCheck tcRes =
+  Ladder.withMissingCases (missingCasesFrom tcRes.infos)
+    . Ladder.withRefusingImports (alwaysRefusingGiven Map.empty imports)
+    . Ladder.withDependencies imports
+  where
+    imports = dependencyModules tcRes
+
+{- | The modules a check reaches through IMPORT, for 'withCheck'. A config
 made for the editor ('visualise') has them from the check it is made for, and a
 refresh from a newer check has that check's, since 'Ladder.retargetVizConfig'
 drops the old ones. -}

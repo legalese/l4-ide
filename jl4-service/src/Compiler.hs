@@ -479,12 +479,15 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
               { Jl4.sharedModule = resolvedModule
               , Jl4.sharedEnvironment = env
               , Jl4.sharedEntityInfo = ei
+              , Jl4.sharedSubstitution = tcResult.substitution
               , Jl4.sharedModuleContext = moduleContext
               , Jl4.sharedImportEnv = importEnv
               , Jl4.sharedSource = content
               , Jl4.sharedAllDeclares = Map.elems allDeclares
               , Jl4.sharedUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
               , Jl4.sharedDeclineOf = planDecline (resolvedModule : map (.module') (Rules.transitiveDependencies tcResult))
+              , Jl4.sharedRefusingImports = Jl4.refusingImportsOf (map (.module') (Rules.transitiveDependencies tcResult))
+              , Jl4.sharedMissingCases = Jl4.missingCasesOf tcResult
               }
 
         fns <- forM exports $ \export -> do

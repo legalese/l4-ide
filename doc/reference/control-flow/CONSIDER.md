@@ -144,7 +144,17 @@ Either way it never gives a wrong answer: when it stops, it is asking for the in
 
 - **Redundant branches:** a branch that can never be reached, because the branches above it already match everything it could.
 
-The check knows every value of an enumeration declared in the same file, and `TRUE` and `FALSE`. A `CONSIDER` over an enumeration declared in an imported file gets no missing-branch warning.
+The check knows every value of an enumeration, and `TRUE` and `FALSE`.
+
+**What happens in a missing case:** L4 stops with an error, and the rule has no answer.
+The ladder diagram of a rule that answers yes or no says so: the cases that the check lists for a `CONSIDER` are a box behind the branches that did not match, such as `L4 has no answer for this case: Suspended`.
+A box names at most five cases, and then says `and others`; where the values have no end, as numbers have, it says `L4 has no answer for any other case`.
+The box is not a question, so nothing asks for an answer to it.
+In a case that reaches it, neither the diagram nor the [query plan](../query-planning/README.md) says yes or no.
+A missing case that the check does not report is not drawn, and there the diagram can say no where L4 stops: under `@nonexhaustive`, for instance, or after an `EXACTLY` that stops the check.
+The same goes for a rule written [as clauses](../functions/DECIDE.md#several-clauses), and for a `CONSIDER` in the condition of a row that answers `FALSE`, where no later row has another answer.
+Nor is one drawn where the `CONSIDER` is in a definition under `WHERE`, or in another rule that this one calls: the definition or the call is one box, which looks like a question, unless the editor draws the call open.
+A `CONSIDER` with a missing case and a branch that names a part of the value and answers no (`WHEN JUST x THEN FALSE`) is drawn as one box.
 
 **Numbers, text and dates:** a `NUMBER`, a `STRING` or a `DATE` has no end of values, so a `WHEN` with a number or a piece of text, even nested (`WHEN JUST 1`), matches one value, and a `CONSIDER` over such a scrutinee is complete only with an `OTHERWISE`, which the warning suggests.
 `EXACTLY` of a number, a piece of text or a value of an enumeration is read as that value; any other `EXACTLY` counts for nothing over a number, a piece of text or a date, and stops the check over any other type.

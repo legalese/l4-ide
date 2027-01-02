@@ -37,11 +37,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
                         m = Matter OF (Filing OF 31 January 2025, 100), 1 January 2024  gives FALSE
                         m = Matter OF (Filing OF 29 February 2000, 0), 1 March 1900  gives FALSE
     the edge of c1
-      m = Matter OF (Filing OF 15 January 2025, 0), 15 January 2025  T  gives FALSE
-      m = Matter OF (Filing OF 16 January 2025, 0), 15 January 2025  F  gives FALSE
+      m = Matter OF (Filing OF 29 February 2024, 101), 28 February 2024  F  gives FALSE
+      m = Matter OF (Filing OF 29 February 2024, 101), 29 February 2024  T  gives TRUE
     the edge of c2
-      m = Matter OF (Filing OF 15 January 2025, 100), 28 February 1900  F  gives FALSE
-      m = Matter OF (Filing OF 15 January 2025, 101), 28 February 1900  T  gives FALSE
+      m = Matter OF (Filing OF 29 February 2024, 100), 1 March 2024  F  gives FALSE
+      m = Matter OF (Filing OF 29 February 2024, 101), 1 March 2024  T  gives TRUE
 
   `late stage`  24:1  38 buckets: 6 witnessed, 32 impossible
     c1  s IS Open d  28:8
@@ -135,11 +135,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
       s = Open OF 31 December 2019  F  gives FALSE
       s = Open OF 1 January 2020    T  gives TRUE
     the edge of c4
-      s = Closed OF 1 January 2020, 0  T  gives FALSE
-      s = Closed OF 2 January 2020, 0  F  gives FALSE
+      s = Closed OF 1 January 2020, 4  T  gives TRUE
+      s = Closed OF 2 January 2020, 4  F  gives FALSE
     the edge of c5
-      s = Closed OF 29 February 2024, 3  F  gives FALSE
-      s = Closed OF 29 February 2024, 4  T  gives FALSE
+      s = Closed OF 1 January 2020, 3  F  gives FALSE
+      s = Closed OF 1 January 2020, 4  T  gives TRUE
 
   2 decisions covered: 42 buckets, 10 witnessed, 32 impossible
   solver: Z3 version $Z3_VERSION

@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, missingCasesOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -21,11 +21,12 @@ import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
 import L4.Names
 import L4.Parser.SrcSpan (SrcRange (..))
+import L4.Viz.MissingCases (MissingCases, missingCasesFrom, noMissingCases)
 import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
+import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment, Substitution)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TypeSynonym (substituteTypeParams)
 import L4.Utils.Ratio
@@ -48,7 +49,7 @@ import qualified Data.Map.Strict as StrictMap
 import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
-import L4.Refusal (PlanDecline, planDecline)
+import L4.Refusal (AlwaysRefusing, PlanDecline, alwaysRefusingGiven, planDecline)
 
 import Backend.Api
 import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
@@ -76,6 +77,12 @@ data CompiledModule = CompiledModule
   { compiledModule :: !(Module Resolved)
   , compiledEnvironment :: !Environment              -- ^ Typechecker environment (for type info)
   , compiledEntityInfo :: !EntityInfo
+  , compiledSubstitution :: !Substitution            -- ^ What the checker worked out for the types it had left
+                                                     -- open. The types recorded in 'compiledModule' still name
+                                                     -- those by number, so a reader of them needs this: without
+                                                     -- it a @BRANCH@ with a @REFUSE@ among its answers is not
+                                                     -- seen to be BOOLEAN, and the ladder draws it as one box.
+                                                     -- It is the entry module's own, and no import's.
   , compiledDecide :: !(Decide Resolved)
   , compiledImportEnv :: !EvalEnv.Environment        -- ^ Evaluator environment from imports
   , compiledAllDeclares :: ![Declare Resolved]       -- ^ DECLAREs from the entry file AND every transitively-imported file.
@@ -89,6 +96,15 @@ data CompiledModule = CompiledModule
                                                      -- worked out once, when it is compiled, from the entry module and
                                                      -- every module it imports. Only this result is kept: keeping the
                                                      -- modules would keep every import's check result alive.
+  , compiledRefusingImports :: !AlwaysRefusing       -- ^ The definitions of the imported modules that always refuse
+                                                     -- ('refusingImportsOf'), the prelude's @TBD@ among them, with the
+                                                     -- reason of each: the ladder marks a reference to one as a box that
+                                                     -- is not a question. One map for the file, shared by its functions.
+  , compiledMissingCases :: !MissingCases            -- ^ The cases the checker found missing from the CONSIDERs of the
+                                                     -- entry module: the ladder draws each as a box that is not a
+                                                     -- question, where it would say FALSE and evaluation stops. Shared,
+                                                     -- as the one above is. Nothing is stored: a deployment is compiled
+                                                     -- again from its source when the service starts.
   }
   deriving (Generic)
 
@@ -119,6 +135,8 @@ data SharedModuleContext = SharedModuleContext
   { sharedModule :: !(Module Resolved)
   , sharedEnvironment :: !Environment
   , sharedEntityInfo :: !EntityInfo
+  , sharedSubstitution :: !Substitution
+    -- ^ Of the entry module ('CompiledModule.compiledSubstitution').
   , sharedModuleContext :: !ModuleContext
   , sharedImportEnv :: !EvalEnv.Environment
   , sharedSource :: !Text
@@ -136,7 +154,21 @@ data SharedModuleContext = SharedModuleContext
     --   the file, and is not built again for each. Read only while each
     --   function is compiled, for 'CompiledModule.compiledDecline'; the shared
     --   context is not kept after compilation, and with it goes the index.
+  , sharedRefusingImports :: !AlwaysRefusing
+    -- ^ 'CompiledModule.compiledRefusingImports'.
+  , sharedMissingCases :: !MissingCases
+    -- ^ 'CompiledModule.compiledMissingCases'.
   }
+
+-- | The definitions of these modules, the ones a file imports, directly or not, that
+-- always refuse. Worked out in full, so that it does not keep the modules.
+refusingImportsOf :: [Module Resolved] -> AlwaysRefusing
+refusingImportsOf = force . alwaysRefusingGiven Map.empty
+
+-- | The cases the checker found missing from the CONSIDERs of the module it checked.
+-- Worked out in full, so that it does not keep the check's other findings.
+missingCasesOf :: Rules.TypeCheckResult -> MissingCases
+missingCasesOf tcRes = force (missingCasesFrom tcRes.infos)
 
 -- | Build shared context from an already-typechecked module.
 -- Call once per source file, then use 'buildCompiledFromShared' per function.
@@ -149,13 +181,15 @@ buildSharedContext
   -- ^ every module it imports, directly or not
   -> Environment
   -> EntityInfo
+  -> Substitution
   -> IO SharedModuleContext
-buildSharedContext filepath source moduleContext resolvedModule dependencies env entityInfo = do
+buildSharedContext filepath source moduleContext resolvedModule dependencies env entityInfo substitution = do
   importEnv <- buildImportEnvironment filepath source moduleContext entityInfo
   pure SharedModuleContext
     { sharedModule = resolvedModule
     , sharedEnvironment = env
     , sharedEntityInfo = entityInfo
+    , sharedSubstitution = substitution
     , sharedModuleContext = moduleContext
     , sharedImportEnv = importEnv
     , sharedSource = source
@@ -168,6 +202,10 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     -- in Compiler.hs gives them ('undeclaredNamesOf').
     , sharedUndeclared = Map.empty
     , sharedDeclineOf = planDecline (resolvedModule : dependencies)
+    , sharedRefusingImports = refusingImportsOf dependencies
+    -- This path has not the check's warnings; the bundle-compile path in
+    -- Compiler.hs gives them.
+    , sharedMissingCases = noMissingCases
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -180,11 +218,14 @@ buildCompiledFromShared shared funName = runExceptT $ do
     { compiledModule = shared.sharedModule
     , compiledEnvironment = shared.sharedEnvironment
     , compiledEntityInfo = shared.sharedEntityInfo
+    , compiledSubstitution = shared.sharedSubstitution
     , compiledDecide = decide
     , compiledImportEnv = shared.sharedImportEnv
     , compiledAllDeclares = shared.sharedAllDeclares
     , compiledUndeclared = shared.sharedUndeclared
     , compiledDecline = decline
+    , compiledRefusingImports = shared.sharedRefusingImports
+    , compiledMissingCases = shared.sharedMissingCases
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -402,6 +443,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     { compiledModule = tcRes.module'
     , compiledEnvironment = tcRes.environment
     , compiledEntityInfo = tcRes.entityInfo
+    , compiledSubstitution = tcRes.substitution
     , compiledDecide = decide
     , compiledImportEnv = importEnv
     , compiledAllDeclares = moduleDeclaresOnly tcRes.module'
@@ -409,6 +451,8 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     -- the bundle's session tells ('typecheckAndEvalBundle').
     , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
     , compiledDecline = decline
+    , compiledRefusingImports = refusingImportsOf (map (.module') (Rules.transitiveDependencies tcRes))
+    , compiledMissingCases = missingCasesOf tcRes
     }
  where
   evalErrorToText :: EvaluatorError -> Text

@@ -1203,6 +1203,15 @@ spec bin = describe "l4 prove" $ do
       [ (n, v) | n <- [36 .. 39] <> [41], let v = verdictOf n sout, v /= "refuted" ] `shouldBe` []
       unwords (rowFor 36 sout) `shouldSatisfy` ("NOW = 31 July 2012 " `isInfixOf`)
 
+    it "are not taken to be within one day, or without a leap second, where they are times" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", fixtureDir </> "prove" </> "time-outside-the-day.l4"])
+      [ verdictOf n sout | n <- [10 .. 12] <> [14, 15] <> [17 .. 21] <> [23, 25, 26] ]
+        `shouldBe` (replicate 3 "refuted" <> replicate 2 "unknown" <> replicate 5 "proved" <> ["refuted", "proved", "refuted"])
+      -- where only a leap second breaks the claim, that is said, and what to add
+      forM_ [14, 15] \n -> forM_ ["the solver takes a leap second at the end of ", "add that `TIME_SECOND` is `LESS THAN 60`"] \said ->
+        unwords (rowFor n sout) `shouldSatisfy` (said `isInfixOf`)
+      verdictOf 30 sout `shouldBe` "proved"
+
     it "are read off a moment that is given by the file's time zone, and off one of the rules by its own" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", momentsFixture])
       [ verdictOf n sout | n <- [36, 37, 42, 43, 44, 45, 49] ] `shouldBe` ["proved", "proved", "refuted", "refuted", "refuted", "refuted", "unknown"]

@@ -1,0 +1,47 @@
+-- Things that can grow: a CONSIDER with many missing branches, one whose
+-- branches name a MAYBE, which another check reads, a table of clauses, and a
+-- rule that calls itself.
+
+DECLARE Month IS ONE OF January, February, March, April, May, June, July, August, September, October, November, December
+
+DECLARE Period HAS
+  `the start` IS A Month
+  `the end` IS A Month
+
+GIVEN m IS A Month
+GIVETH A NUMBER
+`days in the month` MEANS
+  CONSIDER m
+  WHEN February THEN 28
+
+GIVEN m IS A MAYBE Month
+GIVETH A NUMBER
+`days if known` MEANS
+  CONSIDER m
+  WHEN JUST February THEN 28
+  WHEN NOTHING THEN 0
+
+-- 131 cases are missing: more clauses than are listed by default.
+GIVEN a IS A Month
+      b IS A Month
+GIVETH A NUMBER
+DECIDE `months between` January January IS 0
+DECIDE `months between` January February IS 1
+DECIDE `months between` February January IS 11
+DECIDE `months between` March April IS 1
+DECIDE `months between` April March IS 11
+DECIDE `months between` May June IS 1
+DECIDE `months between` June May IS 11
+DECIDE `months between` July August IS 1
+DECIDE `months between` August July IS 11
+DECIDE `months between` September October IS 1
+DECIDE `months between` October September IS 11
+DECIDE `months between` November December IS 1
+DECIDE `months between` December November IS 11
+
+@export default Counts down to nought
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down from` n MEANS IF n AT MOST 0 THEN 0 ELSE 1 + `count down from` (n - 1)
+
+#EVAL `count down from` 10000

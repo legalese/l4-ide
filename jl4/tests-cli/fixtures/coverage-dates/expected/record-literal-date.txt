@@ -58,9 +58,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record-literal-date.l4
                            claimed = 101, d = 31 December 2023, n = 0  gives FALSE
                            claimed = 2024, d = 31 December 2023, n = 0  gives FALSE
     –  the condition has no value there: it raises, REFUSEs, or is about what is not there
-    the edge of c1, at claimed = 101, n = 1
+    the edge of c1, at claimed = 0, n = 0
       d = 31 December 2023  F  gives FALSE
-      d = 1 January 2024    T  gives FALSE
+      d = 1 January 2024    T  gives an error: Division by zero in the operation: DIVIDED BY
     the edge of c2, at claimed = 101, d = 31 December 2023
       n = 1  F  gives FALSE
       n = 2  T  gives FALSE

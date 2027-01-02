@@ -71,7 +71,8 @@ ruleOf tc = case [ d | d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- go section, tex
 ideLadder :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Either T.Text V.FunDecl
 ideLadder = ideLadderWith False
 
--- | The same, simplified or not. @jl4-service@ simplifies the ladder it plans from.
+-- | The same, simplified or not. The reader of the editor's ladder can ask for it
+-- simplified; @jl4-service@ draws and plans the rule as it is written.
 ideLadderWith :: Bool -> VersionedTextDocumentIdentifier -> TypeCheckResult -> Either T.Text V.FunDecl
 ideLadderWith simplify verId tc =
   either (Left . Ladder.prettyPrintVizError) (Right . (.funDecl) . fst)

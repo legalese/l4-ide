@@ -196,6 +196,7 @@ data BatchOptions = BatchOptions
   , batchFixedNow       :: FixedNowOpt
   , batchPresumption    :: Presumption
   , batchLimits         :: EvalLimits
+  , batchMemory         :: Int -- ^ @--max-memory@
   }
 
 outputFormatReader :: ReadM OutputFormat
@@ -263,6 +264,7 @@ batchOptionsParser = BatchOptions
         <> help "soft (default): a MAYBE input a row leaves out is NOTHING, and a name that matches no input is warned of; hard: an input a row leaves out is missing, a name that matches no input is refused, and the row is an error naming each"
         )
   <*> evalLimitsParser
+  <*> maxMemoryOption
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -270,7 +272,8 @@ batchOptionsParser = BatchOptions
 
 batchCmd :: BatchOptions -> IO ()
 batchCmd opts = do
-  evalConfig0 <- withEvalLimits opts.batchLimits . (\ c -> c { readWholeAnswer = True }) =<< makeEvalConfig opts.batchFixedNow
+  evalConfig0 <- withMaxMemory opts.batchMemory (isJust opts.batchLimits.limitOpen)
+    <$> (withEvalLimits opts.batchLimits . (\ c -> c { readWholeAnswer = True }) =<< makeEvalConfig opts.batchFixedNow)
   -- T4: one switch for the whole evaluation. The JSON decoder reads it for
   -- every input and record field it fills; discharge reads it for a section
   -- binder (which batch supplies through the decoder anyway, see below).

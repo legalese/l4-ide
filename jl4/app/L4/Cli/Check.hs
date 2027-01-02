@@ -34,6 +34,8 @@ import L4.Cli.Common
 data CheckOptions = CheckOptions
   { checkFiles    :: NonEmpty FilePath
   , checkJsonOut  :: Bool
+  , checkMemory   :: Int
+    -- ^ @--max-memory@
   , checkFixedNow :: FixedNowOpt
   }
 
@@ -41,6 +43,7 @@ checkOptionsParser :: Parser CheckOptions
 checkOptionsParser = CheckOptions
   <$> filesParser "Path to the .l4 file to typecheck. Give several to check them in one run, which checks a module that several of them import once"
   <*> switch (long "json" <> help "Emit a JSON envelope instead of human text; with several files, one envelope a line")
+  <*> maxMemoryOption
   <*> fixedNowParser
 
 ----------------------------------------------------------------------------
@@ -49,7 +52,7 @@ checkOptionsParser = CheckOptions
 
 checkCmd :: CheckOptions -> IO ()
 checkCmd opts = do
-  evalConfig <- makeEvalConfig opts.checkFixedNow
+  evalConfig <- withMaxMemory opts.checkMemory False <$> makeEvalConfig opts.checkFixedNow
   case opts.checkFiles of
     file :| [] -> do
       run <- runOneshotWithDiagnostics evalConfig file checkFile

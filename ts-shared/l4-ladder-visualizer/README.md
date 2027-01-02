@@ -50,14 +50,19 @@ Click it, or press Enter or Space on it, to show the rest; a last row, _show few
 The picture is not fitted again when a list opens or shuts: it is moved to keep the list where it was on the screen.
 Hover text, the title of the answer's popover and the screen-reader label give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
 Under `NOT` the group sits inside the group with the small circle.
-The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
+The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note on what to say: the leaf keeps its label, its atom and its answers.
 A leaf without a `phrase` shows its label.
+The _Interview_'s question gives the phrase in the same way when the server sends one with the box it asks; `unstable`'s server does not.
 Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan has the call as it prints.
+
+A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.
 
 ## Using it
 
 - Click a box (or press Enter on it) to answer Yes, No or Not sure. A green wire runs as far
   as the answers carry; boxes that no longer matter fade.
+- A `REFUSE`, a rule that always refuses, a constant and plain words of the text are not
+  questions, so a click does nothing there.
 - Click a case chip to pick it. The other cases fold away.
 - Click a frame's name to fold the call to one box. Folded, it is answered as a whole, as
   the _Interview_ asks it; `+` on it opens it again.
@@ -83,6 +88,10 @@ jl4-lsp (l4.visualize)  →  FunDecl (@repo/viz-expr)
   (`leaf-node.svelte`, `chip-node.svelte`) and draws groups and wires in
   `look-layer.svelte`.
 - `ask/` is the _Interview_: the server's query plan picks the next question.
+- `duties/` is the _Duty tree_ of a contract rule, drawn from the server's `l4/dutyTree`.
+  When the server draws no tree, `duty-view.svelte` shows its sentence in the place of one.
+  Without a `#TRACE` the reader answers by hand (`decide.ts`), and what follows is said only of a contract that `known.ts` lists as one where it is always what `l4 run` gives.
+  A new kind of node does not compile until `known.ts` says which it is.
 - The tree, its decoding from the wire and its three-valued reading come from
   `@repo/ladder-core`.
 

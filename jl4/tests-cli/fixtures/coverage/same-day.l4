@@ -1,0 +1,57 @@
+-- Rules for which some days to count from have the same last day, and something
+-- else is not the same for all of them.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT time
+IMPORT datetime
+
+TIMEZONE IS "America/New_York"
+
+-- what the rule gives depends on the day of the notice, too
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`in time, and whether the notice came on the 31st` MEANS
+    IF   `the reply` AT MOST `add months` `the notice` 1
+    THEN IF DATE_DAY `the notice` EQUALS 31 THEN "in time, after the 31st" ELSE "in time"
+    ELSE "late"
+
+-- the 30th has no last day at all
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`within a month, but for the 30th` MEANS
+    IF   `the reply` AT MOST (IF DATE_DAY `the notice` EQUALS 30 THEN REFUSE "nothing is said of the 30th" ELSE `add months` `the notice` 1)
+    THEN "in time"
+    ELSE "late"
+
+-- the last day is the same for all, and the last hour is not
+GIVEN sent     IS A DATE
+      received IS A DATETIME
+GIVETH A STRING
+`within a month, by noon or by five` MEANS
+    IF   received AT MOST Datetime (`add months` sent 1) (IF DATE_DAY sent MODULO 2 EQUALS 0 THEN TIME_FROM_HMS 12 0 0 ELSE TIME_FROM_HMS 17 0 0) "America/New_York"
+    THEN "in time"
+    ELSE "late"
+
+-- what is sent in the afternoon has a day more, so nothing is said of the time
+-- between two moments
+GIVEN sent     IS A DATETIME
+      received IS A DATE
+GIVETH A STRING
+`within a month of the morning` MEANS
+    IF   received AT MOST `add months` (DATETIME_DATE sent) 1 PLUS (IF TIME_HOUR (DATETIME_TIME sent) LESS THAN 12 THEN 0 ELSE 1)
+    THEN "in time"
+    ELSE "late"
+
+-- days show it for the first condition, and for the second only another way to count
+GIVEN born      IS A DATE
+      `the day` IS A DATE
+GIVETH A STRING
+`of age, or with a pension` MEANS
+    IF   `the day` AT LEAST `add years` born 18
+    THEN IF   DATE_YEAR `the day` TIMES 12 PLUS DATE_MONTH `the day` AT LEAST DATE_YEAR (`add years` born 65) TIMES 12 PLUS DATE_MONTH (`add years` born 65)
+         THEN "pension"
+         ELSE "adult"
+    ELSE "minor"

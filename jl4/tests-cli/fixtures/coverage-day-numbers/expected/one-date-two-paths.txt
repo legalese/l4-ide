@@ -48,8 +48,8 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/one-date-two-paths.l4
       d = 31 December 2019  F  gives FALSE
       d = 1 January 2020    T  gives FALSE
     the edge of c4
-      d = 28 February -1  T  gives FALSE
-      d = 1 March -1      F  gives FALSE
+      d = 5 July 2020  T  gives TRUE
+      d = 6 July 2020  F  gives FALSE
 
   1 decision covered: 16 buckets, 8 witnessed, 8 impossible
   solver: Z3 version $Z3_VERSION

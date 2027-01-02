@@ -31,11 +31,23 @@
 -- @DATE_SERIAL@ or the @Day@ of the date library, is a number like any other
 -- here and is not found: whether such a number counts days or seconds cannot be
 -- read off it, and a sum that works out the right second is right.
+--
+-- A contract that reads the day is refused as well: @TODAY@, @NOW@,
+-- @CURRENTTIME@ or @RULES EFFECTIVE DATE@, which is today where no date is set
+-- for it, anywhere in it and not only in a limit (legalese/l4-ide#1707). A
+-- date set around the whole contract does not reach its limits, so it is no
+-- exception. An act that reads the day is refused when it is proposed
+-- ('dayReadBy').
+-- A kept contract is worked out from all its events again at every request, and
+-- these are then the day and the hour of the request and not of the act. So a
+-- payment that was in time was owed again a month later, and a ban that had been
+-- broken was in force again.
 module L4.Ledger.Calendar
   ( CalendarEdge (..)
   , Counts (..)
   , calendarEdges
   , calendarRefusal
+  , dayReadBy
   ) where
 
 import Base
@@ -68,8 +80,9 @@ data CalendarEdge = MkCalendarEdge
 
 -- | How a limit of time is counted by the calendar.
 data Counts
-  = ByPeriod -- ^ in days, weeks, months or years, from a day
-  | ByDay    -- ^ it names a day
+  = ByPeriod  -- ^ in days, weeks, months or years, from a day
+  | ByDay     -- ^ it names a day
+  | ByReading -- ^ it reads the day or the hour on which the contract is worked out
   deriving stock (Eq, Show)
 
 -- | A module as it is searched: its name when it is imported, its source, and
@@ -107,7 +120,7 @@ calendarEdges src r contract = go Set.empty [(Nothing, own, contract)]
     go seen ((who, s, e) : rest) =
       let new = nubOrd [ u | n <- toList e, let u = getUnique n, Set.notMember u seen, Map.member u rules ]
           next = [ (Just n, s', body) | u <- new, Just (n, s', body) <- [Map.lookup u rules] ]
-      in map (edgeOf who s) (edgesIn s e) <> go (Set.union seen (Set.fromList new)) (rest <> next)
+      in map (edgeOf who s) (edgesIn s e <> readingsIn e) <> go (Set.union seen (Set.fromList new)) (rest <> next)
 
     edgeOf who s (keyword, range, counts) = MkCalendarEdge
       { rule = who
@@ -154,6 +167,25 @@ edgesIn s = concatMap here . toListOf (cosmosOf (gplate @(Expr Resolved)))
       Just (TypeInfo t _) -> Just t
       _                   -> Nothing
 
+-- | Where an expression itself reads the day or the hour.
+readingsIn :: Expr Resolved -> [(Text, Maybe SrcRange, Counts)]
+readingsIn e =
+  [ ("", rangeOf (getActual n), ByReading)
+  | n <- readsTheDay e ]
+
+-- | The names in an expression that are another thing on another day.
+readsTheDay :: Expr Resolved -> [Resolved]
+readsTheDay e =
+  [ n | n <- toList e
+  , getUnique n `elem` [TCEnv.todaySerialUnique, TCEnv.nowSerialUnique, TCEnv.currentTimeUnique, TCEnv.rulesEffectiveDateUnique] ]
+
+-- | Why an act is not kept, when its own words read the day: it is replayed
+-- with every later request, and would then say another day.
+dayReadBy :: Expr Resolved -> Maybe Text
+dayReadBy event = case readsTheDay event of
+  [] -> Nothing
+  n : _ -> Just ("The act says " <> nameToText (getActual n) <> ", which would be another day whenever the contract is worked out again. Write the day itself, such as YMD 2027 6 1.")
+
 -- | The text a range covers, on one line. The end column of a range is the one
 -- after its last character.
 between :: Text -> SrcRange -> Text
@@ -173,15 +205,20 @@ calendarRefusal src r contract = case calendarEdges src r contract of
   [] -> Nothing
   e : more -> Just (Text.unwords
     [ place e <> " says " <> e.written <> case e.counts of
-        ByPeriod -> ", a period that is counted from a day."
-        ByDay    -> ", which names a day."
+        ByPeriod  -> ", a period that is counted from a day."
+        ByDay     -> ", which names a day."
+        ByReading -> ", which is the day or the hour on which the contract is worked out, and not that of an act."
     , case e.counts of
-        ByPeriod -> "The clock of a contract that is kept counts seconds from a number, and not days from a date, so the contract would stop there and take no more events."
-        ByDay    -> "The clock of a contract that is kept counts seconds from a number, and L4 does not say yet which day a second is on, so the day cannot be compared with it."
+        ByPeriod  -> "The clock of a contract that is kept counts seconds from a number, and not days from a date, so the contract would stop there and take no more events."
+        ByDay     -> "The clock of a contract that is kept counts seconds from a number, and L4 does not say yet which day a second is on, so the day cannot be compared with it."
+        ByReading -> "A contract that is kept is worked out from all its events again at every request, so what has already happened would change with the day."
     , also more <> case e.counts of
-        ByPeriod -> "Write the time in seconds, such as WITHIN 86400 for one day,"
-        ByDay    -> "Write the day as its seconds since the start of 1970, such as WITHIN 0 OF 3799958400 for a limit at the start of 1 June 2090 (UTC),"
-    , "or run the contract with l4 run, and a #TRACE that starts AT a date."
+        ByPeriod  -> "Write the time in seconds, such as WITHIN 86400 for one day,"
+        ByDay     -> "Write the day as its seconds since the start of 1970, such as WITHIN 0 OF 3799958400 for a limit at the start of 1 June 2090 (UTC),"
+        ByReading -> "Let the act say its day, such as pay HAS `paid on` IS A DATE, or give the day as an input when the contract is made,"
+    , case e.counts of
+        ByReading -> "or run the contract with l4 run."
+        _         -> "or run the contract with l4 run, and a #TRACE that starts AT a date."
     ])
   where
     place e = case e.rule of
@@ -190,5 +227,5 @@ calendarRefusal src r contract = case calendarEdges src r contract of
         <> maybe "line not known" (\ l -> "line " <> Text.pack (show l)) e.line <> ")"
     also more = case length more of
       0 -> ""
-      1 -> "One more place in the contract counts by the calendar. "
-      n -> Text.pack (show n) <> " more places in the contract count by the calendar. "
+      1 -> "One more place in the contract counts by the calendar or reads the day. "
+      n -> Text.pack (show n) <> " more places in the contract count by the calendar or read the day. "

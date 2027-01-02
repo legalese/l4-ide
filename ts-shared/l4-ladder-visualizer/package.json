@@ -32,6 +32,10 @@
       "types": "./dist/ontology/index.d.ts",
       "svelte": "./dist/ontology/index.js"
     },
+    "./duties": {
+      "types": "./dist/duties/index.d.ts",
+      "svelte": "./dist/duties/index.js"
+    },
     "./dist/style.css": "./dist/style.css"
   },
   "files": [

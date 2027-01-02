@@ -32,6 +32,7 @@ import qualified L4.Decision.QueryPlan as QP
 import qualified Language.LSP.Protocol.Types as LSP
 
 import L4.Syntax (RawName (..))
+import L4.Viz.MissingCases (noMissingCases)
 import qualified TestData as TD
 
 
@@ -338,7 +339,7 @@ lspCache fnName source = do
         { _uri = LSP.filePathToUri (show fnName <> ".l4")
         , _version = 1
         }
-      vizCfg = LadderViz.mkVizConfig verDocId cm.compiledModule Map.empty True
+      vizCfg = LadderViz.mkVizConfig verDocId cm.compiledModule cm.compiledSubstitution True
   case LadderViz.doVisualize cm.compiledDecide vizCfg of
     Left err -> fail ("doVisualize failed: " <> show (LadderViz.prettyPrintVizError err))
     Right (info, state) -> do
@@ -569,28 +570,25 @@ atomIdentityTests = do
     svcIds `shouldBe` List.sort (List.nub (ladderAtomIdsOf annotated))
 
 
--- | The ladder is built by distributing OR over AND to reach a normal form, so
--- its size is exponential in the width of a disjunction of conjunctions —
--- @(x0 AND x1) OR (x2 AND x3) OR …@ over 2n variables becomes 2^n clauses. Both
--- @\/query-plan@ and @\/ladder@ serialize the whole thing into their response,
--- and @\/ladder@ is an unauthenticated, CORS-open, prefetchable GET, so the
--- budget is the only thing standing between a 40-line L4 file and a response
--- that streams tens of megabytes for minutes while holding a concurrency slot.
+-- | A rule is drawn as it is written, so its ladder is mostly as large as its text,
+-- but each row of a @BRANCH@ is drawn with the conditions of the rows before it.
+-- Both @\/query-plan@ and @\/ladder@ serialize the whole thing into their response,
+-- and the budget bounds that.
 --
--- Measured on the service before the budget existed: 8 variables → 12 KB,
--- 16 → 366 KB, 32 → still streaming past 36 MB after five minutes.
---
--- The budget bounds the RESPONSE. It does not bound the build — 'doVisualize'
--- has already materialised the normal form by the time the budget can be
--- consulted — which is why @evalTimeout@ guards the build separately in
+-- The budget bounds the RESPONSE. It does not bound the build — 'doVisualize' has
+-- already materialised the drawing by the time the budget can be consulted — which
+-- is why @evalTimeout@ guards the build separately in
 -- 'DataPlane.requireDecisionQueryCache'. IntegrationSpec pins that half.
+--
+-- The decision diagram that a plan is read off has a budget of its own
+-- ('Service.planTooLarge'): it can be large for a rule whose ladder is small.
 ladderBudgetTests :: Spec
 ladderBudgetTests = do
   it "refuses a ladder past the budget, and says so" do
-    result <- serviceCacheEither defaultLadderNodeBudget "blowup" (dnfBlowupL4 32)
+    result <- serviceCacheEither defaultLadderNodeBudget "blowup" (TD.longBranchJL4 100)
     case result of
       Right _ -> expectationFailure
-        "expected the 32-variable DNF blow-up to be refused under the default budget"
+        "expected the ladder of a BRANCH of 100 rows to be refused under the default budget"
       Left err -> do
         errHTTPCode err `shouldBe` 400
         show (errBody err) `shouldSatisfy` ("nodes" `List.isInfixOf`)
@@ -601,12 +599,165 @@ ladderBudgetTests = do
     cache <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (dnfBlowupL4 8)
     (svcQP cache []).determined `shouldBe` Nothing
 
+  it "draws an IF inside a BRANCH as its rows, with a REFUSE among the answers, and not as one box" do
+    -- The type of such an IF is settled after it is checked, and only the checker's
+    -- substitution says that it is BOOLEAN ('compiledSubstitution').
+    cache <- serviceCache "inner" innerIfL4
+    let sent = Text.pack (show (Aeson.encode cache.ladderInfo))
+    sent `shouldSatisfy` ("not modelled" `Text.isInfixOf`)
+    sent `shouldNotSatisfy` ("THEN" `Text.isInfixOf`)
+    map (.reason) cache.ladderInfo.funDecl.refusals `shouldBe` ["not modelled"]
+
+  it "marks a name from an import that always refuses, and a name in the file for one, as boxes that are not questions" do
+    cache <- serviceCache "fee" importedRefusalL4
+    let marked = [(label, why) | r <- cache.ladderInfo.funDecl.refusals, (u, label) <- drawnNames cache.ladderInfo.funDecl.body, u == r.unique, let why = r.reason]
+    List.sort marked `shouldBe`
+      [ ("TBD", "TBD: this rule has not been written yet")
+      , ("waived", "TBD: this rule has not been written yet") ]
+    length cache.ladderInfo.funDecl.refusals `shouldBe` 2
+
+  -- Evaluation stops at a boat with an error, so the plan must not say FALSE there
+  -- (legalese/l4-ide#1641).
+  describe "a CONSIDER with a case missing" do
+    let noBoat = "L4 has no answer for this case: boat"
+        planned answers = do
+          cache <- serviceCache "is a home" missingCaseL4
+          let ids = ladderLeafIds cache.ladderInfo.funDecl.body
+          pure (svcQPNamed "is a home" cache [(i, v) | (label, v) <- answers, (l, i) <- ids, Text.filter (/= '`') l == label])
+        asked :: Service.QueryPlanResponse -> [Text]
+        asked r = List.sort [a.label | a <- r.stillNeeded]
+        isHouse = "k EQUALS house"
+        isFlat = "k EQUALS flat"
+    it "names the case on the ladder as a box that is no question" do
+      cache <- serviceCache "is a home" missingCaseL4
+      [(label, r.reason) | r <- cache.ladderInfo.funDecl.refusals, (u, label) <- drawnNames cache.ladderInfo.funDecl.body, u == r.unique]
+        `shouldBe` [(noBoat, noBoat)]
+    it "is not settled at the missing case, which it says, and nothing more is asked" do
+      for_ [[], [("t", True)], [("t", False)]] \t -> do
+        r <- planned ([(isHouse, False), (isFlat, False)] <> t)
+        r.determined `shouldBe` Nothing
+        asked r `shouldBe` []
+        map (.label) r.asks `shouldBe` []
+        map (.inputLabel) r.inputs `shouldBe` []
+        fmap (.reasons) r.refusal `shouldBe` Just [noBoat]
+    it "is settled as before on every other full set of answers" do
+      for_ [(True, False, True, True), (True, False, False, True), (False, True, True, True), (False, True, False, False)] \(house, flat, t, answer) -> do
+        r <- planned [(isHouse, house), (isFlat, flat), ("t", t)]
+        (r.determined, r.refusal) `shouldBe` (Just answer, Nothing)
+    it "asks for what decides between an answer and none" do
+      r0 <- planned []
+      (r0.determined, asked r0, r0.refusal) `shouldBe` (Nothing, [isFlat, isHouse, "t"], Nothing)
+      r1 <- planned [(isHouse, False), ("t", False)]
+      (r1.determined, asked r1) `shouldBe` (Nothing, [isFlat])
+    it "without the checker's findings says FALSE where evaluation stops" do
+      cm <- compile "is a home" missingCaseL4
+      cache <- runExceptT (Service.buildDecisionQueryCacheFromCompiled defaultLadderNodeBudget "is a home" cm {compiledMissingCases = noMissingCases} missingCaseL4)
+        >>= either (fail . show) pure
+      let r = svcQPNamed "is a home" cache [(i, False) | (_, i) <- ladderLeafIds cache.ladderInfo.funDecl.body]
+      r.determined `shouldBe` Just False
+
+  it "lists no refusal for a box that is not drawn" do
+    -- From the second row on every answer is FALSE, so nothing is drawn of them, their
+    -- guards included.
+    cache <- serviceCache "covered" undrawnRefusalL4
+    map snd (drawnNames cache.ladderInfo.funDecl.body) `shouldBe` ["a", "b"]
+    cache.ladderInfo.funDecl.refusals `shouldBe` []
+
+  it "draws a wide OR of ANDs as it is written, one box a condition, and plans it" do
+    -- Multiplied out this one has 2^32 clauses, and was refused (#1640).
+    cache <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (dnfBlowupL4 64)
+    length (ladderAtomIdsOf cache.ladderInfo) `shouldBe` 64
+    Service.planTooLarge cache `shouldBe` False
+    let plan = svcQPNamed "blowup" cache [("x6", True), ("x7", True)]
+    plan.determined `shouldBe` Just True
+    length (svcQPNamed "blowup" cache []).stillNeeded `shouldBe` 64
+
+  it "draws a rule whose decision diagram is past its budget, and says it has no plan" do
+    small <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (TD.badOrderJL4 6)
+    Service.planTooLarge small `shouldBe` False
+    large <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (TD.badOrderJL4 40)
+    length (ladderAtomIdsOf large.ladderInfo) `shouldBe` 120
+    Service.planTooLarge large `shouldBe` True
+
   it "the budget is a threshold, not a constant refusal" do
     -- Same source, two budgets, two answers — so the number is doing the work.
     tight <- serviceCacheEither 4 "blowup" (dnfBlowupL4 8)
     isLeft tight `shouldBe` True
     loose <- serviceCacheEither defaultLadderNodeBudget "blowup" (dnfBlowupL4 8)
     isRight loose `shouldBe` True
+
+-- | A rule with the prelude's placeholder in it, and with a rule of the file that only
+-- names that placeholder.
+importedRefusalL4 :: Text
+importedRefusalL4 =
+  Text.unlines
+    [ "IMPORT prelude"
+    , ""
+    , "GIVETH A BOOLEAN"
+    , "waived MEANS TBD"
+    , ""
+    , "@export fee"
+    , "GIVEN a IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE fee IF a AND (TBD OR waived)"
+    ]
+
+undrawnRefusalL4 :: Text
+undrawnRefusalL4 =
+  Text.unlines
+    [ "@export covered"
+    , "GIVEN a IS A BOOLEAN"
+    , "      b IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE covered IF"
+    , "  BRANCH"
+    , "    IF a THEN b"
+    , "    IF REFUSE \"not modelled\" THEN FALSE"
+    , "    OTHERWISE FALSE"
+    ]
+
+-- | A rule that says nothing of a boat.
+missingCaseL4 :: Text
+missingCaseL4 =
+  Text.unlines
+    [ "DECLARE Kind IS ONE OF house, flat, boat"
+    , ""
+    , "@export is a home"
+    , "GIVEN k IS A Kind"
+    , "      t IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE `is a home` k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t"
+    ]
+
+-- | The label and the atomId of every box of a ladder that is not a call.
+ladderLeafIds :: VizExpr.IRExpr -> [(Text, Text)]
+ladderLeafIds = \case
+  VizExpr.And _ xs -> concatMap ladderLeafIds xs
+  VizExpr.Or _ xs -> concatMap ladderLeafIds xs
+  VizExpr.Not _ x -> ladderLeafIds x
+  VizExpr.UBoolVar _ n _ _ atomId _ _ _ -> [(n.label, atomId)]
+  _ -> []
+
+-- | The unique and the label of every box that is not a constant or plain words.
+drawnNames :: VizExpr.IRExpr -> [(Int, Text)]
+drawnNames = \case
+  VizExpr.And _ xs -> concatMap drawnNames xs
+  VizExpr.Or _ xs -> concatMap drawnNames xs
+  VizExpr.Not _ x -> drawnNames x
+  VizExpr.Implies _ p q _ -> drawnNames p <> drawnNames q
+  VizExpr.App _ n xs _ _ -> (n.unique, n.label) : concatMap drawnNames xs
+  VizExpr.UBoolVar _ n _ _ _ _ _ _ -> [(n.unique, n.label)]
+  _ -> []
+
+innerIfL4 :: Text
+innerIfL4 =
+  [l4|
+@export
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE inner a b IF BRANCH IF a THEN (IF b THEN a ELSE (REFUSE "not modelled")) OTHERWISE b
+|]
 
 -- | @(x0 AND x1) OR (x2 AND x3) OR …@ over @n@ boolean parameters.
 dnfBlowupL4 :: Int -> Text

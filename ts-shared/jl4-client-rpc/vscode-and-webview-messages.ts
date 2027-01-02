@@ -1,4 +1,5 @@
 import type {
+  DutyTree,
   L4RpcRequestType,
   Ontology,
   L4RpcNotificationType,
@@ -116,6 +117,40 @@ export interface AskShowOnLadderMessage {
 
 export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
   method: 'askShowOnLadder',
+}
+
+/*************************************************************
+                      Duty tree
+**************************************************************/
+
+/** What the Duty tree tab shows, sent when it opens and after each edit: a tree, or why there
+ *  is none. */
+export interface DutyTreeInfo {
+  uri: string
+  /** The file's name, for the line of the #TRACE in the bar. */
+  file: string
+  tree: DutyTree | null
+  /** The server's sentence, when it drew no tree: shown in its place. */
+  why?: string
+  /** With no tree: the one on screen may stay, with `why` over it. */
+  keep?: boolean
+}
+
+/** What the tab shows once it is sent `next`. */
+export function dutyTreeAfter(
+  now: DutyTreeInfo | undefined,
+  next: DutyTreeInfo
+): DutyTreeInfo {
+  return now?.tree && !next.tree && next.keep ? { ...now, why: next.why } : next
+}
+
+export const ShowDutyTree: RequestType<DutyTreeInfo, RenderAsLadderResponse> = {
+  method: 'showDutyTree',
+}
+
+/** From the Duty tree tab: show this #TRACE of the contract. */
+export const DutyTreePick: NotificationType<{ uri: string; trace: number }> = {
+  method: 'dutyTreePick',
 }
 
 /*************************************************************

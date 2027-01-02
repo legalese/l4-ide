@@ -27,11 +27,18 @@ import type {
   Unique,
   VersionedDocId,
 } from '@repo/viz-expr'
-import { fromVizFunDecl, stopsFor, verdictFor } from '@repo/ladder-core'
+import {
+  fromVizFunDecl,
+  nodeValues,
+  stopsFor,
+  takesValue,
+  verdictFor,
+} from '@repo/ladder-core'
 import type {
   DecodedViz,
   FunDecl,
   IRExpr,
+  MemberPhrase,
   NodeId,
   Stop,
   UBoolValue,
@@ -50,18 +57,25 @@ import {
 } from '../eval/type.js'
 import type { Expr } from '../eval/type.js'
 import type { L4Connection } from '../l4-connection.js'
+import { displayLabel, oneSpace } from './one-space.js'
 
 /** Which elicitation cue a box should wear. */
 export type ElicitationMark = 'next' | 'needed'
 
-/** A label as the editor shows it: the backticks that quote L4 names go, and a label written
- *  over several lines is shown on one. */
-export function displayLabel(label: string): string {
-  return label.replace(/`/g, '').replace(/\s+/g, ' ').trim()
+export { displayLabel }
+
+/** What a call of `elem` says, its words as `displayLabel` shows a label. */
+export function displayPhrase(p: MemberPhrase): MemberPhrase {
+  return {
+    member: displayLabel(p.member),
+    words: displayLabel(p.words),
+    ...(p.list !== undefined ? { list: displayLabel(p.list) } : {}),
+    ...(p.items ? { items: p.items.map(displayLabel) } : {}),
+  }
 }
 
 /** The decoded tree with every label as the editor shows it; ids unchanged. */
-function forDisplay(fn: FunDecl): FunDecl {
+export function forDisplay(fn: FunDecl): FunDecl {
   const go = (e: IRExpr): IRExpr => {
     switch (e.$type) {
       case 'And':
@@ -94,21 +108,8 @@ function forDisplay(fn: FunDecl): FunDecl {
         return {
           ...e,
           label: displayLabel(e.label),
-          // A call of `elem` says its words as the label does, without the backticks.
           ...('phrase' in e && e.phrase
-            ? {
-                phrase: {
-                  ...e.phrase,
-                  member: displayLabel(e.phrase.member),
-                  words: displayLabel(e.phrase.words),
-                  ...(e.phrase.list !== undefined
-                    ? { list: displayLabel(e.phrase.list) }
-                    : {}),
-                  ...(e.phrase.items
-                    ? { items: e.phrase.items.map(displayLabel) }
-                    : {}),
-                },
-              }
+            ? { phrase: displayPhrase(e.phrase) }
             : {}),
           ...(e.chipCase
             ? {
@@ -125,18 +126,15 @@ function forDisplay(fn: FunDecl): FunDecl {
   return { ...fn, name: displayLabel(fn.name), body: go(fn.body) }
 }
 
-/** Spaces and line breaks run together: a head written over several lines is shown on one. */
-const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
-
 /**
  * The rule's head as the bar shows it: as written, backticks and all, its arguments in place
  * (`` a `is before` b ``), or from its name and inputs when the server does not send it.
  */
 function headOf(fn: VizFunDecl): string {
-  if (fn.head) return oneLine(fn.head)
-  const name = oneLine(fn.name.label)
+  if (fn.head) return oneSpace(fn.head)
+  const name = oneSpace(fn.name.label)
   return fn.params.length
-    ? `${name} OF ${fn.params.map((p) => oneLine(p.label)).join(', ')}`
+    ? `${name} OF ${fn.params.map((p) => oneSpace(p.label)).join(', ')}`
     : name
 }
 
@@ -196,9 +194,7 @@ function openCalls(
     case 'App':
       if (e.expansion) {
         out.set(e.id.id, {
-          name: (e.$type === 'App' ? e.fnName : e.name).label
-            .replace(/\s+/g, ' ')
-            .trim(),
+          name: oneSpace((e.$type === 'App' ? e.fnName : e.name).label),
           atomId: e.atomId,
         })
         openCalls(e.expansion, out)
@@ -267,10 +263,22 @@ export class LadderModel {
   /** The calls drawn open, by node, with their atomIds: folded, one is answered as a whole,
    *  as the query planner asks it. */
   readonly #openedAtomByNode = new Map<NodeId, string>()
+  /** The uniques of the leaves that evaluation can only refuse at
+   *  (`FunDecl.refusals`): no answer is taken for one, wherever it comes from. */
+  readonly #refusing: ReadonlySet<Unique>
+  /** The boxes that take no answer (`takesValue`), and the ones that are evaluated as they
+   *  stand: every leaf, whose value does not derive from others. */
+  readonly #takesNone = new Set<NodeId>()
+  readonly #leaves = new Set<NodeId>()
 
   constructor(funDecl: VizFunDecl, deps: LadderModelDeps) {
     this.decoded = fromVizFunDecl(funDecl, { calls: 'expand' })
     this.drawn = forDisplay(this.decoded.fn)
+    this.#refusing = new Set((funDecl.refusals ?? []).map((r) => r.unique))
+    for (const n of nodesOf(this.decoded.fn.body)) {
+      if (!takesValue(n)) this.#takesNone.add(n.id)
+      if (n.$type === 'UBoolVar' || n.$type === 'App') this.#leaves.add(n.id)
+    }
     this.head = headOf(funDecl)
     const calls = new Map<NodeId, string>()
     for (const [id, call] of openCalls(funDecl.body)) {
@@ -306,10 +314,12 @@ export class LadderModel {
     return this.decoded.considerOfChip.has(nodeId)
   }
 
-  /** Can the reader answer this box? (A case with no branch cannot be answered here.) A call
+  /** Can the reader answer this box? (A case with no branch cannot be answered here, nor a
+   *  constant, nor a box that evaluation can only refuse at.) A call
    *  box, or a call drawn open and folded, is answered as a whole, as the query planner asks
    *  it; a call drawn open is answered through its body. */
   canAnswer(nodeId: NodeId): boolean {
+    if (this.#takesNone.has(nodeId)) return false
     if (this.#openedAtomByNode.has(nodeId)) return this.#foldSet.has(nodeId)
     return (
       this.#uniquesOfProposition(nodeId).length > 0 ||
@@ -451,8 +461,8 @@ export class LadderModel {
   }
 
   /**
-   * The verdict, unless the rule is declined or evaluation may stop at a CONSIDER with no
-   * branch for the case: once it surely stops there is none, and while it may, a verdict the
+   * The verdict, unless the rule is declined or evaluation may stop, at a refusal or at a
+   * CONSIDER with no branch for the case: once it surely stops there is none, and while it may, a verdict the
    * picture settles is not settled.
    */
   get shownVerdict(): Verdict | undefined {
@@ -479,10 +489,17 @@ export class LadderModel {
       : undefined
   }
 
-  /** Whether evaluation stops at a CONSIDER with no branch for the case (`stopsFor`), read
-   *  off the values the picture draws. */
+  /** The reason evaluation refuses with, once it surely does on these answers. Undefined
+   *  while it may not, and for a declined rule. */
+  get refusesWith(): string | undefined {
+    if (this.#declined !== undefined) return undefined
+    return this.#stop().refusal?.reason
+  }
+
+  /** Whether evaluation stops before it has an answer (`stopsFor`), read off the values the
+   *  picture draws. */
   #stop(): Stop {
-    return stopsFor(this.decoded.fn, this.valuation, this.#answeredWhole())
+    return stopsFor(this.decoded.fn, this.#given(), this.#answeredWhole())
   }
 
   /** Seed the per-Unique assignment from the inline per-node values (the decoder's `valuation`).
@@ -545,6 +562,7 @@ export class LadderModel {
    *  The caller awaits `recompute()` afterwards. `App` leaves have no Unique (they eval on
    *  the backend), so a click on one is a no-op here; the evaluator asks for its value through `evalApp`. */
   cycleValue(nodeId: NodeId): boolean {
+    if (this.#takesNone.has(nodeId)) return false
     const uniques = this.#uniquesOfProposition(nodeId)
     if (uniques.length === 0) return false
     const current = this.#assignment.get(uniques[0]!) ?? toUBoolVal('UnknownV')
@@ -558,6 +576,7 @@ export class LadderModel {
    *  (`#uniquesOfProposition`); the evaluator then fans each binding out to every drawn
    *  position that Unique has (R2). */
   setValue(nodeId: NodeId, value: UBoolValue): boolean {
+    if (this.#takesNone.has(nodeId)) return false
     const uniques = this.#uniquesOfProposition(nodeId)
     const call = this.#callAtom(nodeId)
     if (
@@ -580,9 +599,11 @@ export class LadderModel {
    * reader something false about how `#assignment` is keyed.
    *
    * An unknown `Unique` is accepted rather than rejected: the assignment is dense over the
-   * atoms that exist, and a stray key simply never gets read.
+   * atoms that exist, and a stray key simply never gets read. One that evaluation can only
+   * refuse at takes no value.
    */
   setValueForUnique(unique: Unique, value: UBoolValue): void {
+    if (this.#refusing.has(unique)) return
     this.#assignment.set(unique, toUBoolVal(value))
   }
 
@@ -737,15 +758,25 @@ export class LadderModel {
 
   /* ------------------------------------------------------------------ readouts */
 
-  /** Positional T/F/U per node, projected from the eval result. `intermediate` is keyed by the
-   *  wire `IRId` object (`{ id }`), whose `.id` IS the ladder `NodeId` (`fromVizFunDecl` preserves
-   *  it) — so this is a value-type conversion plus an unwrap, not a lookup. Before the first
-   *  `recompute()`, falls back to the inline valuation the decoder lifted. */
+  /** Positional T/F/U per node, as the picture reads it: the leaves (and the calls answered
+   *  as a whole) from the evaluator, and every group by ladder-core's own rule
+   *  (`nodeValues`), so that a group where evaluation refuses has no value here either. Before
+   *  the first `recompute()`, the leaves have the inline values the decoder lifted. The
+   *  picture, the verdict and the lamp all read these, so the view draws them as they are. */
   get valuation(): Map<NodeId, UBoolValue> {
+    return nodeValues(this.decoded.fn.body, this.#given())
+  }
+
+  /** The values that do not derive from others. The evaluator's `intermediate` is keyed by the
+   *  wire `IRId` object (`{ id }`), whose `.id` IS the ladder `NodeId` (`fromVizFunDecl`
+   *  preserves it). */
+  #given(): Map<NodeId, UBoolValue> {
     if (!this.#evalResult) return new Map(this.decoded.valuation)
+    const whole = this.#answeredWhole()
     const out = new Map<NodeId, UBoolValue>()
     for (const [irId, val] of this.#evalResult.intermediate)
-      out.set(irId.id, toVEBoolValue(val))
+      if (this.#leaves.has(irId.id) || whole.has(irId.id))
+        out.set(irId.id, toVEBoolValue(val))
     return out
   }
 
@@ -761,7 +792,7 @@ export class LadderModel {
    * side.
    */
   get verdict(): Verdict {
-    return verdictFor(this.decoded.fn, this.valuation)
+    return verdictFor(this.decoded.fn, this.#given())
   }
 
   /** Which boxes to mark for elicitation, mapped from the analysis's Unique-space answer to
@@ -791,6 +822,18 @@ export class LadderModel {
    *  can still be `NotApplicable` (a vacuous TRUE), which is why the header reads `verdict`, not this. */
   get isDetermined(): boolean {
     return this.#analysis?.isDetermined ?? false
+  }
+}
+
+/** Every node of a ladder tree. */
+function* nodesOf(e: IRExpr): Generator<IRExpr> {
+  yield e
+  if (e.$type === 'And' || e.$type === 'Or')
+    for (const a of e.args) yield* nodesOf(a)
+  else if (e.$type === 'Not') yield* nodesOf(e.negand)
+  else if (e.$type === 'Implies') {
+    yield* nodesOf(e.scope)
+    yield* nodesOf(e.requirement)
   }
 }
 

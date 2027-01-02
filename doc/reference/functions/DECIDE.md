@@ -206,8 +206,9 @@ These clauses are too long to draw: written out as the CONSIDER they stand for, 
 A rule written as clauses is also refused when its picture would come to more than 300 boxes.
 Clauses that read as one `CONSIDER` are one box, however many rows they have, so this is reached by clauses that read as something else.
 One way is a first clause that gives an input a new name, such as `DECIDE rule m a b IS …` for a rule whose `GIVEN` calls its first input `n`: L4 reads that as a test of the input, with the clauses after it as the other answer, and draws its result, which can be long.
-The query plan reaches the limit sooner than the picture does, because the service simplifies the picture first, and an `OR` of `AND`s, rewritten as an `AND` of `OR`s, can grow far past its own size.
-An `OR` of six `AND`s of two inputs each, as the result of such a first clause, is drawn in VS Code, and its query plan is refused with this message:
+The query plan is made from the picture of the rule as it is written, so it is refused when that picture is.
+The simplified picture, which the decision graph can show in its place, reaches the limit sooner, because an `OR` of `AND`s, rewritten as an `AND` of `OR`s, can grow far past its own size.
+An `OR` of six `AND`s of two inputs each, as the result of such a first clause, is drawn and planned as it is written, and its simplified picture is refused with this message:
 
 ```
 These clauses would draw a ladder of more than 300 boxes, too many to show. Split the rule into smaller groups of clauses, or into named sub-rules.

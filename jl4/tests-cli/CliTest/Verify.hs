@@ -3,7 +3,7 @@
 -- report where it does not.
 module CliTest.Verify (spec, fixtures) where
 
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_, guard, unless)
 import Data.Aeson (Value (..))
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, sort)
@@ -719,6 +719,15 @@ spec bin = describe "l4 verify" $ do
         [ line | r <- arrayAt "results" env, Just value <- [stringAt "value" r], line <- take 1 (lines value) ]
           `shouldBe` expected
 
+  -- What a rule answers with a part of it, and without: a finding that the part
+  -- does nothing, which the tables do not have, would be false.
+  describe "the rules that need a part give what they say, with it and without" $
+    forM_ neededTable \(name, expected) ->
+      it (name <> ".l4") do
+        (_, env) <- jsonRun run ["run", "--json", verifyFixture name]
+        [ maybe "no answer" (concat . take 1 . lines) (guard (stringAt "kind" r == Just "value") *> stringAt "value" r) | r <- arrayAt "results" env ]
+          `shouldBe` expected
+
   reportSpec bin "verify" (verifyFixture "dead-branch") "l4 verify"
 
 -- | A finding without where it is, for two rules that say the same.
@@ -744,6 +753,7 @@ comparedFindingsTable =
   , ("never-answers", [])
   , ("one-of-two-uses", [])
   , ("refuses", [])
+  , ("time-outside-the-day", [("`is at hour 24`", "unsat"), ("`is at minute 60`", "unsat")])
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])
@@ -769,6 +779,12 @@ evaluatedTable =
   , ("rule-that-calls-itself", ["TRUE", "TRUE", "0", "TRUE"])
   , ("section-input-twice", ["FALSE", "FALSE", "TRUE", "TRUE"])
   , ("two-values-of-one-name", ["33", "33", "33", "1", "1", "TRUE", "TRUE"])
+  ]
+
+-- | The results of the files whose rules have a part that seems to do nothing.
+neededTable :: [(String, [String])]
+neededTable =
+  [ ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs
