@@ -233,11 +233,18 @@ The contract needs no `@export`: the `contract` a create request names is L4 sou
 An `@export` of a contract rule is refused ([An `@export` that cannot be sent](#an-export-that-cannot-be-sent)), so a deployment whose only `@export` is the contract is rejected; without the `@export` it is accepted, and the ledger runs the contract, if the deployment has one `.l4` file that no other imports (below).
 Long routes only.
 
-| Method | Endpoint                                          | Body                                                                                             | Answer                                                                         |
-| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `POST` | `/deployments/{id}/instances`                     | `instance`, `contract`                                                                           | `201` and row 1; `409` if the instance exists; `422` refused                   |
-| `POST` | `/deployments/{id}/instances/{instance}/events`   | `party`, `action`, `idempotencyKey`; optionally `decidedAgainst`, `strict`, `cells`, `claimedAt` | `200` and the row; `409` for a strict proposal whose cell moved; `422` refused |
-| `GET`  | `/deployments/{id}/instances/{instance}/position` |                                                                                                  | `200`: the head, the enabled set in the words of `l4 lts`, the next deadline   |
+| Method | Endpoint                                          | Body                                                                                             | Answer                                                                                                                                  |
+| ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/deployments/{id}/instances`                     | `instance`, `contract`                                                                           | `201` and row 1; `409` if the instance exists; `422` refused                                                                            |
+| `POST` | `/deployments/{id}/instances/{instance}/events`   | `party`, `action`, `idempotencyKey`; optionally `decidedAgainst`, `strict`, `cells`, `claimedAt` | `200` and the row, with `late` for a report that counts later than claimed; `409` for a strict proposal whose cell moved; `422` refused |
+| `GET`  | `/deployments/{id}/instances/{instance}/position` |                                                                                                  | `200`: the head, the enabled set in the words of `l4 lts`, the next deadline, and `late` where the contract has such a report           |
+
+An event may say when it happened (`claimedAt`), and counts then, but not before the last row: see [An act reported late](../doc/reference/regulative/ledger.md#an-act-reported-late) for `late`, which says how the contract would stand had it counted when claimed.
+An event that is `409` or `422`, or that the contract has no answer to, writes nothing.
+A missed deadline that was written before its event can stay behind where another request won the race for the next row, where the store failed or the service stopped in between, and where a limit stopped the request, which then writes those it had worked out.
+The reply, if there is one, lists them in `ticks`; send the event again with the same key and the same `claimedAt`, and it goes on from there.
+A `503` from a limit that has no `retry` had not worked out even one, and another try under the same limit gets no further, unless the service has just started: its first requests also check the libraries that the contract uses.
+Read the position before you do if the event is `strict`, which can then be a `409`, or leads to a `COMMIT`, which can then count at another time: see [Missed deadlines without their act](../doc/reference/regulative/ledger.md#silent).
 
 The position reads a deadline as `l4 lts` did before smucclaw/l4-ide#1107.
 One written as a name or as arithmetic (`` WITHIN `ten days` ``), which `l4 lts` now works out, is not counted in `nextDeadline` (which is `null` when it is the only deadline) until its obligation has seen an event, and so `deadlinePassed` does not reflect it: it stays `false` when this is the only deadline, however late the clock stands, because the reply says a deadline has passed only of a `nextDeadline` it has.
@@ -259,6 +266,23 @@ A contract with a limit that names a day (`BEFORE`, `AFTER`, `WITHIN n OF`, `AFT
 A contract that reads `TODAY`, `NOW`, `CURRENTTIME` or `` `RULES EFFECTIVE DATE` ``, itself or in a rule that it uses, is refused in the same way, because what has already happened would change with the day on which it is read (legalese/l4-ide#1707).
 The ledger clock is whole seconds since the Unix epoch, and what one unit of a contract's time is against wall time is not decided, so a contract written against another unit or epoch runs with every deadline shifted, and nothing says so.
 Each request runs under `--eval-timeout` and the ledger's own allocation limit, `--ledger-max-eval-memory-mb`.
+
+#### PostgreSQL: the column claimed_at
+
+The ledger keeps the time that an event claims in the column `claimed_at` of its table `ledger_rows`.
+A table that an earlier version made has no such column.
+The service adds it when it opens the store, which is at the first request that needs the ledger, and not when the service starts.
+Only the role that owns a table may add a column to it.
+So where the role in `--ledger-postgres-url` does not own `ledger_rows`, run this as its owner before you start the new version:
+
+```sql
+ALTER TABLE ledger_rows ADD COLUMN claimed_at TEXT;
+```
+
+Otherwise every request to a contract is a `503`, which says that the column could not be added; the service asks again at the next request, so it needs no restart once the column is there.
+An earlier version goes on working with the column in place.
+This was tried with the same statements in a PostgreSQL, and not through the service.
+With SQLite there is nothing to do.
 
 ### File Browsing
 

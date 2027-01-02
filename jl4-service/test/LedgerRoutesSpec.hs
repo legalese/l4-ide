@@ -38,7 +38,8 @@ module LedgerRoutesSpec
   , dinnersAtHead
   ) where
 
-import Control.Concurrent.MVar (readMVar)
+import Control.Concurrent.MVar (modifyMVar_, readMVar)
+import Control.Exception (throwIO)
 import Control.Concurrent.STM (newTVarIO)
 import Control.Monad (forM_)
 import qualified Codec.Archive.Zip as Zip
@@ -69,6 +70,7 @@ import Compiler (compileBundle, computeVersion)
 import Ledger (ledgerDeployment, validInstanceId)
 import Ledger.Service
 import Ledger.Store.Config (OpenedStore (..), ResolvedStore, resolveStoreConfig)
+import Ledger.Store.Sql (LedgerStoreError (..))
 import Ledger.Store.Sqlite (ledgerFileName)
 import Logging (newLogger)
 import Options (Options (..), buildOpts)
@@ -78,6 +80,8 @@ import IntegrationSpec (withFixedNow)
 import Types
 
 import L4.Ledger.Replay (Deployment (..))
+import L4.Ledger.Row (Row (..), RowEvent (..))
+import L4.Ledger.Store (LedgerStore (..))
 
 spec :: Spec
 spec = do
@@ -89,6 +93,7 @@ spec = do
     guardSpec dinner
     restartSpec dinner
     limitSpec dinner
+  lateReportSpec
   importedRuleSpec
   refusingGuardSpec
   partyGivenSpec
@@ -130,7 +135,8 @@ withService = withServiceArgs []
 
 -- | Which ledger the service runs: the one its options choose, none, or
 -- one over a store of the test's choosing.
-data LedgerChoice = DefaultLedger | NoLedger | LedgerAt ResolvedStore
+-- Or the one its options choose, with its opened store changed by the test.
+data LedgerChoice = DefaultLedger | NoLedger | LedgerAt ResolvedStore | LedgerChanged (OpenedStore -> OpenedStore)
 
 -- | 'withService' with more options than the store path.
 withServiceArgs :: [String] -> FilePath -> IORef Rational -> [(Text, Map FilePath Text)] -> (Service -> IO a) -> IO a
@@ -160,14 +166,19 @@ withEnvUsing choice args dir clockRef deployments act = do
   mLedger <- case choice of
     NoLedger -> pure Nothing
     LedgerAt resolved -> Just <$> newLedgerService opts resolved (readIORef clockRef)
-    DefaultLedger -> do
-      resolved <- either (fail . Text.unpack) pure (resolveStoreConfig opts.storePath opts.ledgerStore)
-      Just <$> newLedgerService opts resolved (readIORef clockRef)
+    DefaultLedger -> Just <$> chosen opts
+    LedgerChanged change -> do
+      ldg <- chosen opts
+      withOpenedStore ldg pure >>= either (fail . Text.unpack) \ o -> modifyMVar_ ldg.opened (const (pure (Just (change o))))
+      pure (Just ldg)
   r <- act (MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots mLedger)
   for_ mLedger \ ldg -> readMVar ldg.opened >>= traverse_' (.close)
   pure r
   where
     traverse_' f = maybe (pure ()) f
+    chosen opts = do
+      resolved <- either (fail . Text.unpack) pure (resolveStoreConfig opts.storePath opts.ledgerStore)
+      newLedgerService opts resolved (readIORef clockRef)
     register store logger (did, sources) = do
       -- a deployment already on disk (a restart) keeps its stored version
       existing <- BundleStore.listDeployments store
@@ -402,17 +413,208 @@ protocolSpec dinner = describe "the dinner protocol of §6, over HTTP, against t
         (_, p) <- position s "dinner" "evening"
         int "head" p `shouldBe` Just 3
 
-  it "lists the tick that a refused proposal followed: an instance at head 2 past its deadline, given an act that is not the contract's, answers 422 at head 3, and the tick is a row" do
+  it "writes no tick for a proposal it refuses: an instance at head 2 past its deadline, given an act that is not the contract's, answers 422 and stays at head 2" do
     withStoreDir "ledger-routes-late-refusal" \ dir -> do
       clk <- newIORef 0
       withService dir clk [("dinner", dinner)] \ s -> do
         _ <- at s 64800 (create s "dinner" "evening-late")
         _ <- at s 65100 (propose s "dinner" "evening-late" "l2" check)
         (code, r) <- at s 75700 (propose s "dinner" "evening-late" "l3" "`Alice sings`")
-        (code, str "result" r, field "applied" r, int "head" r) `shouldBe` (422, Just "refused", Just (Aeson.Bool False), Just 3)
-        tickRows r `shouldBe` [(Just 3, Just (Aeson.Number 75601))]
+        (code, str "result" r, field "applied" r, int "head" r) `shouldBe` (422, Just "refused", Just (Aeson.Bool False), Just 2)
+        field "ticks" r `shouldBe` Just (Aeson.toJSON ([] :: [Int]))
         (_, p) <- position s "dinner" "evening-late"
-        (int "head" p, field "terminal" p) `shouldBe` (Just 3, Just (Aeson.Bool True))
+        (int "head" p, field "terminal" p) `shouldBe` (Just 2, Just (Aeson.Bool False))
+        -- the act that is kept writes it
+        (_, k) <- at s 75700 (propose s "dinner" "evening-late" "l4" done)
+        (tickRows k, int "seq" k) `shouldBe` ([(Just 3, Just (Aeson.Number 75601))], Just 4)
+
+----------------------------------------------------------------------------
+-- An act that is reported after it was done (legalese/l4-ide#1631)
+----------------------------------------------------------------------------
+
+lateReportSpec :: Spec
+lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#1631)" do
+  small <- runIO loadSmallContracts
+  let -- create an instance with the clock at 0, and send each act at its time
+      run s contract acts = do
+        (made, _) <- at s 0 (request s "POST" "/deployments/small/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= (contract :: Text)])))
+        made `shouldBe` 201
+        mapM (tell s) acts
+      tell s (claimed, told, party, action) = at s told (request s "POST" "/deployments/small/instances/i/events"
+        (Just (Aeson.object (
+          [ "party" Aeson..= (party :: Text), "action" Aeson..= (action :: Text)
+          , "idempotencyKey" Aeson..= (party <> action <> Text.pack (show told)) ]
+          <> [ "claimedAt" Aeson..= (c :: Int) | Just c <- [claimed] ]))))
+      verdictOf (code, v) = (code, field "row" v >>= field "verdict", tickRows v, field "late" v)
+      discharging = Aeson.object ["kind" Aeson..= ("discharging" :: Text)]
+      advancing = Aeson.object ["kind" Aeson..= ("advancing" :: Text)]
+      withSmall = withSmallUsing DefaultLedger []
+      withSmallUsing choice args act = withStoreDir "ledger-routes-late" \ dir -> do
+        clk <- newIORef 0
+        withServiceUsing choice args dir clk [("small", small)] act
+
+  it "is no breach if it was done in time: Ann must buy within 4, buys on 1, and it is reported on 7" do
+    withSmall \ s -> do
+      [r] <- run s "duty" [(Just 1, 7, "Ann", "buy")]
+      verdictOf r `shouldBe` (200, Just discharging, [], Nothing)
+      fmap (\ row -> (field "at" row, field "txTime" row, field "claimedAt" row)) (field "row" (snd r))
+        `shouldBe` Just (Just (Aeson.Number 1), Just (Aeson.Number 7), Just (Aeson.Number 1))
+      (_, p) <- position s "small" "i"
+      (field "terminal" p, field "late" p) `shouldBe` (Just (Aeson.Bool True), Nothing)
+
+  it "is a breach if it was one: a ban broken on 1 and reported on 70 leaves the payment owed, and one broken on 0 and reported on 9 is Ann's breach and not Bob's" do
+    withSmall \ s -> do
+      [r] <- run s "banremedy" [(Just 1, 70, "Ann", "leave")]
+      verdictOf r `shouldBe` (200, Just advancing, [], Nothing)
+      (_, p) <- position s "small" "i"
+      (field "terminal" p, field "nextDeadline" p, field "deadlinePassed" p)
+        `shouldBe` (Just (Aeson.Bool False), Just (Aeson.Number 4), Just (Aeson.Bool True))
+    withSmall \ s -> do
+      [r] <- run s "ban" [(Just 0, 9, "Ann", "leave")]
+      verdictOf r `shouldBe` (200, Just (Aeson.object ["kind" Aeson..= ("breaching" :: Text), "party" Aeson..= ("Ann" :: Text)]), [], Nothing)
+
+  it "says so, in the reply and in every position after it, where another row came first: Ann buys on 2, Bob pays on 7, and her purchase is reported on 8" do
+    withSmall \ s -> do
+      [bob, ann] <- run s "`buy and pay`" [(Nothing, 7, "Bob", "pay 10"), (Just 2, 8, "Ann", "buy")]
+      (tickRows (snd bob), field "late" (snd bob)) `shouldBe` ([(Just 2, Just (Aeson.Number 6))], Nothing)
+      let times = ["claimedAt" Aeson..= (2 :: Int), "countedAt" Aeson..= (7 :: Int)]
+          standings =
+            [ "stands" Aeson..= Aeson.object ["standing" Aeson..= ("in breach" :: Text), "parties" Aeson..= ["Ann" :: Text]]
+            , "ifCountedWhenClaimed" Aeson..= Aeson.object ["standing" Aeson..= ("fulfilled" :: Text)] ]
+          inPosition = Just (Aeson.object (("rows" Aeson..= [Aeson.object (("seq" Aeson..= (4 :: Int)) : times)]) : standings))
+      (fst ann, int "seq" (snd ann), field "late" (snd ann)) `shouldBe` (200, Just 4, Just (Aeson.object (times <> standings)))
+      (_, p) <- position s "small" "i"
+      field "late" p `shouldBe` inPosition
+      -- the same report again gives the row again, and the mark is the position's to give
+      again <- tell s (Just 2, 8, "Ann", "buy")
+      (fst again, int "seq" (snd again), field "late" (snd again)) `shouldBe` (200, Just 4, Nothing)
+      -- a later event, in time by itself, has no mark of its own
+      bobAgain <- tell s (Nothing, 9, "Bob", "pay 10")
+      field "late" (snd bobAgain) `shouldBe` Nothing
+      (_, p') <- position s "small" "i"
+      field "late" p' `shouldBe` inPosition
+      -- an agent reads the same
+      (_, listed) <- request s "POST" "/deployments/small/.mcp" (Just (Aeson.object
+        [ "jsonrpc" Aeson..= ("2.0" :: Text), "id" Aeson..= (1 :: Int), "method" Aeson..= ("tools/call" :: Text)
+        , "params" Aeson..= Aeson.object ["name" Aeson..= ("what-may-I-do-now" :: Text), "arguments" Aeson..= Aeson.object ["instance" Aeson..= ("i" :: Text)]] ]))
+      Text.isInfixOf "ifCountedWhenClaimed" (Text.pack (show listed)) `shouldBe` True
+
+  it "keeps the event and says why where the other standing cannot be worked out" do
+    withSmall \ s -> do
+      [_, r] <- run s "`silent ban`" [(Nothing, 12, "Bob", "pay 10"), (Just 3, 13, "Ann", "leave")]
+      (fst r, field "applied" (snd r)) `shouldBe` (200, Just (Aeson.Bool True))
+      let other = field "late" (snd r) >>= field "ifCountedWhenClaimed"
+      (other >>= str "standing") `shouldBe` Just "not worked out"
+      (other >>= str "because") `shouldSatisfy` maybe False ("the text does not say what follows" `Text.isInfixOf`)
+
+  it "says who owes what where the contract is open both ways, as the position says it: late, Ann owes a fee; in time, Bob owes the price" do
+    withSmall \ s -> do
+      [_, r] <- run s "fee" [(Nothing, 5, "Cat", "leave"), (Just 2, 5, "Ann", "buy")]
+      (_, p) <- position s "small" "i"
+      let mark = field "late" (snd r)
+          owedIn which v = v >>= field which >>= field "owed"
+          owes which v = debts (owedIn which v)
+          debts = \ case
+            Just (Aeson.Array os) -> [ (str "party" o, str "action" o, int "dueBy" o) | o <- toList os ]
+            _ -> []
+      (mark >>= field "stands" >>= str "standing", mark >>= field "ifCountedWhenClaimed" >>= str "standing") `shouldBe` (Just "open", Just "open")
+      owes "stands" mark `shouldBe` [(Just "Ann", Just "pay OF 10", Just 94)]
+      owes "ifCountedWhenClaimed" mark `shouldBe` [(Just "Bob", Just "pay OF 100", Just 92)]
+      owes "stands" mark `shouldBe` debts (field "position" p >>= field "owed")
+      [ owedIn w (field "late" p) | w <- ["stands", "ifCountedWhenClaimed"] ] `shouldBe` [ owedIn w mark | w <- ["stands", "ifCountedWhenClaimed"] ]
+
+  it "gives a claim that lies before the clock's zero as a number" do
+    withSmall \ s -> do
+      [r] <- run s "duty" [(Just (-5), 1, "Ann", "buy")]
+      (field "row" (snd r) >>= field "claimedAt", field "late" (snd r) >>= field "claimedAt")
+        `shouldBe` (Just (Aeson.Number (-5)), Just (Aeson.Number (-5)))
+
+  it "says how the contract stands where a limit stops only the other standing" do
+    -- the record is written to when this contract begins, so each act that
+    -- counts at a time it claims is asked again whether it writes there: nine
+    -- replays, against four at most for an event, the position, or the first
+    -- half, so one of these limits, each half as much again, lies in between
+    let acts = [(Nothing, 10, "Cat", "leave"), (Just 1, 11, "Ann", "buy")] <> [ (Just t, fromIntegral t + 1, "Cat", "leave") | t <- [11 .. 17 :: Int] ]
+        under mb = withSmallUsing DefaultLedger ["--ledger-max-eval-memory-mb", show (mb :: Int)] \ s -> do
+          (made, _) <- at s 0 (request s "POST" "/deployments/small/instances"
+            (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`fee on the record`" :: Text)])))
+          kept <- if made == 201 then mapM (tell s) acts else pure []
+          (code, p) <- position s "small" "i"
+          let part which = field "late" p >>= field which
+          pure ( all ((== 200) . fst) kept && code == 200
+               , part "stands" >>= str "standing"
+               , part "ifCountedWhenClaimed" >>= str "standing"
+               , maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`) (part "ifCountedWhenClaimed" >>= str "because") )
+    answers <- mapM under [256, 384, 576, 864, 1296, 1944]
+    answers `shouldSatisfy` elem (True, Just "open", Just "not worked out", True)
+    -- with room enough, both are there
+    under 8192 `shouldReturn` (True, Just "open", Just "open", False)
+
+  it "lists the missed deadlines that went in before the store failed, and the same event goes in after them" do
+    refusing <- newIORef True
+    let failingOn o = MkOpenedStore {store = failing o.store, backend = o.backend, nonDurable = o.nonDurable, instancesOf = o.instancesOf, close = o.close, inHand = o.inHand}
+        failing st = MkLedgerStore {readRows = st.readRows, appendRow = \ k n row -> readIORef refusing >>= \ case
+          True | ActEvent _ _ <- row.event -> throwIO (LedgerStoreError "the disk is full")
+          _ -> st.appendRow k n row}
+    withSmallUsing (LedgerChanged failingOn) [] \ s -> do
+      [(code, r)] <- run s "both" [(Nothing, 5, "Bob", "pay 10")]
+      (code, field "applied" r, tickRows r) `shouldBe` (503, Just (Aeson.Bool False), [(Just 2, Just (Aeson.Number 4))])
+      str "because" r `shouldSatisfy` maybe False ("the disk is full" `Text.isInfixOf`)
+      writeIORef refusing False
+      (code', r') <- tell s (Nothing, 5, "Bob", "pay 10")
+      (code', int "seq" r', tickRows r') `shouldBe` (200, Just 3, [])
+
+  let -- rent that is due in every second, in a file that is as long as asked
+      rentFile rules = Map.fromList [("rent.l4", Text.unlines (rentRules <> concatMap charge [1 .. rules :: Int]))]
+      rentRules =
+        [ "IMPORT prelude", "", "DECLARE Person IS ONE OF Ann, Bob", "DECLARE Act IS ONE OF", "    `pay the rent`", "    `give notice`", ""
+        , "GIVETH A DEONTIC Person Act", "`rent` MEANS", "    PARTY Ann MUST `pay the rent` WITHIN 1", "    HENCE `rent`", "    LEST `rent`" ]
+      charge i = let n = Text.pack (show i) in
+        [ "", "GIVEN `the sum " <> n <> "` IS A NUMBER", "      `the rate " <> n <> "` IS A NUMBER", "      `it applies " <> n <> "` IS A BOOLEAN", "GIVETH A NUMBER"
+        , "`charge number " <> n <> "` MEANS", "    IF `it applies " <> n <> "` AND `the sum " <> n <> "` > " <> n
+        , "    THEN `the sum " <> n <> "` TIMES `the rate " <> n <> "` PLUS " <> n, "    ELSE `the sum " <> n <> "` MINUS `the rate " <> n <> "`", "" ]
+      -- the event of this second, sent again with the same key until it is
+      -- kept: every reply but the last is a 503 that lists some new ticks
+      untilKept mb rules second = withStoreDir "ledger-routes-many" \ dir -> do
+        clk <- newIORef 0
+        withServiceArgs ["--ledger-max-eval-memory-mb", show (mb :: Int)] dir clk [("rent", rentFile rules)] \ s -> do
+          (made, _) <- at s 0 (request s "POST" "/deployments/rent/instances"
+            (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`rent`" :: Text)])))
+          made `shouldBe` 201
+          let send n listed
+                | n > (40 :: Int) = fail "the event was not kept in 40 tries"
+                | otherwise = at s (fromIntegral (second + n)) (request s "POST" "/deployments/rent/instances/i/events" (Just (Aeson.object
+                    [ "party" Aeson..= ("Ann" :: Text), "action" Aeson..= ("`pay the rent`" :: Text), "idempotencyKey" Aeson..= ("k" :: Text), "claimedAt" Aeson..= (second :: Int) ]))) >>= \ case
+                      (200, r) -> pure (n, listed <> map fst (tickRows r), int "seq" r, field "row" r >>= field "at")
+                      (code, r) -> do
+                        (code, str "because" r, null (tickRows r)) `shouldSatisfy` \ (c, why, none) ->
+                          c == 503 && maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`) why && not none
+                        send (n + 1) (listed <> map fst (tickRows r))
+          send 1 []
+      through (tries, listed, seqNo, countsAt) second = do
+        tries `shouldSatisfy` (> 1)
+        (listed, seqNo, countsAt) `shouldBe` (map Just [2 .. second], Just (second + 1), Just (Aeson.Number (fromIntegral second)))
+
+  it "goes on from where a limit stopped it: 59 missed deadlines in a file of 262 lines, under 2048 MB" do
+    untilKept 2048 25 60 >>= (`through` 60)
+
+  it "goes on from where a limit stopped it: 29 missed deadlines in a file of 1,012 lines, under the limit that is the default" do
+    untilKept 8192 100 30 >>= (`through` 30)
+
+-- | The small contracts that the library's own tests run.
+loadSmallContracts :: IO (Map FilePath Text)
+loadSmallContracts = do
+  root <- getCurrentDirectory >>= findRoot
+  src <- Text.IO.readFile (root </> path)
+  pure (Map.fromList [("late-reports.l4", src)])
+  where
+    path = "jl4/examples/explore/ledger/late-reports.l4"
+    findRoot d = do
+      found <- doesFileExist (d </> path)
+      if found then pure d
+      else if takeDirectory d == d then fail ("LedgerRoutesSpec: the repository root (" <> path <> ") was not found above the working directory")
+      else findRoot (takeDirectory d)
 
 ----------------------------------------------------------------------------
 -- A deployment with instances (R-O5)
@@ -473,6 +675,27 @@ limitSpec dinner = describe "the ledger's own allocation limit" do
         -- position is stopped by the same limit
         (codeP, _) <- position s "dinner" "evening"
         codeP `shouldSatisfy` (`elem` [404, 503])
+
+  -- under 4 MB not even the rows are replayed, so there is no missed deadline
+  -- to write, and another try would get no further
+  it "says that another try is of no use where not even one missed deadline fits, and takes the event once the limit is raised" do
+    withStoreDir "ledger-routes-no-room" \ dir -> do
+      clk <- newIORef 0
+      let rent = Map.fromList [("rent.l4", Text.unlines
+            [ "IMPORT prelude", "", "DECLARE Person IS ONE OF Ann, Bob", "DECLARE Act IS ONE OF pay, leave", ""
+            , "GIVETH A DEONTIC Person Act", "`rent` MEANS", "    PARTY Ann MUST pay WITHIN 1", "    HENCE `rent`", "    LEST `rent`" ])]
+          under mb = withServiceArgs ["--ledger-max-eval-memory-mb", show (mb :: Int)] dir clk [("rent", rent)]
+          post s path = request s "POST" ("/deployments/rent/instances" <> path) . Just . Aeson.object
+          leave s = at s 5 (post s "/i/events" ["party" Aeson..= ("Bob" :: Text), "action" Aeson..= ("leave" :: Text), "idempotencyKey" Aeson..= ("k" :: Text)])
+      under 8192 \ s -> fst <$> at s 0 (post s "" ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`rent`" :: Text)]) `shouldReturn` 201
+      under 4 \ s -> do
+        (code, r) <- leave s
+        (code, field "applied" r, field "retry" r, tickRows r) `shouldBe` (503, Just (Aeson.Bool False), Nothing, [])
+        str "because" r `shouldSatisfy` maybe False ("nothing was written. Another try gets no further under this limit" `Text.isInfixOf`)
+      -- the first tick is the second row, so the try before had written none
+      under 8192 \ s -> do
+        (code, r) <- leave s
+        (code, map fst (tickRows r), int "seq" r) `shouldBe` (200, map Just [2 .. 5], Just 6)
 
 -- | POST /deployments with this id and these files, as a zip.
 upload :: Service -> Text -> Map FilePath Text -> IO (Int, Aeson.Value)

@@ -52,6 +52,7 @@ module L4.Lts.List
   ( -- * The report
     TraceReport (..)
   , Standing (..)
+  , standingOf
   , reportOf
   , reportOfWith
   , reportWith
@@ -166,7 +167,8 @@ data Standing
   | Fulfilled
   | InBreach !Blame
   | NotEvaluated !Text   -- ^ the directive errored or refused; the text says why
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
 
 -- | Replay the trace, try every candidate, and gather the answers. A contract
 -- in progress is followed further, over so many situations at most. A deadline

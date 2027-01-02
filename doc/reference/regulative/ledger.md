@@ -184,7 +184,8 @@ The position's `ledger` list, which has every entry at the head, tells the same 
 ## Reading a reply
 
 Every reply from these routes is JavaScript Object Notation (JSON), and every one says `applied`: `true` if it appended the proposed act, `false` if it did not.
-A `false` can still follow tick rows that the same call appended; they are listed under `ticks`, and "Due ticks survive a refusal" under [Silent](#silent) says what to read.
+A reply with `false` has not appended the act, and as a rule it has left the instance as it was.
+It may have written down missed deadlines all the same, and then lists them under `ticks`: "Missed deadlines without their act" under [Silent](#silent) says when.
 Every reply also says which store answered (`store`), and the in-memory store adds a `warning`.
 
 | HTTP status              | `result`                   | `applied` | What it means                                                                                                                       |
@@ -201,14 +202,15 @@ Every reply also says which store answered (`store`), and the in-memory store ad
 An act whose guard reaches a [`REFUSE`](../control-flow/REFUSE.md) is one the ledger could not decide: it comes back as `503`, with the result `unknown`, and `because` holds the refusal's text: `The model refuses to answer:` and the reason.
 Unlike an answer to an evaluation request, it is not a `200`: nothing was appended, and a client that read only the status must not take the act for one that was.
 
-A row holds the act (`event`), the two times (`at` and `txTime`, see [The clock](#the-clock)), the `verdict`, the head the proposer says it decided against (`decidedAgainst`), the retry key, and the `ruleVersion`, which is the deployment version the row was appended under.
+A row holds the act (`event`), the two times (`at` and `txTime`, see [The clock](#the-clock)), the time the proposer claimed (`claimedAt`, `null` where none was), the `verdict`, the head the proposer says it decided against (`decidedAgainst`), the retry key, and the `ruleVersion`, which is the deployment version the row was appended under.
 The `verdict` is one of four: `discharging` (the contract ended fulfilled), `breaching` (it ended in breach, naming the party), `advancing` (it moved to another position) and `passed over` (no obligation in force took the act, and `because` says why).
 Every act that evaluates is appended with its verdict, a breach included, because the record of a breach is part of the history.
 No per-deployment list of acts to refuse is built.
 
 The reply to an append also has `wrote`, the entries the act's own step added to the contract's ledgers, in the words `l4 run` uses; `ticks`, the tick rows this call appended before the act, oldest first; and `steps`, how many rule steps the act caused.
-A `refused`, `conflict` or `unknown` reply has `ticks` too, because the ticks are appended before the act is looked at: the list is empty when no deadline was due.
-A reply that comes from a limit or a failure rather than from the ledger (`not applied`, `not found`) has none.
+A `refused`, `conflict` or `unknown` reply has `ticks` too, and the list is as a rule empty.
+A reply to an act that counts later than it claims has `late` (see [An act reported late](#an-act-reported-late)).
+A reply that comes from a limit or a failure rather than from the ledger (`not applied`) has `ticks` only where some were written, and `not found` has none.
 
 The reply to an append also has `commits`, the part of `wrote` that went to the official record, as a list of `cell` and `value`.
 `appended` says the attempt was recorded as a row, and nothing more.
@@ -216,6 +218,7 @@ A late buy that the contract's own step blocks is `appended` too, with `applied`
 An agent that wants to know whether its act did what it meant reads `commits`, and not the status.
 `commits` says what the step wrote to the official record, and cannot say whether that was what the agent was after, because a contract may commit a refusal as readily as an acceptance; the agent looks for the cell it wanted.
 It covers the act's own step only: the tick rows under `ticks` are rows, and do not list what they wrote.
+A missed deadline that has no tick, because its limit has a name, is first shown by the act, and then what it wrote is in the act's `commits`.
 The reply that creates an instance has it too, and lists what the opening committed.
 Measured over HTTP, over MCP and in the library on the dinner: Sequence A's late buy is row 4, `appended`, `commits` empty; Sequence B's buy lists the cells `dinners bought` and `open at acceptance`; the opening lists `dinner status record`.
 In the library test alone, Bob's purchase lists `dinner status record` as well.
@@ -232,8 +235,9 @@ Measured: proposing `` `Alice sings` `` to the dinner is `422`, and the reply is
 
 The ledger looks the retry key up before it replays anything.
 On a hit it returns the original row, with `replayed` set to `false` and the same `seq`, so a retry after a lost reply reads "done", never "forbidden" (measured, and measured again after a restart).
-A retry is always safe to send.
-If the first try wrote the row, the retry reads it back; if it did not, the retry appends it.
+A retry is always safe to send: the act is never written twice.
+If the first try wrote the row, the retry reads it back; if it did not, the retry proposes the act again.
+Two answers can differ from what the first try would have given, where it was stopped after it had written some of the deadlines that were missed before the act: see [Missed deadlines without their act](#silent).
 The reply to a retry that finds its key has no `commits` at all: its step is not replayed, so what it committed is not known, and an empty list would say that nothing was committed.
 To learn what the first try committed, keep the first reply, or read the position.
 
@@ -244,6 +248,7 @@ A proposer can also ask for a version check on top.
 Send `strict: true`, the head in `decidedAgainst`, and in `cells` the official-record cells whose version matters, such as `dinner status record`.
 If any of those cells has been written to since that head, the answer is `conflict` and the act is not appended.
 With no `cells`, any new row at all is a conflict (measured: a strict proposal against head 1 on an instance at head 3 is `409`, "the head moved from 1 to 3").
+The rows compared are those that were there when the proposal arrived, so the tick rows that are written with the act itself are no conflict.
 A cell's version is the number of entries recorded in it, not the number of different values, so a status that was recorded and then reversed has still moved.
 
 ## The clock
@@ -253,11 +258,20 @@ Each row carries two times.
 `at` is when the act counts as having happened, and the contract's deadlines run from it.
 
 For an act whose step writes to the official record with `COMMIT`, such as Alice's buy when it is accepted, `at` is `txTime`, whatever the proposer claims.
-For an act a party reports having done in the world, the proposer may send `claimedAt`, and the ledger keeps it, clamped to no earlier than the previous row's `at` and no later than `txTime`.
-A report therefore cannot be placed before what the ledger already holds.
+Whether the step writes there is asked at the time claimed, and of the act's own step: what a missed deadline writes there is not the act's, also where the act is the first to show that the deadline was missed.
+A purchase made in time and reported late therefore counts in time, also in a contract that would write down a late one.
+For an act a party reports having done in the world, the proposer may send `claimedAt`, and `at` is that time, but no earlier than the previous row's `at` and no later than `txTime`.
+So an act that was done in time and is reported after its deadline is in time: Ann must buy within 4 seconds, buys after 1, and it is reported after 7, and the contract is fulfilled.
+It works against her too: where she must not leave within 4, leaves after 1, and it is reported after 70, she has broken the ban.
+Such a report counts then however late it comes, if no row that is already there counts at a later time, and if it does not write to the official record.
 
 A deadline that passes with nobody acting writes nothing by itself: nothing in the ledger watches the clock in the background.
-The ledger appends the tick row that records the expiry at the start of the next proposal, ahead of the act, and lists it under `ticks` in the reply.
+When an act is appended, the ledger writes a tick row for each deadline that was missed before the act's `at`, ahead of the act, and lists them under `ticks` in the reply.
+A deadline between the act's `at` and the clock is left to the next act, because one reported later may have met it.
+An act that is refused, conflicts or cannot be decided writes no tick.
+All of them are worked out, and the act after them, before any is written.
+If a limit of time or memory stops the request before that, it writes the ones it had worked out, so that the same act, sent again, has fewer before it.
+That is so too where the act, once its turn comes, is a conflict or has no answer, because nothing is known of it yet; a misspelt act is refused before any is worked out.
 Until then the position shows the instance as it stood at its head, and says `deadlinePassed` once the clock is past `nextDeadline`.
 
 The service's clock is whole seconds since the Unix epoch, 1 January 1970 UTC.
@@ -267,6 +281,58 @@ The dinner contract counts seconds from midnight, and closes at 75600.
 Measured, on the real clock: creating a dinner instance stamped its opening at 1792969219, Alice's first check came back `appended` with verdict `discharging`, because 75600 was long past, and the position then read `fulfilled`.
 That is why the tests set the clock themselves; the service has no setting for it.
 
+## An act reported late
+
+A report cannot be placed before what the ledger already holds.
+So where a row that counts at a later time than the act is already there when the report comes, the act counts from that row's time, later than it happened, and that can change who is in breach.
+
+Ann must buy within 5 seconds, and Bob must pay 10 within 90.
+Ann buys after 2, Bob pays after 7, and Ann's purchase is reported after 8.
+Bob's payment brought the missed deadline with it, so the contract is in breach, and it stays so.
+The reply to Ann's report, `200` and `appended`, then has `late`:
+
+```json
+{
+  "claimedAt": 2,
+  "countedAt": 7,
+  "stands": { "standing": "in breach", "parties": ["Ann"] },
+  "ifCountedWhenClaimed": { "standing": "fulfilled" }
+}
+```
+
+`standing` is `fulfilled`, `in breach` (with the `parties` in breach) or `open`.
+Where it is `open`, `owed` says who owes what, in the form of the position's own `owed`.
+Read it: a contract can be open both ways and the wrong person owe.
+If Ann must buy within 4, and Bob then owes 100, and Ann owes a fee of 10 if she does not buy in time, a purchase that is counted too late leaves the contract `open` either way, with Ann's fee under `stands` and Bob's price under `ifCountedWhenClaimed`.
+Every position after it has `late` as well, worked out afresh, with `rows` in place of the two times: the `seq`, `claimedAt` and `countedAt` of each late report of the contract.
+The position that an agent reads through `what-may-I-do-now` has the same.
+
+`ifCountedWhenClaimed` answers one question: if every act of this contract that was reported late had been kept at the time claimed for it, with all other acts where they are kept and the missed deadlines worked out again, how would the contract stand at the time of the last row?
+A time claimed from before the contract began is taken as its beginning.
+Acts of one instant are taken in the order of their rows.
+
+Where that has no answer, the act is kept all the same, and the field is `{"standing": "not worked out", "because": "…"}`.
+The mark is worked out after the act is appended, so a mark that runs into a limit does not put the act in doubt.
+`stands` and `ifCountedWhenClaimed` are each worked out under limits of their own, so a limit that stops one leaves the other.
+The reason is a limit of time or memory, a [`REFUSE`](../control-flow/REFUSE.md) that the other history meets, or an act that would then have written to the official record: such an act counts when it is appended, so there is no history in which it counted when claimed.
+
+What the mark does not do:
+
+- It changes no row, and takes back nothing that was answered.
+  Bob was told that Ann is in breach, and that is still how the contract stands.
+- It does not say that the claim is true.
+  The time is the proposer's word, as the party is.
+- It tells nobody who does not ask.
+  Ann's reply has it and the position has it; Bob, whose reply came before, learns of it only if he reads the position again.
+- It is not on a retry: the same key gives the first row back, without `late`, and the position still has it.
+- It is not on rows that were written before the ledger kept the time claimed.
+  Their `claimedAt` is `null`, and nothing says whether they were late.
+- It is not on an act that counts when it is appended because it writes to the official record, or would have at the time claimed.
+  No claim moves such an act, so it can be late though it was done in time; its row shows the time it claimed.
+- It can miss a report that arrives in the same second as a tick row that another request left behind without its act, and that is held back by that row: the rows do not show which of the two requests the tick belonged to.
+
+Decided by Claude on 2027-01-02, pending Meng's review; what was not chosen is in the [record of what is built](../../../specs/as-built/kept-contracts.md#open-mengs-to-say).
+
 ## Where the rows are kept
 
 The rows live in a store, which is a small interface of two operations: read an instance's rows in order, and append a row as number `n` only if the instance's head is `n - 1`.
@@ -274,6 +340,10 @@ Any store that can make that one conditional append qualifies.
 If the append is refused because the head moved, the ledger's step starts again from the read.
 Two proposals that saw the same head therefore cannot both become the next row, and no row is ever skipped.
 In the two database stores that rule is one statement and the key `(deployment, instance, seq)`, so the database enforces it.
+
+A store made before the ledger kept the time claimed gains the column `claimed_at` when it is opened, empty on the rows it holds.
+In PostgreSQL that needs a role that owns the table: see [PostgreSQL: the column claimed_at](../../../jl4-service/README.md#postgresql-the-column-claimed_at).
+An older version of the service still reads and writes such a store; the rows it writes have no time claimed.
 
 | `--ledger-store`   | What it is                                                                                | Use it                     |
 | ------------------ | ----------------------------------------------------------------------------------------- | -------------------------- |
@@ -452,19 +522,30 @@ The silent ones are the ones to build around.
 - **An act on an imported section `GIVEN` that the imported file supplies.** The position tries the act and lists the act the contract awaits as "not the act awaited", with nothing under not tried and a `200`, where a run takes the supplied amount, and `l4 lts` and `l4 explore` list the act as not tried.
   The deployed file cannot supply an imported `GIVEN` itself (a `WITH` for it is refused with `check/not-a-function`), so only a `WITH` inside the imported file reaches it.
   Measured through the code the service calls (`jl4-core/test/LtsListSpec.hs`, case 9c), not on a running service; and the same on `unstable`.
-- **Due ticks survive a refusal.** The ledger appends the tick rows that are due before it looks at the act, so a proposal that is then `refused`, `conflict` or `unknown` can leave them behind, and the instance's head has moved.
-  The reply lists them under `ticks`, as an `appended` reply does, and a `refused` or `conflict` reply's `head` is the head past them.
-  `applied` stays false, because it means only that the proposed act was appended, so a proposer that reads `applied` or `result` alone does not see the rows; read `ticks`, or the position.
-  A call that lost a race to append, and ran again, lists the ticks of every attempt, since by the retry they are rows and no longer due.
-  Measured on 2026-10-26 on the service built at `420bb6258`, which did not list them: an instance at head 2 whose deadline had passed answered a proposal for an act the contract does not have with `422` `refused` and `head` 3, no `ticks`, and its position then read head 3 and terminal.
-  The same proposal now lists the tick (seq 3, at 75601), tested over HTTP in `jl4-service-test` and in the library's `LedgerSpec`.
-  A `strict` proposal against a whole-head version (no versioned cells) is a `conflict` whenever a tick came first, since the tick moves the head; the library tests that case, and the `conflict` reply lists the tick that caused it.
-  No test makes a tick precede an `unknown`: the code lists them there too, and that is not tested.
-  Option B, to write no tick when the act is refused, is not what the ledger does; it would change what a refused proposal writes and which head a strict proposal decides against.
-- **An act in time that is reported after its deadline.** The tick row for the deadline is written before the act is looked at, so `claimedAt` comes too late to count, and the act is judged as if it had not been done in time.
-  Ann must buy within 4 seconds, buys after 1, and it is reported after 7: the reply is `200`, `appended`, the act is `passed over`, and only `ticks` says that Ann is in breach.
-  It also works the other way round: where she must not leave within 4 and leaves after 1, a report after 70 finds the contract fulfilled.
-  This is a fault ([legalese/l4-ide#1631](https://github.com/legalese/l4-ide/issues/1631)); until it is mended, report an act before its deadline passes.
+- **A late report.** An act that counts later than it claims, because another row came first, is a `200` and `appended` like any other, and may put in breach somebody who was in time.
+  The reply's `late` and the position's say so, and how the contract would stand otherwise; a reader of the verdict alone does not learn it, and nobody is told who does not ask (see [An act reported late](#an-act-reported-late)).
+- **An act in time that writes to the official record.** It counts when it is appended, whatever it claims.
+  So a purchase made in time, whose step would `COMMIT`, and reported after its deadline, can be a breach, with no `late` and with nothing in the record.
+  The `claimedAt` on its row is the only sign.
+- **Missed deadlines without their act.** A tick is a row of its own, written just before the act, and it stays if the act does not follow.
+  That can happen in three ways:
+  another request won the race for the next row; the store failed, or the service stopped, between the two; or a limit of time or memory stopped the request, which then wrote those it had worked out.
+  The instance's head has then moved although `applied` is false.
+  The reply lists the ticks that its request wrote under `ticks`, and a `refused` or `conflict` reply's `head` is the head past them; only where the service stopped is there no reply to say so.
+  Send the act again, with the same key and the same `claimedAt`: the ticks that are there are not written twice, and the next try goes on from them.
+  Without a `claimedAt` the act counts when the new try arrives.
+  Read the position first if the act is one of these two, because the answer can differ from what the first try would have given:
+  - An act that leads to a `COMMIT`.
+    Such an act counts when it is appended, but the new try does not know that the first one had found this out.
+    It asks again at the last tick that was written, or at the time claimed if that is later, and where the step no longer writes to the official record, the act counts there.
+    Bob must pay within 12,000 seconds, which is recorded, or else within another 12,000; he pays after 2,000, and it is reported after 25,500.
+    Sent once, the payment counts at 25,500, and Bob is in breach; stopped after the tick at 12,001 and sent again, it counts there, as the second payment, and nobody is in breach; the reply then has [`late`](#an-act-reported-late).
+    Stopped after the second tick, at 24,001, it comes too late for both.
+  - A `strict` proposal.
+    It is a `conflict` if it named no `cells`, or if a missed deadline wrote to one of them, because the head it was decided against is no longer the head.
+    Decide again, against the new one.
+    An act of somebody else that was done before one of those deadlines and is reported only now counts after it, and is marked as [reported late](#an-act-reported-late).
+    Until 2027-01-02 every refusal could leave ticks behind, so that an act in time, misspelt in its first report, was late in its second.
 - **An advisory answer that went stale.** It is not an error at all.
   It names the head it was computed at, so a proposer can see how far the instance has moved.
 - **The rule changing under a live instance**, once a caller has insisted on [new rules](#new-rules-for-a-deployment-with-contracts), or through a new version of the service.
@@ -486,6 +567,18 @@ The silent ones are the ones to build around.
 - Each append replays the instance's whole history and type-checks the contract again, so the cost of an append grows with the number of rows.
   On the dinner contract, creating an instance allocates between 96 and 128 MB and an append between 192 and 256 MB, once the libraries it imports have been checked (measured on 2026-12-23: under a smaller limit the request is stopped, and the reply names the limit).
   A decision is allowed 256 MB; the ledger has its own limit, `--ledger-max-eval-memory-mb`, 8192 by default, so that a longer history or a larger contract has room.
+- Each missed deadline that an act has before it costs one more replay.
+  A request that a limit stops writes those it had worked out, and there is at least one, so the same act, sent again, gets further, however many were missed.
+  If not even the first of them fits, the reply says so and has no `retry`: under that limit the contract cannot take the act, and whoever runs the service can raise the limit.
+  Where no deadline was missed, or all are written, a stopped request has nothing more to write, and its reply has `retry` all the same, because the row itself may have gone in.
+  If two such replies in a row list no `ticks`, trying again is of no use: raise the limit, or, if the act leads to a `COMMIT`, send it without its `claimedAt`, which costs less and counts at the same time.
+  That happens where the file is so long, or the rows so many, that two replays do not fit in one request.
+  It can happen once or twice after the service has started, where the limit is low, because the first requests also check the libraries that the contract uses; then another try does get further.
+  An act that leads to a `COMMIT` can need up to two replays more when it has a `claimedAt`; it counts when it is appended in any case, so it can be sent without one.
+- Measured on 2027-01-02 over HTTP, under the 8,192 MB that are the default, on contracts with a payment due in every second.
+  In a file of 2,014 lines an act with three missed deadlines before it was appended at the first try, in one of 3,994 lines at the 2nd, and in one of 5,974 lines at the 4th.
+  In a short file with 1,000 rows each try wrote eight missed deadlines, with 3,000 rows two, with 5,000 rows one, and with 6,000 rows none; an act with none before it was still appended at 7,000 rows.
+  An act that leads to a `COMMIT` counts when it is appended, so the deadlines missed between two tries come before it too: in the file of 5,974 lines each try took more than two seconds and wrote one, and the act was not in after 12 tries.
 - No cap on the number of instances or rows is set.
 - The ledger has its own small pool of evaluation slots, at most half of `--max-concurrent-requests`.
   A request that finds none free is answered at once with `503`, not queued.

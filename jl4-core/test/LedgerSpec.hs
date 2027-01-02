@@ -16,28 +16,41 @@ module LedgerSpec (spec) where
 
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
+import Control.Exception (catch, finally)
 import Control.Monad (forM, forM_, when)
-import Data.IORef (IORef, newIORef, readIORef, writeIORef)
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
+import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.Ratio ((%))
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import GHC.IO.Exception (AllocationLimitExceeded (..))
 import System.Directory (doesFileExist, getCurrentDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
-import Test.Hspec.QuickCheck (modifyMaxSuccess, prop)
+import System.Environment (lookupEnv)
+import Test.Hspec.QuickCheck (modifyArgs, modifyMaxSuccess, prop)
 import Test.QuickCheck hiding (Result, replay)
+import qualified Test.QuickCheck as QuickCheck
+import Test.QuickCheck.Random (mkQCGen)
 
 import Data.Either (isRight)
+import qualified Data.List as List
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Ledger.Append
+import L4.Ledger.Late
 import L4.Ledger.Offer (offersFor)
 import L4.Ledger.Replay
 import L4.Ledger.Row
 import L4.Ledger.Store
+import L4.Lts.List (Standing (..), TraceReport (..), reportJson)
+import L4.Lts.Marking (Blame (..), BlameEntry (..))
 import L4.Lts.WhatIf (Candidate (..), CandidateKind (..), Hypothetical (..), Outcome (..), discharging, hypotheticalExpr)
 import L4.Syntax (Expr (..), Lit (..), getUnique)
 import L4.TracePolicy (apiDefaultPolicy)
@@ -52,6 +65,10 @@ spec = do
   strictSpec deps
   positionSpec deps
   timeSpec deps
+  reportSpec deps
+  manyDueSpec deps
+  otherHistorySpec deps
+  reportProperties deps
   underHeadingSpec deps
   calendarSpec
   namedDaySpec
@@ -68,6 +85,8 @@ data Deps = MkDeps
     -- ^ d3-reopen.l4, the same
   , properties :: Text.Text
     -- ^ properties.l4, the module both import
+  , small :: Text.Text -> Deployment
+    -- ^ late-reports.l4, cut down to the one contract that the expression runs
   }
 
 -- | The fixtures, read from the tree. `cabal test` runs in the package
@@ -80,6 +99,7 @@ loadDeployments = do
   d3 <- read' "jl4/examples/explore/brief/d3-atomic.l4"
   props <- read' "jl4/examples/explore/brief/properties.l4"
   re <- read' "jl4/examples/explore/ledger/d3-reopen.l4"
+  smallSrc <- read' "jl4/examples/explore/ledger/late-reports.l4"
   let dep i src = MkDeployment
         { deploymentId = i
         , deploymentVersion = i <> "-v1"
@@ -87,8 +107,17 @@ loadDeployments = do
         , deploymentImports = [("properties", props)]
         , versionedCells = ["dinner status record"]
         }
-  pure MkDeps {dinner = dep "d3-atomic" d3, reopen = dep "d3-reopen" re, properties = props}
+  pure MkDeps {dinner = dep "d3-atomic" d3, reopen = dep "d3-reopen" re, properties = props
+    , small = \ contract -> MkDeployment
+        { deploymentId = "late-reports", deploymentVersion = "v1"
+        , deploymentSource = onlyContract (nameIn contract) smallSrc, deploymentImports = [], versionedCells = [] } }
   where
+    -- a replay type-checks the whole file, so the random tests run on a file
+    -- with one contract: the paragraphs that define another are left out
+    nameIn contract = if "`" `Text.isPrefixOf` contract then contract else Text.takeWhile (/= ' ') contract
+    onlyContract name = Text.intercalate "\n\n" . filter (wanted name) . Text.splitOn "\n\n"
+    wanted name par = not ("GIVETH A DEONTIC" `Text.isInfixOf` par)
+      || any (`Text.isInfixOf` par) [ "\n" <> n <> end | n <- [name, "`the text is silent`", "`every second`"], end <- [" MEANS", " days MEANS"] ]
     findRoot d = do
       found <- doesFileExist (d </> "jl4/examples/explore/brief/d3-atomic.l4")
       if found then pure d
@@ -107,7 +136,7 @@ newEnv = do
   ref <- newIORef 0
   cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
   pure MkEnv
-    { ledgerOf = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8}
+    { ledgerOf = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8, inHand = const (pure ())}
     , clockRef = ref
     }
 
@@ -135,7 +164,18 @@ proposal key a = MkProposed
   , idempotencyKey = key, strict = False }
 
 claiming :: Rational -> Proposed -> Proposed
-claiming t p = p {claimedAt = Just t}
+claiming t = withClaim (Just t)
+
+withClaim :: Maybe Rational -> Proposed -> Proposed
+withClaim t p = MkProposed
+  { party = p.party, action = p.action, claimedAt = t, decidedAgainst = p.decidedAgainst
+  , idempotencyKey = p.idempotencyKey, strict = p.strict }
+
+-- | The same with another act.
+doing :: Text.Text -> Proposed -> Proposed
+doing a p = MkProposed
+  { party = p.party, action = a, claimedAt = p.claimedAt, decidedAgainst = p.decidedAgainst
+  , idempotencyKey = p.idempotencyKey, strict = p.strict }
 
 -- | Decided against this head, strictly or not.
 against :: SeqNo -> Bool -> Proposed -> Proposed
@@ -297,7 +337,7 @@ storeSpec = describe "L4.Ledger.Store (in-memory)" do
   let k = MkInstanceKey {deployment = "d", instanceName = "i"}
       mkRow n tag = MkRow
         { seqNo = n, event = TickEvent, at = 0, txTime = 0, verdict = VAdvancing
-        , decidedAgainst = Nothing, idempotencyKey = Just tag, ruleVersion = "t" }
+        , decidedAgainst = Nothing, idempotencyKey = Just tag, ruleVersion = "t", claimedAt = Nothing }
 
   it "appends only at head plus one, and says the head when it refuses" do
     st <- newMemoryStore
@@ -648,27 +688,28 @@ timeSpec deps = describe "ticks (WPO1)" do
     map (\ t -> (t.seqNo, t.at, t.verdict)) r.ticks `shouldBe` [(3, 75601, VDischarging)]
     (r.row.seqNo, r.row.at, r.row.verdict) `shouldBe` (4, 75700, VPassedOver "no obligation in force took it")
 
-  it "lists the due tick on a refusal that follows it, with the head past the tick: an instance at head 2 past its deadline, given an act that is not the contract's" do
+  it "writes no tick for an act it refuses, or for one it has no answer to: an instance at head 2 past its deadline is left at head 2" do
     env <- newEnv
     let inst = MkInstance deps.dinner "late refusal"
     _ <- history env inst [(65100, proposal "t2" check)]
     atClock env 75700 (appendIf env.ledgerOf inst (proposal "t4" "`Alice eats dinner`")) >>= \ case
-      Refused _ h ts -> do
-        h `shouldBe` 3
-        map (\ t -> (t.seqNo, t.at, t.verdict)) ts `shouldBe` [(3, 75601, VDischarging)]
-      other -> expectationFailure ("expected Refused at head 3, listing the tick, got " <> show other)
-    -- the refusal left the tick written, as a row
-    map (.seqNo) <$> rowsOf env inst >>= (`shouldBe` [1, 2, 3])
+      Refused _ h ts -> (h, length ts) `shouldBe` (2, 0)
+      other -> expectationFailure ("expected Refused at head 2, got " <> show other)
+    atClock env 75700 (appendIf ((env.ledgerOf) {timeBound = 1}) inst (proposal "t5" done)) >>= \ case
+      Unknown _ ts -> length ts `shouldBe` 0
+      other -> expectationFailure ("expected Unknown, got " <> show other)
+    map (.seqNo) <$> rowsOf env inst >>= (`shouldBe` [1, 2])
 
-  it "lists the due tick on a strict conflict that the tick itself causes, when the whole head is versioned" do
+  it "holds a strict proposal to the rows that were there: the tick its own request writes is no conflict, and a row that came after the head it names is, and then writes no tick" do
     env <- newEnv
     let inst = MkInstance ((deps.dinner) {versionedCells = []}) "late strict"
     _ <- history env inst [(65100, proposal "t2" check)]
-    atClock env 75700 (appendIf env.ledgerOf inst (against 2 True (proposal "t4" done))) >>= \ case
-      Conflict why h ts -> do
-        (why, h) `shouldBe` ("the head moved from 2 to 3", 3)
-        map (.seqNo) ts `shouldBe` [3]
-      other -> expectationFailure ("expected Conflict at head 3, listing the tick, got " <> show other)
+    atClock env 75700 (appendIf env.ledgerOf inst (against 1 True (proposal "t3" done))) >>= \ case
+      Conflict why h ts -> (why, h, length ts) `shouldBe` ("the head moved from 1 to 2", 2, 0)
+      other -> expectationFailure ("expected Conflict at head 2, got " <> show other)
+    map (.seqNo) <$> rowsOf env inst >>= (`shouldBe` [1, 2])
+    r <- atClock env 75700 (appendIf env.ledgerOf inst (against 2 True (proposal "t4" done))) >>= appended
+    (map (.seqNo) r.ticks, r.row.seqNo) `shouldBe` ([3], 4)
 
   it "lists the ticks of an attempt that lost the race to append the act: by the retry they are rows, no longer due, and only the call remembers them" do
     env <- newEnv
@@ -705,6 +746,682 @@ timeSpec deps = describe "ticks (WPO1)" do
       (App _ f [Lit _ (NumericLit _ x)], App _ g [Lit _ (NumericLit _ y)]) ->
         getUnique f == TypeCheck.waitUntilUnique && getUnique g == TypeCheck.waitUntilUnique && x == y
       _ -> False
+
+----------------------------------------------------------------------------
+-- An act that is reported after it was done (legalese/l4-ide#1631)
+----------------------------------------------------------------------------
+
+-- | An act done at the first time, by this party, and reported at the second;
+-- claimed if the two differ.
+data Report = MkReport {done' :: Rational, told :: Rational, who :: Text.Text, what :: Text.Text}
+  deriving stock (Show)
+
+-- | Create the instance with the clock at 0 and send each report at its time,
+-- keyed by its place in the list.
+reportAll :: HasCallStack => Env -> Instance -> Text.Text -> [Report] -> IO [Result]
+reportAll env inst contract reports = do
+  _ <- atClock env 0 (createInstance env.ledgerOf inst contract) >>= appended
+  forM (zip [1 :: Int ..] reports) \ (i, r) -> atClock env r.told (appendIf env.ledgerOf inst (report (Text.pack (show i)) r)) >>= appended
+
+report :: Text.Text -> Report -> Proposed
+report key r = MkProposed
+  { party = r.who, action = r.what, claimedAt = if r.done' == r.told then Nothing else Just r.done'
+  , decidedAgainst = Nothing, idempotencyKey = key, strict = False }
+
+-- | The rows as (seq, at, a tick or not, verdict).
+summary :: [Row] -> [(SeqNo, Rational, Bool, RowVerdict)]
+summary rows = [ (r.seqNo, r.at, r.event == TickEvent, r.verdict) | r <- rows ]
+
+-- | The late rows, and the mark over them; no mark where there are none.
+markOf :: Env -> Instance -> IO ([SeqNo], Maybe LateMark)
+markOf env inst = do
+  rows <- rowsOf env inst
+  case lateRows rows of
+    [] -> pure ([], Nothing)
+    late -> (map (.seqNo) late,) . Just <$> lateMark env.ledgerOf.evalConfig env.ledgerOf.timeBound inst.deploymentOf rows
+
+-- | Ann buys on 2 and Bob pays on 7; her purchase is reported on 8.
+annAfterBob :: [Report]
+annAfterBob = [MkReport 7 7 "Bob" "pay 10", MkReport 2 8 "Ann" "buy"]
+
+reportSpec :: Deps -> Spec
+reportSpec deps = describe "an act reported after it was done (legalese/l4-ide#1631)" do
+  let on contract reports = do
+        env <- newEnv
+        let inst = MkInstance (deps.small contract) "i"
+        rs <- reportAll env inst contract reports
+        pure (env, inst, rs)
+      rowsAfter contract reports = do
+        (env, inst, _) <- on contract reports
+        summary <$> rowsOf env inst
+
+  it "is in time if it was done in time: Ann must buy within 4, buys on 1, and it is reported on 7" do
+    (env, inst, rs) <- on "duty" [MkReport 1 7 "Ann" "buy"]
+    map (\ r -> (length r.ticks, r.row.at, r.row.txTime, r.row.claimedAt, r.row.verdict)) rs `shouldBe` [(0, 1, 7, Just 1, VDischarging)]
+    markOf env inst `shouldReturn` ([], Nothing)
+
+  it "is a breach if it was one when it was done: a ban that was broken on 1, reported on 70" do
+    rowsAfter "banremedy" [MkReport 1 70 "Ann" "leave"] `shouldReturn` [(1, 0, False, VAdvancing), (2, 1, False, VAdvancing)]
+    rowsAfter "ban" [MkReport 0 9 "Ann" "leave"] `shouldReturn` [(1, 0, False, VAdvancing), (2, 0, False, VBreaching (Just "Ann"))]
+
+  it "leaves a deadline between the time claimed and the clock to the next event, which writes it" do
+    rowsAfter "chain" [MkReport 1 20 "Ann" "buy"] `shouldReturn` [(1, 0, False, VAdvancing), (2, 1, False, VAdvancing)]
+    rowsAfter "chain" [MkReport 1 20 "Ann" "buy", MkReport 4 21 "Bob" "pay 10"]
+      `shouldReturn` [(1, 0, False, VAdvancing), (2, 1, False, VAdvancing), (3, 4, False, VAdvancing)]
+    rowsAfter "chain" [MkReport 1 20 "Ann" "buy", MkReport 21 21 "Bob" "pay 10"]
+      `shouldReturn` [ (1, 0, False, VAdvancing), (2, 1, False, VAdvancing), (3, 6, True, VBreaching (Just "Bob"))
+                     , (4, 21, False, VPassedOver "no obligation in force took it") ]
+
+  it "writes the deadlines before the time claimed, and no others" do
+    -- Ann's purchase was due by 2 and Bob's by 4, and each has 3 more to pay
+    rowsAfter "bothremedy" [MkReport 3 30 "Ann" "pay 10"]
+      `shouldReturn` [(1, 0, False, VAdvancing), (2, 3, True, VAdvancing), (3, 3, False, VAdvancing)]
+
+  it "counts when it is kept if its step writes to the official record at the time claimed, after the deadlines before the clock (R-O1), and at the time claimed if it would write only when late" do
+    let wrote contract = do
+          (env, inst, rs) <- on contract [MkReport 2 8 "Ann" "buy"]
+          rows <- rowsOf env inst
+          mark <- markOf env inst
+          pure (map (\ r -> (r.seqNo, r.at, r.event == TickEvent)) rows, map (.commits) rs, map (.claimedAt) rows, mark)
+    wrote "`written in time`" `shouldReturn` ([(1, 0, False), (2, 5, True), (3, 8, False)], [Just []], [Nothing, Nothing, Just 2], ([], Nothing))
+    wrote "`written when late`" `shouldReturn` ([(1, 0, False), (2, 2, False)], [Just []], [Nothing, Just 2], ([], Nothing))
+
+  it "counts when it is kept if it writes at the time claimed and not at the clock, also where the deadline has a name and has no tick: a limit of 40, bought on 10 and told on 70, and on 30" do
+    let wrote told' = do
+          (_, _, rs) <- on "`written within the limit`" [MkReport 10 told' "Ann" "buy"]
+          pure (map (\ r -> (r.row.at, r.row.verdict, r.commits, length r.ticks)) rs)
+    wrote 70 `shouldReturn` [(70, VBreaching (Just "Ann"), Just [], 0)]
+    wrote 30 `shouldReturn` [(30, VDischarging, Just [MkCommit "bought" "TRUE"], 0)]
+
+  it "is replayed after every deadline missed before it, however many: with twenty due, an act that has nothing to do with them is no breach" do
+    env <- newEnv
+    let layers = iterate (\ rest -> "PARTY Ann MUST buy WITHIN 2 LEST (" <> rest <> ")") "PARTY Ann MUST buy WITHIN 2" !! 19
+        dep = deps.small "duty"
+        inst = MkInstance dep {deploymentSource = dep.deploymentSource <> "\n\nGIVETH A DEONTIC Person Act\ntwenty MEANS " <> layers <> "\n"} "i"
+    rs <- reportAll env inst "twenty" [MkReport 100 100 "Bob" "leave"]
+    map (map (\ t -> (t.at, t.verdict)) . (.ticks)) rs
+      `shouldBe` [[ (fromIntegral (2 * i + 1), if i == 20 then VBreaching (Just "Ann") else VAdvancing) | i <- [1 .. 20 :: Int] ]]
+    map (\ r -> (r.row.seqNo, r.row.verdict)) rs `shouldBe` [(22, VPassedOver "no obligation in force took it")]
+
+  it "counts at the time claimed where the rules give no answer for the clock: what follows the missed deadline is a REFUSE, and the deadline was met" do
+    rowsAfter "unsettled" [MkReport 2 8 "Ann" "buy"] `shouldReturn` [(1, 0, False, VAdvancing), (2, 2, False, VDischarging)]
+    -- with no claim there is no answer, and nothing is written
+    env <- newEnv
+    let inst = MkInstance (deps.small "unsettled") "i"
+    _ <- reportAll env inst "unsettled" []
+    atClock env 8 (appendIf env.ledgerOf inst (report "1" (MkReport 8 8 "Ann" "buy"))) >>= \ case
+      Unknown why ts -> (Text.isInfixOf "the text does not say what follows" why, length ts) `shouldBe` (True, 0)
+      other -> expectationFailure ("expected Unknown, got " <> show other)
+    length <$> rowsOf env inst `shouldReturn` 1
+
+  it "is still in time after a first report of it was refused: a misspelt act, a stale strict one and one with no answer leave the store as it was" do
+    env <- newEnv
+    let inst = MkInstance (deps.small "`buy and pay`") "i"
+        send l key f = atClock env 9 (appendIf l inst (f (report key (MkReport 3 9 "Ann" "buy"))))
+        nothingWritten r = case r of
+          Appended {} -> expectationFailure ("expected a refusal, got " <> show r)
+          _ -> length (resultTicks r) `shouldBe` 0
+    _ <- reportAll env inst "`buy and pay`" [MkReport 1 1 "Bob" "leave"]
+    send env.ledgerOf "a" (doing "buuy") >>= nothingWritten
+    send env.ledgerOf "b" (against 1 True) >>= nothingWritten
+    send (env.ledgerOf) {timeBound = 1} "c" id >>= nothingWritten
+    -- the same three with no time claimed, when the deadline of 5 is past
+    send env.ledgerOf "d" (withClaim Nothing . doing "buuy") >>= nothingWritten
+    send env.ledgerOf "e" (withClaim Nothing . against 1 True) >>= nothingWritten
+    length <$> rowsOf env inst `shouldReturn` 2
+    r <- send env.ledgerOf "f" id >>= appended
+    (r.row.at, length r.ticks, r.row.verdict) `shouldBe` (3, 0, VAdvancing)
+
+  it "counts at the time claimed where only a missed deadline that it is the first to show writes to the official record, the same with a limit that has a name and with a number: a payment that makes up for the default, made on 7 and told on 12, and a bystander's, made on 6 and told on 9" do
+    let kept contract r = do
+          (env, inst, rs) <- on contract [r]
+          mark <- markOf env inst
+          pure (map (\ x -> (x.row.at, x.row.verdict)) rs, mark)
+        ticksOf contract r = (\ (_, _, rs) -> map (map (.at) . (.ticks)) rs) <$> on contract [r]
+        cure = MkReport 7 12 "Ann" "pay 20"
+        bystander = MkReport 6 9 "Bob" "pay 10"
+    kept "`cured default in 4`" cure `shouldReturn` ([(7, VDischarging)], ([], Nothing))
+    kept "`cured default`" cure `shouldReturn` ([(7, VDischarging)], ([], Nothing))
+    kept "`default in 4 beside a debt`" bystander `shouldReturn` ([(6, VAdvancing)], ([], Nothing))
+    kept "`default beside a debt`" bystander `shouldReturn` ([(6, VAdvancing)], ([], Nothing))
+    -- it is the name that leaves the deadline without a tick
+    ticksOf "`cured default in 4`" cure `shouldReturn` [[5]]
+    ticksOf "`cured default`" cure `shouldReturn` [[]]
+    -- and then what the missed deadline wrote is in the act's commits
+    (_, _, rs) <- on "`cured default`" [cure]
+    map (.commits) rs `shouldBe` [Just [MkCommit "Ann is in default" "TRUE"]]
+
+  it "is marked where another row came first, with how the contract stands and how it would: Ann buys on 2, Bob pays on 7, Ann's purchase is reported on 8" do
+    (env, inst, rs) <- on "`buy and pay`" annAfterBob
+    summary <$> rowsOf env inst `shouldReturn`
+      [ (1, 0, False, VAdvancing), (2, 6, True, VBreaching (Just "Ann")), (3, 7, False, VBreaching (Just "Ann"))
+      , (4, 7, False, VPassedOver "no obligation in force took it") ]
+    map (map (.seqNo) . lateRows . (.upTo)) rs `shouldBe` [[], [4]]
+    markOf env inst `shouldReturn` ([4], Just (MkLateMark (StandsBreached ["Ann"]) StandsFulfilled))
+    -- the same key again gives the row again, and no rows to mark it by
+    repeated <- atClock env 30 (appendIf env.ledgerOf inst (report "2" (MkReport 2 30 "Ann" "buy"))) >>= appended
+    (repeated.row.seqNo, repeated.replayed, length repeated.upTo) `shouldBe` (4, False, 0)
+    length <$> rowsOf env inst `shouldReturn` 4
+
+-- | More missed deadlines than are worked out before some are written: one
+-- falls due in every second, and nobody meets any.
+manyDueSpec :: Deps -> Spec
+manyDueSpec deps = describe "an act with many missed deadlines before it" do
+  let begin contract = do
+        env <- newEnv
+        let inst = MkInstance (deps.small contract) "i"
+        _ <- reportAll env inst contract []
+        pure (env, inst)
+      send env ledger inst t p = atClock env t (appendIf ledger inst p)
+      bob = report "k" . (\ (done'', told'') -> MkReport done'' told'' "Bob" "leave")
+      -- the ticks at 2, 3 and so on, and then the act
+      upToAct lastTick = [ fromIntegral t | t <- [2 .. lastTick :: Int] ]
+
+  it "writes them all and then the act, and lists them all" do
+    (env, inst) <- begin "`every second`"
+    let patient = env.ledgerOf
+        hurried = MkLedger {store = patient.store, clock = patient.clock, evalConfig = patient.evalConfig, timeBound = patient.timeBound, retryCap = 0, inHand = patient.inHand}
+    r <- send env hurried inst 31 (bob (30, 31)) >>= appended
+    (map (.at) r.ticks, r.row.seqNo, r.row.at) `shouldBe` (upToAct 30, 31, 30)
+    rows <- rowsOf env inst
+    map (.at) rows `shouldBe` 0 : upToAct 30 <> [30]
+    map (.at) r.upTo `shouldBe` map (.at) rows
+
+  it "writes nothing for an act that is refused, conflicts or cannot be decided" do
+    (env, inst) <- begin "`every second with a gap`"
+    let none p = do
+          r <- send env env.ledgerOf inst 31 p
+          n <- length <$> rowsOf env inst
+          pure (kind r, length (resultTicks r), n)
+        kind = \ case
+          Refused {} -> "refused" :: String
+          Conflict {} -> "conflict"
+          Unknown {} -> "unknown"
+          _ -> "another answer"
+    none (doing "sing" (bob (31, 31))) `shouldReturn` ("refused", 0, 1)
+    none (against 7 True (bob (31, 31))) `shouldReturn` ("refused", 0, 1)
+    none (report "k" (MkReport 31 31 "Bob" "pay 10")) `shouldReturn` ("unknown", 0, 1)
+    -- a row that came after the head it names
+    _ <- send env env.ledgerOf inst 0 (report "0" (MkReport 0 0 "Cat" "leave")) >>= appended
+    none (against 1 True (bob (31, 31))) `shouldReturn` ("conflict", 0, 2)
+    -- and its own ticks are no conflict
+    r <- send env env.ledgerOf inst 31 (against 2 True (bob (31, 31))) >>= appended
+    (length r.ticks, r.row.at) `shouldBe` (30, 31)
+
+  it "goes on from the ticks that a stopped call left, and ends with the rows of one that was not stopped" do
+    (env, inst) <- begin "`every second`"
+    (env', inst') <- begin "`every second`"
+    left <- newIORef (11 :: Int)
+    let whole = env.ledgerOf
+        -- a store that fails after some more rows, as a limit would stop it
+        failing = MkLedger {store = MkLedgerStore {readRows = whole.store.readRows, appendRow = stopping}, clock = whole.clock, evalConfig = whole.evalConfig, timeBound = whole.timeBound, retryCap = whole.retryCap, inHand = whole.inHand}
+        stopping k n r = readIORef left >>= \ case
+          0 -> ioError (userError "stopped")
+          m -> writeIORef left (m - 1) >> whole.store.appendRow k n r
+    send env failing inst 31 (bob (30, 31)) `shouldThrow` anyIOException
+    length <$> rowsOf env inst `shouldReturn` 12
+    r <- send env whole inst 33 (bob (30, 33)) >>= appended
+    map (.at) r.ticks `shouldBe` drop 11 (upToAct 30)
+    _ <- send env' env'.ledgerOf inst' 31 (bob (30, 31)) >>= appended
+    rows <- summary <$> rowsOf env inst
+    rows' <- summary <$> rowsOf env' inst'
+    rows `shouldBe` rows'
+
+  it "counts an act with no claim at the time it arrived, and not when the deadlines before it had been written" do
+    (env, inst) <- begin "`every second`"
+    let l = env.ledgerOf
+        -- each reading of the clock is 5 later than the last
+        moving = MkLedger {store = l.store, clock = atomicModifyIORef' env.clockRef (\ t -> (t + 5, t)), evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = l.inHand}
+    r <- send env moving inst 31 (bob (31, 31)) >>= appended
+    (r.row.at, r.row.txTime, length r.ticks) `shouldBe` (31, 31, 30)
+
+  it "keeps to the clock for an act that writes to the official record at the time claimed, also with many ticks past that time" do
+    (env, inst) <- begin "`every second with a record`"
+    r <- send env env.ledgerOf inst 31 (report "k" (MkReport 2 31 "Bob" "pay 10")) >>= appended
+    (r.row.at, map (.at) r.ticks) `shouldBe` (31, upToAct 31)
+    markOf env inst `shouldReturn` ([], Nothing)
+
+  -- the deadline at 2 is missed before 2.5, and its tick is at 2.5 for an act
+  -- that counts there, and at 3 for one that counts later
+  it "writes the same ticks for an act that writes to the official record, whatever time is claimed for it" do
+    forM_ [(5 / 2, 5), (5 / 2, 31), (2, 5), (3, 31)] \ (done'', told'') -> do
+      (env, inst) <- begin "`every second with a record`"
+      r <- atClock env told'' (appendIf env.ledgerOf inst (report "k" (MkReport done'' told'' "Bob" "pay 10"))) >>= appended
+      (done'', r.row.at, map (.at) r.ticks) `shouldBe` (done'', told'', upToAct (truncate told''))
+
+  -- what jl4-service allows a request by default, and a contract whose file is
+  -- about a thousand lines. Worked out twice, the deadlines before the time
+  -- claimed took all of it, at every try
+  it "takes an act that writes to the official record and is reported late, in a long file, under the memory limit that is the service's default" do
+    env <- newEnv
+    let inst = MkInstance longFile "i"
+    _ <- atClock env 0 (createInstance env.ledgerOf inst "`rent and a receipt`") >>= appended
+    (stopped, r) <- sentUntilAnswered env inst 10 (MkReport 5 10 "Bob" "give")
+    stopped `shouldSatisfy` all (> 0)
+    (r.row.at, r.row.verdict) `shouldBe` (10, VAdvancing)
+    map (.at) <$> rowsOf env inst `shouldReturn` 0 : upToAct 10 <> [10]
+
+  -- and a contract with a long history, which has no room for all of them at
+  -- once: nothing was written, at every try
+  it "takes an act after a thousand rows with twenty more deadlines missed, under the same limit, and every try that it stops writes at least one of them" do
+    (env, inst) <- begin "`every second`"
+    forM_ [2 .. 1001] \ n ->
+      env.ledgerOf.store.appendRow (instanceKey inst) n MkRow
+        { seqNo = n, event = TickEvent, at = fromIntegral n, txTime = 1001, verdict = VAdvancing, decidedAgainst = Nothing
+        , idempotencyKey = Nothing, ruleVersion = "v1", claimedAt = Nothing } `shouldReturn` Right ()
+    (stopped, r) <- sentUntilAnswered env inst 10 (MkReport 1021 1022 "Bob" "leave")
+    stopped `shouldSatisfy` (\ xs -> not (null xs) && all (> 0) xs)
+    (r.row.seqNo, r.row.at, r.row.verdict) `shouldBe` (1022, 1021, VPassedOver "not this party's to do")
+    map (.at) . drop 1001 <$> rowsOf env inst `shouldReturn` map fromIntegral ([1002 .. 1021] <> [1021 :: Int])
+
+  it "says so, and writes nothing, where not even one missed deadline fits in the limit" do
+    (env, inst) <- begin "`every second`"
+    (either Just (const Nothing) <$> sent env inst 1 (MkReport 30 31 "Bob" "leave")) `shouldReturn` Just True
+    length <$> rowsOf env inst `shouldReturn` 1
+
+  it "does not say that another try gets no further once it has lost a race" do
+    (env, inst) <- begin "`every second`"
+    told <- newIORef []
+    raced <- newIORef False
+    let l = env.ledgerOf
+        -- somebody else's act goes in just before the first row does
+        appendRow k n r = do
+          late <- atomicModifyIORef' raced (True,)
+          when (not late) do
+            _ <- send env l inst 5 (report "o" (MkReport 1 5 "Cat" "leave")) >>= appended
+            writeIORef told []
+          l.store.appendRow k n r
+        racing = MkLedger {store = MkLedgerStore {readRows = l.store.readRows, appendRow}, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = \ h -> atomicModifyIORef' told \ hs -> (h : hs, ())}
+    _ <- send env racing inst 5 (report "k" (MkReport 5 5 "Bob" "leave")) >>= appended
+    -- a limit that falls in the first replay after the race finds this
+    (listToMaybe . reverse <$> readIORef told) `shouldReturn` Just Nothing
+
+  it "writes none of what it had in hand where another request was first" do
+    (env, inst) <- begin "`every second`"
+    hand <- newIORef Nothing
+    let l = env.ledgerOf
+        broken = MkLedger {store = MkLedgerStore {readRows = l.store.readRows, appendRow = \ _ _ _ -> ioError (userError "stopped")}, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = writeIORef hand}
+    atClock env 5 (appendIf broken inst (report "k" (MkReport 5 5 "Bob" "leave"))) `shouldThrow` anyIOException
+    held <- readIORef hand
+    maybe [] (map (.at) . (.ticksDue)) held `shouldBe` upToAct 5
+    -- an act of the first second, which has none of them before it
+    _ <- send env l inst 5 (report "o" (MkReport 1 5 "Cat" "leave")) >>= appended
+    rows <- rowsOf env inst
+    mapM (writeInHand l.store) held `shouldReturn` Just []
+    rowsOf env inst `shouldReturn` rows
+
+  modifyMaxSuccess (const 25) $ prop "sent again until it is answered, leaves a row more at every try that a limit stops, and ends with the rows that no limit gives" $
+    forAll ((,,) <$> chooseInt (1, 24) <*> choose (10 :: Double, 400) <*> elements [(c, a) | c <- ["`every second`", "`every second with a record`"], a <- ["leave", "buy"]]) \ (due, megabytes, (contract, a)) -> ioProperty do
+      let act = MkReport (fromIntegral due + 1 / 2) (fromIntegral due + 3) "Cat" a
+      (env, inst) <- begin contract
+      (env', inst') <- begin contract
+      whole <- atClock env' act.told (appendIf env'.ledgerOf inst' (report "k" act)) >>= appended
+      wanted <- summary <$> rowsOf env' inst'
+      let go stopped = do
+            had <- length <$> rowsOf env inst
+            answer <- sentUnder (round (megabytes * 1024 * 1024)) env inst act
+            rows <- rowsOf env inst
+            case answer of
+              Right r -> pure $ label (if stopped == (0 :: Int) then "answered at once" else "answered later")
+                $ counterexample (show stopped) (stopped <= due) .&&. summary rows === wanted .&&. (r.row.at, r.row.verdict) === (whole.row.at, whole.row.verdict)
+              Left True -> pure (label "not one fits" (counterexample "a try that said so wrote" (length rows === had)))
+              Left False | length rows > had -> go (stopped + 1)
+                         | otherwise -> pure (counterexample ("a try that was stopped left nothing: " <> show had) False)
+      go 0
+  where
+    sent env inst mb = sentUnder (mb * 1024 * 1024) env inst
+    -- the act, sent again with the same key until it is answered, each time
+    -- under the limit: how many rows each try that was stopped left behind,
+    -- and the answer
+    sentUntilAnswered :: HasCallStack => Env -> Instance -> Int -> Report -> IO ([Int], Result)
+    sentUntilAnswered env inst tries act = go tries []
+      where
+        go :: HasCallStack => Int -> [Int] -> IO ([Int], Result)
+        go 0 stopped = fail ("no answer, and the tries left this many rows: " <> show (reverse stopped))
+        go n stopped = do
+          had <- length <$> rowsOf env inst
+          sent env inst 8192 act >>= \ case
+            Right r -> (reverse stopped,) <$> appended r
+            Left _ -> do
+              now <- length <$> rowsOf env inst
+              go (n - 1) (now - had : stopped)
+
+-- | Send it under this limit in bytes, which is set as jl4-service sets it for
+-- a request to the ledger, on the thread that does the work; and where it falls,
+-- write what was in hand, as the service does. 'Left' then, and whether there
+-- was nothing in hand.
+sentUnder :: Int -> Env -> Instance -> Report -> IO (Either Bool Result)
+sentUnder limit env inst act = do
+  hand <- newIORef Nothing
+  let l = env.ledgerOf
+      listened = MkLedger {store = l.store, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = writeIORef hand}
+  answer <- atClock env act.told $
+    (setAllocationCounter (fromIntegral limit) *> enableAllocationLimit *> (Just <$> appendIf listened inst (report "k" act)))
+      `catch` (\ AllocationLimitExceeded -> pure Nothing)
+      `finally` disableAllocationLimit
+  held <- readIORef hand
+  when (isNothing answer) (mapM_ (writeInHand l.store) held)
+  pure (maybe (Left (maybe False (null . (.ticksDue)) held)) Right answer)
+
+-- | Rent that falls due in every second, and beside it a notice that is
+-- written to the official record, in a file of about a thousand lines.
+longFile :: Deployment
+longFile = MkDeployment
+  { deploymentId = "long-file", deploymentVersion = "v1", deploymentImports = [], versionedCells = []
+  , deploymentSource = Text.unlines (top <> concatMap rule [1 .. 110 :: Int]) }
+  where
+    top =
+      [ "IMPORT prelude"
+      , "DECLARE Person IS ONE OF Ann, Bob"
+      , "DECLARE Act IS ONE OF rent, give"
+      , ""
+      , "GIVETH A DEONTIC Person Act"
+      , "`rent every second` MEANS"
+      , "    PARTY Ann MUST rent WITHIN 1"
+      , "    HENCE `rent every second`"
+      , "    LEST `rent every second`"
+      , ""
+      , "GIVETH A DEONTIC Person Act"
+      , "`rent and a receipt` MEANS"
+      , "    `rent every second`"
+      , "    RAND (PARTY Bob MUST give WITHIN 100000"
+      , "          HENCE COMMIT `notice given` IS TRUE"
+      , "                HENCE FULFILLED)"
+      , "" ]
+    rule n =
+      [ "GIVEN `the sum " <> i <> "` IS A NUMBER"
+      , "      `the rate " <> i <> "` IS A NUMBER"
+      , "      `it applies " <> i <> "` IS A BOOLEAN"
+      , "GIVETH A NUMBER"
+      , "`charge number " <> i <> "` MEANS"
+      , "    IF `it applies " <> i <> "` AND `the sum " <> i <> "` > " <> i
+      , "    THEN `the sum " <> i <> "` TIMES `the rate " <> i <> "` PLUS " <> i
+      , "    ELSE `the sum " <> i <> "` MINUS `the rate " <> i <> "`"
+      , "" ]
+      where i = Text.pack (show n)
+
+-- | What 'lateMark' says of the history that did not happen: each thing that
+-- a proof of its sentence would need, as a small contract.
+otherHistorySpec :: Deps -> Spec
+otherHistorySpec deps = describe "how a contract would stand had its late reports counted when they say" do
+  let marked contract reports = do
+        env <- newEnv
+        let inst = MkInstance (deps.small contract) "i"
+        _ <- reportAll env inst contract reports
+        markOf env inst
+      -- who owes what in an open contract has a test of its own
+      becomes contract reports late kept other = (fmap (fmap bare) <$> marked contract reports) `shouldReturn` (late, Just (MkLateMark kept other))
+      bare m = MkLateMark (bareStands m.stands) (bareStands m.ifCountedWhenClaimed)
+      bareStands = \ case
+        StandsOpen _ -> open
+        other -> other
+      open = StandsOpen []
+      ann = StandsBreached ["Ann"]
+      bob = StandsBreached ["Bob"]
+
+  it "moves every late act, not the last alone" do
+    -- either one moved alone leaves the other's breach
+    becomes "chain" [MkReport 6 6 "Bob" "leave", MkReport 1 10 "Ann" "buy", MkReport 3 11 "Bob" "pay 10"]
+      [4, 5] ann open
+    becomes "both" [MkReport 9 9 "Cat" "leave", MkReport 1 10 "Ann" "buy", MkReport 5 11 "Bob" "pay 10"]
+      [4, 5] (StandsBreached ["Ann", "Bob"]) StandsFulfilled
+
+  it "takes acts of one instant in the order of their rows" do
+    -- Bob's payment, kept first, came before there was a duty to pay
+    becomes "permission" [MkReport 2 2 "Bob" "pay 10", MkReport 2 3 "Ann" "buy", MkReport 1 4 "Cat" "buy"]
+      [4] open open
+    becomes "permission" [MkReport 3 3 "Cat" "buy", MkReport 2 4 "Bob" "pay 10", MkReport 2 5 "Ann" "buy"]
+      [3, 4] open open
+    becomes "permission" [MkReport 3 3 "Cat" "buy", MkReport 2 4 "Ann" "buy", MkReport 2 5 "Bob" "pay 10"]
+      [3, 4] StandsFulfilled StandsFulfilled
+
+  it "puts the acts in the order of the times at which they then count, and leaves the ticks out" do
+    env <- newEnv
+    let inst = MkInstance (deps.small "chain") "i"
+    _ <- reportAll env inst "chain" [MkReport 6 6 "Cat" "buy", MkReport 3 7 "Bob" "pay 10", MkReport 1 8 "Ann" "buy", MkReport 9 9 "Cat" "leave"]
+    rows <- rowsOf env inst
+    [ (r.seqNo, r.at) | r <- rows ] `shouldBe` [(1, 0), (2, 5), (3, 6), (4, 6), (5, 6), (6, 9)]
+    [ (r.seqNo, r.at) | r <- asClaimed rows ] `shouldBe` [(1, 0), (5, 1), (4, 3), (3, 6), (6, 9)]
+
+  it "runs the clock to the last row, also where no act is left at its time: a tick by itself, and then a late act" do
+    env <- newEnv
+    let inst = MkInstance (deps.small "chain") "i"
+    _ <- reportAll env inst "chain" []
+    -- an older build left such a tick behind when it refused an act
+    _ <- atClock env 50 (appendDueTicks env.ledgerOf inst)
+    _ <- atClock env 51 (appendIf env.ledgerOf inst (report "1" (MkReport 0 51 "Ann" "buy"))) >>= appended
+    map (.at) <$> rowsOf env inst `shouldReturn` [0, 5, 5]
+    -- had she bought on 0, Bob's payment was due by 4
+    markOf env inst `shouldReturn` ([3], Just (MkLateMark ann bob))
+
+  it "moves no act before the contract began" do
+    becomes "duty" [MkReport (-5) 1 "Ann" "buy"] [2] StandsFulfilled StandsFulfilled
+
+  it "counts an act that was passed over where it was kept, and passes over one that counted" do
+    becomes "remedy" [MkReport 4 4 "Cat" "buy", MkReport 2 5 "Ann" "buy"] [4] open StandsFulfilled
+    -- the payment discharged the remedy on 4, and on 2 there was no remedy yet
+    becomes "remedy" [MkReport 4 4 "Cat" "buy", MkReport 2 5 "Ann" "pay 10"] [4] StandsFulfilled open
+
+  it "works out a deadline that is an input, which the rows do not date" do
+    becomes "bothd 4" [MkReport 6 6 "Bob" "pay 10", MkReport 2 8 "Ann" "buy"] [3] ann StandsFulfilled
+
+  it "starts a remedy at the deadline that is missed in that history, and not at the one that was missed in the rows" do
+    -- as kept Ann left in time for her remedy to run out on 9; she had left on 1, and it ran out on 4
+    becomes "banremedy" [MkReport 4 4 "Bob" "buy", MkReport 1 5 "Ann" "leave", MkReport 6 6 "Ann" "pay 10"]
+      [3] StandsFulfilled ann
+
+  it "leaves an act that wrote to the official record where it was kept, and reads the record as it would have been" do
+    -- Ann bought while the record had no payment; the payment is no late report, whatever it claims
+    becomes "`before payment`" [MkReport 1 7 "Bob" "pay 10", MkReport 2 8 "Ann" "buy"] [3] open StandsFulfilled
+
+  it "gives no answer where the act would then write to the official record, for it could not have counted at that time" do
+    (late, mark) <- marked "`first to act`" annAfterBob
+    late `shouldBe` [3]
+    fmap (.stands) mark `shouldBe` Just StandsFulfilled
+    fmap (.ifCountedWhenClaimed) mark `shouldSatisfy` notWorkedOut "would then write to the official record"
+
+  it "says who owes what where the contract is open both ways: late, Ann owes a fee; in time, Bob owes the price" do
+    (late, mark) <- marked "fee" [MkReport 5 5 "Cat" "leave", MkReport 2 5 "Ann" "buy"]
+    late `shouldBe` [4]
+    let owes = \ case
+          StandsOpen owed -> [ [ KeyMap.lookup k o | k <- ["party", "modal", "action", "dueBy"] ] | Aeson.Object o <- owed ]
+          _ -> []
+        debt who' what' due = [Just (Aeson.String who'), Just (Aeson.String "MUST"), Just (Aeson.String what'), Just (Aeson.Number due)]
+    fmap (owes . (.stands)) mark `shouldBe` Just [debt "Ann" "pay OF 10" 94]
+    fmap (owes . (.ifCountedWhenClaimed)) mark `shouldBe` Just [debt "Bob" "pay OF 100" 92]
+
+  it "asks again whether an act writes to the official record from the first one that is moved, and not of those before it" do
+    let row n ev claimed t told' = MkRow {seqNo = n, event = ev, at = t, txTime = told', verdict = VAdvancing, decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "", claimedAt = claimed}
+        act = ActEvent "(Cat)" "(leave)"
+        rows = [ row 1 (OpeningEvent "(duty)") Nothing 0 0, row 2 act (Just 2) 2 3, row 3 act (Just 4) 4 5, row 4 act (Just 6) 6 7
+               , row 5 act (Just 5) 6 8, row 6 act Nothing 9 9, row 7 act (Just 10) 10 11 ]
+    map (.seqNo) (lateRows rows) `shouldBe` [5]
+    [ (r.seqNo, map (.seqNo) earlier) | (earlier, r) <- askedAgain rows ]
+      `shouldBe` [(5, [1, 2, 3]), (4, [1, 2, 3, 5]), (7, [1, 2, 3, 5, 4, 6])]
+
+  it "says why where the rules refuse an answer, and where the time runs out; the event is kept all the same" do
+    (late, mark) <- marked "`silent ban`" [MkReport 12 12 "Bob" "pay 10", MkReport 3 13 "Ann" "leave"]
+    late `shouldBe` [4]
+    fmap (.stands) mark `shouldBe` Just StandsFulfilled
+    fmap (.ifCountedWhenClaimed) mark `shouldSatisfy` notWorkedOut "the text does not say what follows"
+    env <- newEnv
+    let inst = MkInstance (deps.small "`buy and pay`") "i"
+    _ <- reportAll env inst "`buy and pay`" annAfterBob
+    rows <- rowsOf env inst
+    hurried <- lateMark env.ledgerOf.evalConfig 1 inst.deploymentOf rows
+    Just hurried.stands `shouldSatisfy` notWorkedOut "did not answer within"
+    Just hurried.ifCountedWhenClaimed `shouldSatisfy` notWorkedOut "did not answer within"
+
+  it "marks a contract that had ended, and one whose breach came first" do
+    becomes "duty" [MkReport 3 3 "Ann" "buy", MkReport 1 9 "Ann" "buy"] [3] StandsFulfilled StandsFulfilled
+    becomes "permission" [MkReport 1 1 "Ann" "buy", MkReport 9 9 "Cat" "buy", MkReport 4 10 "Bob" "pay 10"] [5] bob StandsFulfilled
+  where
+    notWorkedOut part = \ case
+      Just (NotWorkedOut why) -> part `Text.isInfixOf` why
+      _ -> False
+
+-- | The contracts of late-reports.l4 that write nothing to the official
+-- record and refuse nothing, each with the acts it may want.
+plainContracts :: [(Text.Text, [(Text.Text, Text.Text)])]
+plainContracts =
+  [ ("duty", [annBuys]), ("permission", [annBuys, bobPays, ("Bob", "pay 9"), ("Bob", "pay 12.5")]), ("permlest", [annBuys, bobPays])
+  , ("ban", [annLeaves, bobPays]), ("banremedy", [annLeaves, annPays]), ("both", [annBuys, bobPays]), ("either", [annBuys, bobPays])
+  , ("remedy", [annBuys, annPays]), ("remedy2", [annBuys, bobPays, catLeaves]), ("chain", [annBuys, bobPays, catLeaves])
+  , ("eitherremedy", [annBuys, annPays, bobPays]), ("bothban", [annLeaves, bobPays, catLeaves])
+  , ("bothremedy", [annBuys, annPays, ("Bob", "buy"), bobPays]), ("nodeadline", [annBuys, bobPays])
+  , ("everyall", [annBuys, ("Bob", "buy"), catLeaves]), ("everyeach", [annBuys, ("Bob", "buy"), annPays, bobPays])
+  , ("everylest", [annBuys, ("Bob", "buy"), catLeaves]), ("dutyd 4", [annBuys]), ("remedyd 3", [annBuys, annPays])
+  , ("chaind 4", [annBuys, bobPays]), ("bothd 3", [annBuys, bobPays]), ("`buy and pay`", [annBuys, bobPays]) ]
+
+-- | Those that read or write it.
+recordContracts :: [(Text.Text, [(Text.Text, Text.Text)])]
+recordContracts =
+  [ ("`written in time`", [annBuys]), ("`written when late`", [annBuys])
+  , ("`before payment`", [annBuys, bobPays]), ("`first to act`", [annBuys, bobPays])
+  , ("`cured default`", [annBuys, ("Ann", "pay 20")]), ("`default beside a debt`", [annBuys, bobPays, ("Ann", "pay 20")]) ]
+
+annBuys, annPays, annLeaves, bobPays, catLeaves :: (Text.Text, Text.Text)
+annBuys = ("Ann", "buy")
+annPays = ("Ann", "pay 10")
+annLeaves = ("Ann", "leave")
+bobPays = ("Bob", "pay 10")
+catLeaves = ("Cat", "leave")
+
+-- | A contract, and one to five acts in the order they are reported: when
+-- each happened, and when it was told, which for the share given is later.
+genReports :: Bool -> [(Text.Text, [(Text.Text, Text.Text)])] -> Gen (Text.Text, [Report])
+genReports withLate contracts = do
+  (contract, useful) <- elements contracts
+  n <- chooseInt (1, 5)
+  whens <- List.sort <$> vectorOf n (frequency [(9, fromIntegral <$> chooseInt (0, 13)), (1, (/ 2) . fromIntegral <$> chooseInt (0, 26))])
+  slow <- elements [[1, 2, 3, 5], [5, 10, 20, 40]]
+  acts <- forM (zip [0 ..] whens) \ (i, w) -> do
+    (p, a) <- frequency [(5, pure (useful !! min i (length useful - 1))), (4, elements useful), (1, (,) <$> elements ["Ann", "Bob", "Cat"] <*> elements ["buy", "leave", "pay 10"])]
+    d <- if withLate then frequency [(11, pure 0), (9, elements slow)] else pure 0
+    pure (MkReport w (w + d) p a)
+  pure (contract, List.sortOn (.told) acts)
+
+-- | The random tests: a small number with a fixed seed here. For more, set
+-- JL4_LATE_CASES, and JL4_LATE_SEED for others.
+reportProperties :: Deps -> Spec
+reportProperties deps = do
+  cases <- runIO (maybe 30 read <$> lookupEnv "JL4_LATE_CASES")
+  seed <- runIO (maybe 1631 read <$> lookupEnv "JL4_LATE_SEED")
+  modifyArgs (\ a -> a {maxSuccess = cases, QuickCheck.replay = Just (mkQCGen seed, 0)}) $ describe "random histories of small contracts, some acts reported late" do
+    let keep contract reports = do
+          env <- newEnv
+          let inst = MkInstance (deps.small contract) "i"
+          rs <- reportAll env inst contract reports
+          rows <- rowsOf env inst
+          pure (env, inst, rs, rows)
+        -- the standing of a trace made here, by the route the position takes
+        standingOfTrace env inst evs = positionAt env.ledgerOf.evalConfig env.ledgerOf.timeBound inst.deploymentOf (map asRow evs) >>= \ case
+          Left f -> pure (NotWorkedOut (failureText f))
+          Right (_, rp) -> pure case rp.rpStanding of
+            Fulfilled -> StandsFulfilled
+            InProgress -> StandsOpen (owedIn (reportJson False rp))
+            InBreach b -> StandsBreached (List.nub [ p | e <- b.blNamed, Just p <- [e.beParty] ])
+            NotEvaluated why -> NotWorkedOut why
+        owedIn = \ case
+          Aeson.Object o | Just (Aeson.Array owed) <- KeyMap.lookup "owed" o -> foldr (:) [] owed
+          _ -> []
+        asRow (ev, t) = MkRow {seqNo = 0, event = ev, at = t, txTime = t, verdict = VAdvancing, decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "", claimedAt = Nothing}
+        opening contract = (OpeningEvent (bracketed contract), 0)
+        act t r = (ActEvent r.who (bracketed r.what), t)
+        end = 400
+
+    prop "with no act reported late, the rows are those that the deadlines and then the act, each at its time, give" $
+      forAll (genReports False plainContracts) \ (contract, reports) -> ioProperty do
+        (env, inst, _, rows) <- keep contract reports
+        plain <- plainRows env inst contract reports
+        pure (counterexample (show rows) (summary rows === summary plain .&&. length (lateRows rows) === 0))
+
+    prop "the mark says how the acts stand as they happened, and a contract that ends otherwise than they did has it" $
+      forAll (genReports True plainContracts) \ (contract, reports) -> ioProperty do
+        (env, inst, rs, rows) <- keep contract reports
+        let lastAt = maximum (map (.at) rows)
+            happened = opening contract : List.sortOn snd [ act r.done' r | r <- reports ]
+            kept = [ (r.event, r.at) | r <- rows ]
+            -- late: the time claimed is before the last row there was when it was told
+            lateHere = [ r.row.seqNo | (r, told) <- zip rs reports, told.done' < maximum (0 : [ b.at | b <- take (r.row.seqNo - 1 - length r.ticks) rows ]) ]
+        trueNow <- standingOfTrace env inst (happened <> [(TickEvent, lastAt)])
+        trueEnd <- standingOfTrace env inst (happened <> [(TickEvent, end)])
+        keptNow <- standingOfTrace env inst (kept <> [(TickEvent, lastAt)])
+        keptPlain <- standingOfTrace env inst kept
+        keptEnd <- standingOfTrace env inst (kept <> [(TickEvent, end)])
+        mark <- lateMark env.ledgerOf.evalConfig env.ledgerOf.timeBound inst.deploymentOf rows
+        let late = map (.seqNo) (lateRows rows)
+            wrong = debts keptEnd /= debts trueEnd
+            -- who owes what by when, and not how far off that is or how it is worded
+            debts = owedFields ["kind", "party", "modal", "action", "dueBy"]
+            owedFields ks = \ case
+              StandsOpen owed -> StandsOpen [ Aeson.Object (KeyMap.filterWithKey (\ k _ -> k `elem` ks) o) | Aeson.Object o <- owed ]
+              other -> other
+            -- with no tick after the last act, what an EVERY UPON EACH starts for
+            -- a party is listed under the name of its variable, as in the
+            -- position; so the party is not compared here
+            undated = owedFields ["kind", "modal", "action"]
+        pure $ counterexample (show (rows, mark, (trueNow, trueEnd), (keptNow, keptEnd)) <> "  (the rows, the mark, then how the acts stand as they happened, at the last row and at the end, and how the rows do)")
+          $ label (if null late then "no late report" else if wrong then "late, and ends otherwise than it happened" else "late, and ends as it happened")
+          $ conjoin
+            [ counterexample "which reports are late" (late === lateHere)
+            , counterexample "marked when told" (concatMap (\ r -> [ x.seqNo | x <- lateRows r.upTo, x.seqNo == r.row.seqNo ]) rs === late)
+            , counterexample "stands" (mark.stands === keptNow)
+            , counterexample "stands as the rows do with no tick after them" (undated mark.stands === undated keptPlain)
+            , counterexample "ifCountedWhenClaimed" (mark.ifCountedWhenClaimed === trueNow)
+            , counterexample "with no late report it ends as it happened" (not (null late) || (debts keptNow, debts keptEnd) == (debts trueNow, debts trueEnd)) ]
+
+    prop "an act that writes to the official record counts when it is kept, and the mark is right or says that there is none to give" $
+      forAll (genReports True recordContracts) \ (contract, reports) -> ioProperty do
+        (env, inst, rs, rows) <- keep contract reports
+        let lastAt = maximum (map (.at) rows)
+            late = map (.seqNo) (lateRows rows)
+            other = opening contract : List.sortOn snd [ (r.event, if r.seqNo `elem` late then max 0 (fromMaybe r.at r.claimedAt) else r.at) | r@MkRow {event = ActEvent _ _} <- rows ]
+        otherNow <- standingOfTrace env inst (other <> [(TickEvent, lastAt)])
+        mark <- lateMark env.ledgerOf.evalConfig env.ledgerOf.timeBound inst.deploymentOf rows
+        -- whether the act of this result writes of itself, asked of the rows
+        -- there were when it was told, at the time claimed for it
+        let writesThen (r, told) = do
+              let earlier = take (r.row.seqNo - 1 - length r.ticks) rows
+                  asked = max (maximum (map (.at) earlier)) (min r.row.txTime told.done')
+              w <- writesOfItself env.ledgerOf.evalConfig env.ledgerOf.timeBound inst.deploymentOf earlier (r.row.event, asked)
+              pure (r.row, asked, either (const False) id w)
+        asked <- mapM writesThen (zip rs reports)
+        pure $ counterexample (show (rows, mark, otherNow, asked))
+          $ label (case mark.ifCountedWhenClaimed of NotWorkedOut _ -> "no such history"; _ -> if null late then "no late report" else "late")
+          $ conjoin
+            [ counterexample "an act counts at the clock if it writes at the time claimed, and else at that time" (and [ row.at == (if w then row.txTime else t) | (row, t, w) <- asked ])
+            , case mark.ifCountedWhenClaimed of
+                NotWorkedOut why -> counterexample (Text.unpack why) (not (null late) && "would then write to the official record" `Text.isInfixOf` why)
+                answer -> answer === otherNow ]
+
+-- | An expression as a row holds it.
+bracketed :: Text.Text -> Text.Text
+bracketed = either (error . Text.unpack) id . canonicalExpr
+
+-- | The rows of a history in which every act is told when it is done, made
+-- the way the ledger made them before it looked at the time claimed: every
+-- deadline that the clock has passed, and then the act.
+plainRows :: Env -> Instance -> Text.Text -> [Report] -> IO [Row]
+plainRows env inst contract reports = go [row0] reports
+  where
+    l = env.ledgerOf
+    row0 = blank {seqNo = 1, event = OpeningEvent (bracketed contract)}
+    blank = MkRow {seqNo = 0, event = TickEvent, at = 0, txTime = 0, verdict = VAdvancing, decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "", claimedAt = Nothing}
+    go rows [] = pure rows
+    go rows (r : rest) = do
+      rows' <- ticked rows r.told
+      row <- add rows' (ActEvent r.who (bracketed r.what)) r.told
+      go (rows' <> [row]) rest
+    ticked rows now = replay l.evalConfig l.timeBound inst.deploymentOf rows Nothing >>= \ case
+      Right rep | ((_, past) : _) <- [ x | x@(d, _) <- rep.headDeadlines, d < now ] -> do
+        t <- add rows TickEvent (min past now)
+        ticked (rows <> [t]) now
+      Right _ -> pure rows
+      Left f -> fail (Text.unpack (failureText f))
+    add rows ev t = replay l.evalConfig l.timeBound inst.deploymentOf rows (Just (ev, t)) >>= \ case
+      Right rep | Just o <- rep.outcome -> pure blank {seqNo = length rows + 1, event = ev, at = t, verdict = o.verdict}
+      other -> fail (show other)
 
 ----------------------------------------------------------------------------
 -- An IMPORT below a § heading
@@ -850,7 +1567,7 @@ madeBefore env name contract = do
   let inst = MkInstance calendarDeployment name
   r <- env.ledgerOf.store.appendRow (instanceKey inst) 1 MkRow
     { seqNo = 1, event = OpeningEvent contract, at = secondsNow, txTime = secondsNow, verdict = VAdvancing
-    , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "calendar-v1" }
+    , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "calendar-v1", claimedAt = Nothing }
   inst <$ (r `shouldBe` Right ())
 
 calendarSpec :: Spec
@@ -1061,7 +1778,7 @@ namedDaySpec = describe "a contract with a limit that names a day" do
     let inst = MkInstance namedDayDeployment "old"
     made <- env.ledgerOf.store.appendRow (instanceKey inst) 1 MkRow
       { seqNo = 1, event = OpeningEvent "`due before`", at = secondsNow, txTime = secondsNow, verdict = VAdvancing
-      , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "named-day-v1" }
+      , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "named-day-v1", claimedAt = Nothing }
     made `shouldBe` Right ()
     pos <- atClock env (secondsNow + 10) (positionNow env inst)
     (pos.headSeq, pos.terminal) `shouldBe` (1, False)

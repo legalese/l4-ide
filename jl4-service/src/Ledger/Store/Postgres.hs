@@ -73,6 +73,7 @@ postgresDdl =
       , "  decided_against BIGINT,"
       , "  idempotency_key TEXT,"
       , "  rule_version    TEXT   NOT NULL,"
+      , "  claimed_at      TEXT,"
       , "  PRIMARY KEY (deployment, instance, seq),"
       , "  UNIQUE (deployment, instance, idempotency_key),"
       , "  CHECK ((event_kind = 'act'     AND party IS NOT NULL AND action IS NOT NULL)"
@@ -98,7 +99,8 @@ postgresBuilt = True
 postgresBuilt = False
 #endif
 
--- | Connect, create the table if absent, and give the store, the
+-- | Connect, create the table if absent (one from before rows kept the time
+-- claimed gains the column), and give the store, the
 -- deployment's instances ('sqlInstances') and how to close it; or say why
 -- not.
 openPostgresStore :: Text -> IO (Either Text (LedgerStore, Text -> IO [Text], IO ()))
@@ -126,6 +128,9 @@ openPostgresStore url = classified (PG.connectPostgreSQL (Text.Encoding.encodeUt
             , query = \ q ps -> using \ c -> map (map (\ (PgValue v) -> v)) <$> PG.query c (pgQuery q) (map PgValue ps)
             }
       mapM_ (\ statement -> retryTransient "create the ledger table" (session.execute statement [])) postgresDdl
+      -- asked before it is altered: ALTER TABLE takes a lock on the whole
+      -- table, and a right that a role which only reads and writes may not have
+      addClaimedAt session ("SELECT COUNT(*) FROM pg_attribute WHERE attrelid = to_regclass('" <> tableName <> "') AND attname = 'claimed_at' AND NOT attisdropped")
       pure
         ( sqlStore session
         , sqlInstances session
