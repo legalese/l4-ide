@@ -57,7 +57,7 @@ import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), execEvalModuleWithEnv)
 import L4.EvaluateLazy.DeonticStep (DeonticStep)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..), extractImportNames)
-import L4.Ledger.Calendar (calendarRefusal)
+import L4.Ledger.Calendar (calendarRefusal, dayReadBy)
 import L4.Ledger.Row
 import L4.Lts.List (TraceReport, reportFrom)
 import L4.Lts.Marking (Blame (..), contextOf)
@@ -164,7 +164,13 @@ data Checked = MkChecked
 -- evaluator did with it; see the module header. The whole of it runs under
 -- the time bound (microseconds), and past it is 'Undecided'.
 replay :: EvalConfig -> Int -> Deployment -> [Row] -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
-replay cfg bound dep rows mextra = replayChecked (check cfg dep (map rowEventAt rows) mextra) bound mextra
+replay cfg bound dep rows mextra = replayChecked (checkWith saysItsDay cfg dep (map rowEventAt rows) mextra) bound mextra
+  where
+    -- asked of the event being tried alone, so that a row an earlier build kept
+    -- is still replayed
+    saysItsDay _ _ tr = case (mextra, reverse tr.trEvents) of
+      (Just (ActEvent _ _, _), e : _) | Just why <- dayReadBy e -> Left (Malformed why)
+      _ -> Right ()
 
 -- | 'replay' of an opening that is not in the store yet. It also refuses, as
 -- 'Malformed', a contract with a part that counts by the calendar

@@ -335,6 +335,10 @@ The silent ones are the ones to build around.
   A day that was turned into a number first is not found (see [Silent](#silent)).
   The same rules apply: the contract is read and not run, and a limit that could never be reached is refused too.
   Write the day as its seconds since the start of 1970, such as `WITHIN 0 OF 3799958400` for a limit at the start of 1 June 2090 (UTC), `AFTER 0 OF` the same number for what opens then, or run the contract with `l4 run` and a `#TRACE` that starts `AT` a date.
+- **A contract that reads the day.** `TODAY`, `NOW`, `CURRENTTIME` or `` `RULES EFFECTIVE DATE` ``, which is today where no date is set for it, anywhere in the contract, or in a rule that it uses, is refused when the instance is made, `422`, because what has already happened would change with the day on which it is read ([legalese/l4-ide#1707](https://github.com/legalese/l4-ide/issues/1707)).
+  Let the act say its day, such as ``pay HAS `paid on` IS A DATE`` with ``PROVIDED `paid on` AT MOST (YMD 2027 6 1)``, or give the day as an input when the contract is made.
+  Here too the contract is read and not run, and another rule of the same file may read the day.
+  An act whose own words read the day, such as `pay TODAY`, is refused when it is proposed; write the day itself.
 - **A misconfigured store at start.** `memory` without `--ledger-allow-nondurable`, `postgres` on a binary built without the flag or with no connection string, and a name the service does not know, each stop the service before it listens (measured for the first two: exit status 1).
 - **A tool error.** The MCP tool answers with `isError` for a deployment or instance that is not there, or a store that cannot be opened.
 - **A refused write tool.** A write tool answers with `isError` and `applied` false when the connection names no party, when the act is not offered to its party, when an argument is missing, of the wrong type or not the tool's, or when the instance is not there; and the ledger's own `refused`, `conflict` and `unknown` come back as `isError` too.
@@ -366,9 +370,11 @@ The silent ones are the ones to build around.
   A [lasting duty](../libraries/lasting.md) with dates is accepted in a later part of a contract, and when the contract comes to it every event is `503`.
 - **A `PROVIDED` that compares `THE TIME OF THE ACTION` with a day's number.** The time is a number of seconds here, and so later than `DATE_SERIAL` of any day.
   Such a contract is not refused.
-- **A `PROVIDED` that reads `TODAY`.** Every position is worked out from all the events again, and `TODAY` is then the day of reading and not the day of the act.
+- **A contract that reads the day, in an instance that an earlier version made.** Every position is worked out from all the events again, and `TODAY`, `NOW`, `CURRENTTIME` and `` `RULES EFFECTIVE DATE` `` are then those of the request and not those of the act.
   A payment that was in time under `PROVIDED TODAY AT MOST (YMD 2027 6 1)` is owed again when the position is read in July 2027, and a ban that was broken is no longer broken.
-  Such a contract is not refused.
+  Such a contract is refused now; the instances that an earlier version made still answer so.
+- **A contract that reads its own record as of a day.** `` `EVAL AS OF SYSTEM TIME` `` or `` `EVAL UNDER VALID TIME` `` around a `RECALL`, and `EVER BETWEEN` over one, ask when an entry was written, and the entries are written anew each time the contract is worked out.
+  So what they answer changes with the day of reading, and such a contract is not refused.
 - **A `503` that hides a write.** If a time or memory limit fell after the row was written, the reply cannot tell.
   The reply says as much in `retry`, and a retry under the same key then reads the row back.
 - **A deadline that passes unnoticed.** No tick row is written until the next proposal, so an instance whose deadline has passed still shows its obligations at its head.
