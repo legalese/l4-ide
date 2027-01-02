@@ -1210,7 +1210,7 @@ spec bin = describe "l4 prove" $ do
       -- where only a leap second breaks the claim, that is said, and what to add
       forM_ [14, 15] \n -> forM_ ["the solver takes a leap second at the end of ", "add that `TIME_SECOND` is `LESS THAN 60`"] \said ->
         unwords (rowFor n sout) `shouldSatisfy` (said `isInfixOf`)
-      verdictOf 30 sout `shouldBe` "proved"
+      [ verdictOf n sout | n <- [30, 32, 33] ] `shouldBe` replicate 3 "proved"
 
     it "are read off a moment that is given by the file's time zone, and off one of the rules by its own" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", momentsFixture])

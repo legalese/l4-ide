@@ -1,0 +1,18 @@
+`the day it ends` with 1 July 2024, 1 and Etc/UTC is equal to 2 July 2024
+`the day it ends` with 1 July 2024, 107 and Etc/UTC is equal to 16 October 2024
+`the day it ends` with 1 July 2024, 108 and Etc/UTC is equal to 17 October 2024
+`the day it ends` with 1 July 2024, 214 and Etc/UTC is equal to 31 January 2025
+`the day it ends` with 1 July 2024, 3652 and Etc/UTC is equal to 1 July 2034
+`the hour it ends` with 1 July 2024, 108 and Etc/UTC is equal to midnight at the start of the day
+`the permit ends` with 1 July 2024, 108 and Etc/UTC is equal to `the permit ends` with 17 October 2024, 0 and Etc/UTC
+`the day it ends` with 1 July 2024, 200.5 and Etc/UTC is equal to 17 January 2025
+`the hour it ends` with 1 July 2024, 200.5 and Etc/UTC is equal to noon
+`the day it ends` with 1 July 2024, 108 and Asia/Singapore is equal to 17 October 2024
+`the hour it ends` with 1 July 2024, 108 and Asia/Singapore is equal to midnight at the start of the day
+`the day it ends` with 1 July 2024, 130 and America/New_York is equal to 8 November 2024
+`the hour it ends` with 1 July 2024, 130 and America/New_York is equal to midnight at the start of the day
+`the day it ends` with 1 July 2024, (0 minus 1) and Etc/UTC is equal to 30 June 2024
+`the day it ends` with 1 July 2024, (0 minus 0.25) and Etc/UTC is equal to 30 June 2024
+`the hour it ends` with 1 July 2024, (0 minus 0.25) and Etc/UTC is equal to the time 18 hours
+`the day it ends` with 1 July 2024, (0 minus 366) and Etc/UTC is equal to 1 July 2023
+`the permit ends` with 1 July 2024, 108 and Asia/Singapore

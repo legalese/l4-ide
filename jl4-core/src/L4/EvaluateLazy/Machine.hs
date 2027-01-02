@@ -12006,7 +12006,8 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
   tzName <- expectString tzVal
   case tryLoadTZPure tzName of
     Just tz -> do
-      let localTime = LocalTime day tod
+      let (wholeDays, withinDay) = wholeDaysOff tod
+          localTime = LocalTime (Time.addDays wholeDays day) withinDay
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
@@ -15380,6 +15381,17 @@ looseClock t = do
   field x = case Text.span Char.isDigit x of
     (ds, rest) | not (Text.null ds), Text.length ds <= 2 -> Just (read (Text.unpack ds), rest)
     _ -> Nothing
+
+-- | The whole days in a TIME, and the time of day that is left when they are
+-- taken off. TIME_FROM_SERIAL takes any number, so a TIME can hold several days,
+-- or be below zero: one second before zero is the day before, at 23:59:59. Both
+-- are worked out exactly, from the picoseconds as an 'Integer'. Package @tz@
+-- counts them in 64 bits, so a clock reading it is given has to be within the
+-- day (legalese/l4-ide#1738).
+wholeDaysOff :: TimeOfDay -> (Integer, TimeOfDay)
+wholeDaysOff tod = (wholeDays, timeToTimeOfDay (Time.picosecondsToDiffTime rest))
+ where
+  (wholeDays, rest) = Time.diffTimeToPicoseconds (timeOfDayToTime tod) `divMod` (86400 * 10 ^ (12 :: Int))
 
 -- | Format a TimeOfDay as HH:MM:SS
 formatTimeOfDay :: TimeOfDay -> Text
