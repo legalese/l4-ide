@@ -33,6 +33,7 @@ import qualified Data.Text as Text
 import qualified Data.Time as Time
 import qualified Optics
 
+import L4.Analysis.Identity (holding)
 import L4.Annotation (emptyAnno)
 import L4.Print (tryLoadTZPure)
 import L4.Syntax
@@ -59,6 +60,12 @@ data ProveEnv = ProveEnv
     -- the clock
   , peNow :: !(Maybe Time.UTCTime)
     -- ^ the time that NOW is, where it is not any time ('atTime')
+  , peComparable :: !(Type' Resolved -> Bool)
+    -- ^ whether EQUALS gives a value for any two values of this type: not for
+    -- functions and contracts, nor for what holds one, nor for a type left open
+  , peFunctions :: !(Type' Resolved -> Bool)
+    -- ^ whether a value of this type is a function or a contract, or holds one,
+    -- what is left open in it aside
   , peOtherwise :: !Bool
     -- ^ whether a day that a month does not have is counted the other way than
     -- the rules count it ('L4.Prove.Lower.Counted')
@@ -105,6 +112,8 @@ mkProveEnv mods entities = ProveEnv
       , (i, (Just f, _)) <- zip [0 ..] fs
       ]
   , peEntities = entities
+  , peComparable = not . holding True (== TC.contractUnique) entities
+  , peFunctions = holding False (== TC.contractUnique) entities
   , peTimezone = case nubOrd [ zoneIn e | MkModule _ _ top <- take 1 mods, Timezone _ e <- declarations top ] of
       [] -> NoZone
       [Just zone] | isJust (tryLoadTZPure zone) -> Zone zone

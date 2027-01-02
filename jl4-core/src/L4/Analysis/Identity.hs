@@ -6,6 +6,7 @@ module L4.Analysis.Identity
   , steadyBuiltins
   , steadyNames
   , holdsFunction
+  , holding
   , Reading
   , newReading
   , countingFrom
@@ -282,7 +283,12 @@ steadyNames modules sectionInputs givens = \u -> plain u || u `Set.member` stead
 -- function gives can differ from one call to the next, since it may read the
 -- record. A type that is not known here is taken to hold one.
 holdsFunction :: TC.EntityInfo -> Type' Resolved -> Bool
-holdsFunction info = go Set.empty
+holdsFunction = holding True (const False)
+
+-- | 'holdsFunction', and what it says of a type that is left open or not known;
+-- or one of these types.
+holding :: Bool -> (Unique -> Bool) -> TC.EntityInfo -> Type' Resolved -> Bool
+holding unknown sought info = go Set.empty
  where
   -- given the types that are being looked into, and those that stand for an
   -- input of a type, which is looked at where the type is used
@@ -291,14 +297,14 @@ holdsFunction info = go Set.empty
     Type _ -> False
     Fun _ args result -> not (null args) || go seen result
     Forall _ vars ty -> go (foldr (Set.insert . getUnique) seen vars) ty
-    InfVar {} -> True
-    TyApp _ n args -> any (go seen) args || (u `Set.notMember` seen && within (Set.insert u seen) u)
+    InfVar {} -> unknown
+    TyApp _ n args -> sought u || any (go seen) args || (u `Set.notMember` seen && within (Set.insert u seen) u)
      where u = getUnique n
   within seen u = case Map.lookup u info of
     Just (_, TC.KnownType _ params body) ->
       let seen' = foldr (Set.insert . getUnique) seen params
        in any (go seen') body || any (go seen') (Map.findWithDefault [] u parts)
-    _ -> True
+    _ -> unknown
   -- what each type is built from, by its constructors
   parts = Map.fromListWith (<>)
     [ (getUnique t, [ty'])

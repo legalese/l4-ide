@@ -48,7 +48,7 @@ A rule can stop with an error, as a division by 0 does, or it can `REFUSE`.
 - **When the report says “where the rule answers”**, it means the inputs at which the rule gives `TRUE` or `FALSE`.
   Of the inputs at which the rule stops with an error or refuses, such a sentence says nothing.
 
-Because of this, a condition that could go is sometimes not reported: one beside a part that may stop with an error, where `l4 verify` cannot tell that it never does, or beside a rule that calls itself, unless that rule only walks along a list.
+Because of this, a condition that could go is sometimes not reported: one beside a part that may stop with an error, where `l4 verify` cannot tell that it never does, such as a call of an input that is a function, or beside a rule that calls itself, unless that rule only walks along a list.
 Nor is a part reported whose place in the file cannot be told.
 
 ## Exit status

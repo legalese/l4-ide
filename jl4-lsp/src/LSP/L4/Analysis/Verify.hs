@@ -78,8 +78,8 @@ import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
-import L4.Prove.Lower (Input (..))
-import L4.Prove.Total (Answers (..), answersOf)
+import L4.Prove.Lower (Input (..), typesOfInputs)
+import L4.Prove.Total (Answers (..), Functions (..), answersOf)
 import L4.Prove.Types (ProveEnv (..))
 import L4.Cycles (libraryFile)
 import L4.Desugar (carameliseExprByUnique)
@@ -327,7 +327,7 @@ analyseModule cfg solver source tc =
   conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a), not (placeholder a) ]
   program = programOf tc
   -- What is ASSUMEd is given, as an input is.
-  mayNotAnswer decide e = answersOf program { peAssumes = Map.empty } (Map.keys program.peAssumes <> map getUnique (concatMap (.inNames) (inputsOf decide))) e < Always
+  mayNotAnswer decide e = answersOf program { peAssumes = Map.empty } (AnyFunction (typesOfInputs (inputsOf decide))) (Map.keys program.peAssumes <> map getUnique (concatMap (.inNames) (inputsOf decide))) e < Always
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
   inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
   callees = unfoldableRules tc

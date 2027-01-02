@@ -1,0 +1,110 @@
+-- An input that is a function can give no value when it is called, and two values
+-- that hold a function cannot be compared. So a condition that keeps a rule from
+-- doing either is needed, and such a rule is not TRUE for every input.
+
+DECLARE Test HAS
+  `the rule` IS A FUNCTION FROM NUMBER TO BOOLEAN
+  `the mark` IS A NUMBER
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`has a share over nought` x MEANS 1 DIVIDED BY (x MINUS 1) GREATER THAN 0
+
+GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`put to` f n MEANS f n
+
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+GIVETH A BOOLEAN
+`is the same as` x y MEANS x EQUALS y
+
+-- Without the first b, the second answer below would be an error.
+GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `calls it` f b c IF (b OR f 1 OR c) AND (NOT b OR c)
+
+GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `calls it, without b` f b c IF (f 1 OR c) AND (NOT b OR c)
+
+GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `calls it or not` f b IF b OR f 1 OR NOT b
+
+-- ... in a record, and through a rule that is given it
+GIVEN t IS A Test
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `calls the one in a record` t b IF b OR `put to` (t's `the rule`) (t's `the mark`) OR NOT b
+
+GIVEN t IS A Test
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares a record` t b c IF (b OR t EQUALS t OR c) AND (NOT b OR c)
+
+GIVEN t IS A MAYBE Test
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares one or none` t b IF b OR t EQUALS t OR NOT b
+
+GIVEN ts IS A LIST OF Test
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares a list` ts b IF b OR `is the same as` ts ts OR NOT b
+
+GIVEN t IS A Test
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares by a pattern` t b IF b OR same OR NOT b
+ WHERE
+  same MEANS
+    CONSIDER t
+      WHEN EXACTLY t THEN TRUE
+      OTHERWISE FALSE
+
+-- These do give an answer for every input. The function is one that is written
+-- here, and what is compared is a number.
+GIVEN n IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `calls one that answers` n b IF b OR `put to` (GIVEN x YIELD x GREATER THAN 2) n OR NOT b
+
+GIVEN n IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares numbers` n b IF b OR `is the same as` n 3 OR NOT b
+
+GIVEN t IS A Test
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares the marks` t b IF b OR t's `the mark` EQUALS 3 OR NOT b
+
+-- Here no input holds a function, but what is compared does.
+GIVEN n IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `compares two that it makes` n b IF
+  b OR `is the same as` (Test `has a share over nought` n) (Test `has a share over nought` 1) OR NOT b
+
+#EVAL `calls it` `has a share over nought` TRUE FALSE
+#EVAL `calls it, without b` `has a share over nought` TRUE FALSE
+#EVAL `calls it or not` `has a share over nought` FALSE
+#EVAL `calls the one in a record` (Test `has a share over nought` 1) FALSE
+#EVAL `compares a record` (Test `has a share over nought` 1) TRUE FALSE
+#EVAL `compares a record` (Test `has a share over nought` 1) FALSE FALSE
+#EVAL `compares one or none` (JUST (Test `has a share over nought` 1)) FALSE
+#EVAL `compares a list` (LIST (Test `has a share over nought` 1)) FALSE
+#EVAL `compares by a pattern` (Test `has a share over nought` 1) FALSE
+#EVAL `calls one that answers` 1 FALSE
+#EVAL `compares numbers` 1 FALSE
+#EVAL `compares the marks` (Test `has a share over nought` 1) FALSE
+#EVAL `compares two that it makes` 1 FALSE

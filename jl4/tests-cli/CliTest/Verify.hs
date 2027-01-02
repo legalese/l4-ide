@@ -761,6 +761,10 @@ comparedFindingsTable =
       , ("`the most a lawyer is paid of`", "never-reached"), ("`the nested fee`", "never-reached")
       , ("`the sign for`", "never-reached") ])
   , ("clauses-read-twice", [("`a case that is never met`", "never-reached"), ("`an alternative that is never met`", "dead-branch")])
+  , ("calls-an-input",
+      [ (rule, "unreachable-outcome")
+      | rule <- [ "`calls it or not`", "`calls one that answers`", "`calls the one in a record`", "`compares a list`", "`compares by a pattern`"
+                , "`compares numbers`", "`compares one or none`", "`compares the marks`", "`compares two that it makes`" ] ])
   , ("case-after-an-error", [ (rule, "never-reached") | rule <- ["`the desk for`", "`the door for`", "`the hall for`", "`the queue for`"] ])
   , ("case-never-true",
       [ ("`is old`", "dead-branch"), ("`is small`", "dead-branch"), ("`is warm`", "dead-branch")
@@ -824,7 +828,7 @@ saidTable =
       , (44, 29, "age AT LEAST limit", "the cases before it take every input that meets this test, so this case is never reached") ])
   , ("case-never-true",
       [ (12, 5, "c EQUALS blue AND c EQUALS red", neverTrue)
-      , (19, 3, "c EQUALS red OR NOT c EQUALS red", "TRUE for every input: its conditions do not affect the answer")
+      , (19, 3, "c EQUALS red OR NOT c EQUALS red", everyInput)
       , (27, 5, "n AT LEAST 10 AND n LESS THAN 5", neverTrue)
       , (29, 5, "NOT n AT LEAST 10 AND NOT n AT LEAST 5 AND n EQUALS 7", neverTrue)
       , (36, 30, "n EQUALS 0 AND NOT (0 LESS THAN 1 OR c EQUALS red)", neverTrue)
@@ -835,17 +839,30 @@ saidTable =
       , (29, 8, "NOT l EQUALS trader", "every input that meets this test is taken by a case before it, or stops the rule first, with an error or a refusal, so this case is never reached")
       , (39, 8, "l EQUALS charity", "the cases before it take every input that meets this test, so this case is never reached")
       , (49, 8, "l EQUALS charity", "every input that comes to these cases and meets this test stops the rule first, with an error or a refusal, so this case is never reached") ])
+  , ("calls-an-input",
+      [ (40, 33, "b OR f 1 OR NOT b", whereItAnswers)
+      , (46, 43, "b OR `put to` (t's `the rule`) (t's `the mark`) OR NOT b", whereItAnswers)
+      , (57, 38, "b OR t EQUALS t OR NOT b", whereItAnswers)
+      , (62, 34, "b OR `is the same as` ts ts OR NOT b", whereItAnswers)
+      , (67, 39, "b OR t EQUALS t OR NOT b", whereItAnswers)
+      , (79, 40, "b OR `put to` (GIVEN x YIELD x GREATER THAN 2) n OR NOT b", everyInput)
+      , (84, 34, "b OR `is the same as` n 3 OR NOT b", everyInput)
+      , (89, 36, "b OR t's `the mark` EQUALS 3 OR NOT b", everyInput)
+      , (96, 3, "b OR `is the same as` (Test `has a share over nought` n) (Test `has a share over nought` 1) OR NOT b", whereItAnswers) ])
   ]
  where
   dead = "can never hold here; the rule reads the same without it"
   covered = "already covered by the alternatives beside it, so it admits nothing new"
   neverTrue = "this case never makes the rule TRUE; the rule reads the same with FALSE as its answer"
+  everyInput = "TRUE for every input: its conditions do not affect the answer"
+  whereItAnswers = "where the rule answers, it is TRUE, never FALSE: its conditions do not affect the answer"
   notReached = "no input gets to this case; the rule reads the same without it"
 
 -- | The results of the files whose rules have a part that seems to do nothing.
 neededTable :: [(String, [String])]
 neededTable =
-  [ ("case-after-an-error", ["no answer", "\"first\"", "no answer", "\"first\"", "\"first\"", "no answer", "\"any\""])
+  [ ("calls-an-input", ["FALSE"] <> replicate 3 "no answer" <> ["FALSE"] <> replicate 4 "no answer" <> ["TRUE", "TRUE", "TRUE", "no answer"])
+  , ("case-after-an-error", ["no answer", "\"first\"", "no answer", "\"first\"", "\"first\"", "no answer", "\"any\""])
   , ("case-never-true", ["FALSE", "TRUE", "FALSE", "FALSE", "FALSE"])
   , ("clause-names", ["FALSE", "TRUE", "TRUE", "TRUE", "\"old\""])
   , ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
