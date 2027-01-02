@@ -3302,6 +3302,49 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               \GIVETH A STRING\n\
               \size n MEANS IF n LESS THAN 0 THEN REFUSE \"negative\" ELSE IF large n THEN \"big\" ELSE \"small\"\n"
         length (inputsNamed "n" drg) `shouldBe` 1
+        -- and the report tells a caller of an older export what became of `n_2`
+        let message = (firstNote (notesOf "D-PARAM-AS-INPUT" drg)).message
+        for_ ["`size` hands its own `n` on", "such as `n_2`, and only `n` is read now"] \part ->
+          message `shouldSatisfy` Text.isInfixOf part
+        (firstNote (notesOf "D-PARAM-AS-INPUT" (drgOf tier1Merge))).message
+          `shouldSatisfy` (not . Text.isInfixOf "earlier export")
+
+      -- The same rule, asking once for its own input and once for another
+      -- value: the second goes to the function, so one input is still right.
+      it "gives a rule that can refuse a function for the other value it hands on" $ do
+        let drg = drgOf
+              "GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \twice n MEANS n TIMES 2\n\
+              \GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \size n MEANS IF n EQUALS 0 THEN REFUSE \"none\" ELSE twice n PLUS twice 3\n"
+        length (inputsNamed "n" drg) `shouldBe` 1
+        case (decisionNamed "size" drg).dcnLogic of
+          LogicTable t -> map (.drOutput.feText) t.dtRules <> [e.feText | Just e <- [t.dtOutput.ocDefault]]
+            `shouldSatisfy` elem "twice + twice_as_a_function(n: 3)"
+          _ -> expectationFailure "expected a table for `size`"
+
+      -- A call of a rule that is a decision only because it is marked goes to
+      -- its function, so the mark changes no input of the caller.
+      it "keeps the inputs of a rule that can refuse when a rule it calls is marked @export" $ do
+        let src mark = drgOf $
+              "GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \other n MEANS n PLUS 1\n"
+              <> mark <>
+              "GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \twice n MEANS n TIMES 2\n\
+              \GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \size n MEANS IF n EQUALS 0 THEN REFUSE \"none\" ELSE twice n\n\
+              \GIVEN a IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \both a MEANS twice 3 PLUS twice a\n"
+            readBy nm drg = (decisionNamed nm drg).dcnRequirements
+        for_ ["other", "size"] \nm ->
+          readBy nm (src "@export Twice\n") `shouldBe` readBy nm (src "")
 
       it "stays silent on a vacuous singleton (zero applied call sites discard nothing)" $ do
         let drg = drgOf

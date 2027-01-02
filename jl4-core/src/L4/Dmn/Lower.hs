@@ -4949,12 +4949,14 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
 
   -- A decision that is not un-lifted (it can refuse, or lacks a case) keeps
   -- inputs of its own, except those that it hands on to an un-lifted one: that
-  -- one reads the shared input, so the two must read the same.
+  -- one reads the shared input, so the two must read the same. Not one that is
+  -- a decision only because it is offered: a call of that uses its function.
   handedOn :: Map Unique (Set Text)
   handedOn = Map.fromListWith (<>)
     [ (c, Set.fromList (map (nameOf . fst) (valueParams d)))
     | (Just c, callee, True) <- keptCalls
     , Set.member callee unliftedSet
+    , not (Set.member callee offeredRules)
     , d <- keptDecides
     , getUnique (decideResolved d) == callee
     ]
@@ -7251,6 +7253,20 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
             | null withFunction = ""
             | otherwise = "; a call that gives " <> Text.intercalate ", " (map tick withFunction)
                 <> " another value uses the function beside it (see D-BKM)"
+    , let joiners = nubOrd [owner | (_, _, owner, ou) <- members, not (Set.member ou unliftedSet)]
+    , let sharedName = Map.findWithDefault (feelIdentText nm) canonical feelNameOfInput
+      -- the numbers that the older exports gave are not known here; one that is
+      -- no input now serves as the example
+    , exampleName <- take 1
+        [c | n <- [2 :: Int ..], let c = sharedName <> "_" <> tshow n, c `notElem` inputFeelNames]
+    , let joinText
+            | null joiners = ""
+            | otherwise = "; " <> Text.intercalate ", " (map tick joiners)
+                <> (if length joiners == 1 then " hands its own `" else " each hand their own `") <> nm
+                <> "` on to another of these rules, so in L4 the two are always one value and one input \
+                   \serves both; an earlier export gave such a rule a numbered copy of its own, such as `"
+                <> exampleName <> "`, and only " <> tick sharedName
+                <> " is read now: a value sent under a name that is no input of this model has no effect"
     , let (body, lost) = case owners of
             _ | length withFunction == length owners ->
               ( "the GIVEN parameter `" <> nm <> "` of " <> Text.intercalate ", " (map tick owners)
@@ -7275,11 +7291,13 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                   <> ") became the one shared model input " <> tick elemId
                   <> "; each call of one of them that the model carries gives it that same \
                      \input, so no value is lost, but those decisions can no longer be applied to different \
-                     \subjects within this model" <> besideText
+                     \subjects within this model" <> besideText <> joinText
               , "the decisions as functions: L4 can apply them to any value; the DMN model \
                 \reads one global value"
               )
     ]
+   where
+    feelNameOfInput = Map.fromList [(u, feel) | (feel, (u, _)) <- zip inputFeelNames freeTerms]
 
   -- Singleton parameter groups whose owning decision is actually APPLIED
   -- somewhere: those call sites' argument expressions are what the un-lift

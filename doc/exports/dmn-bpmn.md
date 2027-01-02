@@ -131,6 +131,7 @@ Every rule to which such a function hands its own inputs has a function beside i
 The exception is a rule that is called with two or more different sets of values, as `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
 Mark the rule `@export` to make it a decision too, or write a rule that calls it for your case.
 The mark adds that decision, and the inputs that it needs, and leaves the rest of the model as it was, so no decision service of the model includes it: ask for it by its own name.
+If you export again and a caller used to send a numbered copy of an input, such as `txn_2`, look at the `D-PARAM-AS-INPUT` notes of the new report: a rule that can refuse now shares the input that it hands to another rule, only that one (`txn`) is read, and a value sent under the old name has no effect.
 A called rule that can refuse, or that has a `CONSIDER` without a case, cannot be a function yet: a call that gives it values is written as L4 text, with a Blocking note ([#1286](https://github.com/legalese/l4-ide/issues/1286)).
 
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.

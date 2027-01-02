@@ -46,6 +46,7 @@ fine MEANS
   The caller supplies no computed field: a decision `p_hydrated` adds it to `p`.
 - D6. Inputs of one name and one type in several rules are one input; with two types they are `x` and `x_2`, with a blocking note.
   Where two sections declare it, each in its own `GIVEN`, they are two.
+  A rule that can refuse has an input of its own, except one that it hands on, unchanged, to a rule beside it: in L4 the two are always one value, so they are one input, and `D-PARAM-AS-INPUT` says so (77 numbered inputs of 15 example files went that way, counted 2027-01-02).
 - D7. [Names](../../doc/exports/dmn-bpmn.md#what-they-consume) keep ASCII letters, digits and `_`, and `label` has the L4 name.
   Of two that become one, one gets `_2`, with a lossy note.
 
