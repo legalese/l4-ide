@@ -1,0 +1,449 @@
+:root {
+  --ink: #1d2433;
+  --muted: #6b7385;
+  --line: #d9dde6;
+  --bg: #f7f8fb;
+  --card: #fff;
+  --accent: #2f5bd3;
+  --warn: #a15c00;
+  --err: #b3261e;
+  --ok: #1e7a3c;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    15px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+button {
+  font: inherit;
+  font-size: 13px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--accent);
+}
+.small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.muted {
+  color: var(--muted);
+}
+.error {
+  color: var(--err);
+}
+
+.landing-main {
+  max-width: 640px;
+  margin: 8vh auto;
+  padding: 0 20px;
+}
+.landing-main input {
+  font: inherit;
+  font-family: var(--mono);
+  padding: 4px 8px;
+  margin: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#start {
+  font-size: 15px;
+  padding: 6px 16px;
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 18px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.code-box code {
+  font-family: var(--mono);
+  background: var(--bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.tell {
+  color: var(--muted);
+  font-size: 13px;
+}
+.hosted-notice {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--warn);
+}
+.status {
+  margin-left: auto;
+  font-size: 13px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.status.ok {
+  color: var(--ok);
+}
+.status.warn {
+  color: var(--warn);
+  background: #fff4e0;
+}
+.status.err {
+  color: var(--err);
+  background: #fde8e6;
+}
+.activity {
+  min-height: 22px;
+  padding: 2px 18px;
+  font-size: 13px;
+  color: var(--accent);
+}
+.activity.pulse {
+  animation: fade 6s forwards;
+}
+@keyframes fade {
+  0% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(360px, 1fr) minmax(360px, 1fr);
+  gap: 18px;
+  padding: 8px 18px 40px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .cols {
+    grid-template-columns: 1fr;
+  }
+}
+.right {
+  position: sticky;
+  top: 64px;
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 4px 16px 12px;
+}
+.right h2 {
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin: 14px 0 6px;
+}
+.right ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+.right li {
+  margin: 3px 0;
+  white-space: pre-wrap;
+}
+.map {
+  margin: 0 0 14px;
+}
+.map figcaption {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.map-big {
+  margin-left: auto;
+  flex: none;
+  font-weight: 400;
+}
+.map-reset {
+  margin-left: auto;
+  flex: none;
+  font-weight: 400;
+}
+.map-reset + .map-big {
+  margin-left: 0;
+}
+.map-scroll {
+  overflow-x: auto;
+}
+/* Drawn at its own size (sizeMap in notebook.js), never shrunk to the panel: shrunk, a wide map's words were 2 px high. */
+.map svg,
+.map-view-body svg {
+  display: block;
+  max-width: none;
+}
+.map-hint {
+  margin: 4px 0 0;
+}
+.map-scroll svg {
+  cursor: zoom-in;
+}
+.map svg [data-value],
+.map-view-body svg [data-value] {
+  cursor: pointer;
+}
+.map-view {
+  width: calc(100vw - 32px);
+  max-width: none;
+  height: calc(100vh - 32px);
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.map-view[open] {
+  display: flex;
+  flex-direction: column;
+}
+.map-view::backdrop {
+  background: rgba(20, 24, 33, 0.45);
+}
+.map-view-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.map-view-bar strong {
+  margin-right: auto;
+}
+.map-view-help {
+  margin-right: 6px;
+}
+/* Like a photo viewer: the map sits in the middle when it is smaller than the window (auto margins never push it off the
+   top or left edge, so a larger map still scrolls from its start), the wheel zooms, and dragging moves it. */
+.map-view-body {
+  flex: 1;
+  display: flex;
+  overflow: auto;
+  padding: 14px;
+  cursor: grab;
+  overscroll-behavior: contain;
+}
+.map-view-body svg {
+  margin: auto;
+  flex: none;
+}
+.map-view-body.dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+/* Focused when the view opens (so the arrow keys move the map); the window itself shows it has focus. */
+.map-view-body:focus {
+  outline: none;
+}
+
+.cell {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 12px;
+  padding: 6px 10px 8px;
+  transition: box-shadow 0.3s;
+}
+.cell.flash {
+  animation: flash 2.5s ease-out;
+}
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 0 3px #ffd54a;
+    background: #fffbea;
+  }
+  100% {
+    box-shadow: none;
+    background: var(--card);
+  }
+}
+.cell-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.cell-id {
+  font-family: var(--mono);
+}
+.cell-note {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cell-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+}
+.cell-tools button {
+  font-size: 12px;
+  padding: 1px 8px;
+}
+.add {
+  margin-top: 2px;
+}
+
+/* the editor: a transparent textarea over a highlighted copy of its text */
+.ed {
+  position: relative;
+  font: 14px/1.5 var(--mono);
+}
+.ed pre,
+.ed textarea {
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  tab-size: 4;
+  letter-spacing: normal;
+}
+.ed pre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--ink);
+  overflow: hidden;
+}
+.ed textarea {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--ink);
+  outline: none;
+  border-radius: 6px;
+}
+.ed textarea:focus {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.ed textarea::selection {
+  background: rgba(47, 91, 211, 0.25);
+  color: transparent;
+}
+.h-k {
+  color: #7a2fb5;
+  font-weight: 600;
+}
+.h-n {
+  color: #0b6e75;
+}
+.h-s {
+  color: #a14800;
+}
+.h-c {
+  color: #6b7385;
+  font-style: italic;
+}
+.h-d {
+  color: #b3261e;
+  font-weight: 600;
+}
+.h-num {
+  color: #1a5fb4;
+}
+
+.conflict {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff4e0;
+  border: 1px solid #f0c27a;
+  font-size: 13px;
+}
+.conflict pre {
+  font: 13px/1.4 var(--mono);
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  border-radius: 6px;
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+}
+.conflict button {
+  margin-right: 6px;
+}
+.diags {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+.diags li {
+  margin: 2px 0;
+  white-space: pre-wrap;
+}
+
+/* offline: moving the notebook to and from Claude by hand */
+.offline-bar {
+  margin-bottom: 12px;
+}
+.offline-bar > button {
+  font-size: 14px;
+  padding: 5px 12px;
+}
+.xfer {
+  margin-top: 8px;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.xfer p {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+.xfer textarea {
+  width: 100%;
+  min-height: 160px;
+  font: 13px/1.4 var(--mono);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+.licence {
+  padding: 10px 18px 24px;
+}
+.licence a {
+  color: var(--muted);
+}

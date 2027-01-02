@@ -1,0 +1,33 @@
+-- "A guest may cancel a booking without charge if the guest gives notice
+-- at least 48 hours before check-in."
+-- "A guest who cancels later than that pays the charge for one night."
+-- "A guest who does not arrive and gives no notice pays the full booking charge."
+DECLARE Booking HAS
+    `charge per night` IS A NUMBER
+    `number of nights` IS A NUMBER
+
+DECLARE `What the guest did` IS ONE OF
+    Cancelled HAS `hours of notice before check-in` IS A NUMBER
+    `Did not arrive`
+
+-- ASSUMPTION: notice is counted in hours before the scheduled check-in time.
+-- ASSUMPTION: "at least 48 hours" includes exactly 48 hours.
+GIVEN booking IS A Booking
+      action  IS A `What the guest did`
+GIVETH A NUMBER
+DECIDE `charge payable` IS
+    CONSIDER action
+    WHEN Cancelled OF hours THEN
+        IF hours AT LEAST 48
+        THEN 0
+        ELSE booking's `charge per night`
+    WHEN `Did not arrive` THEN
+        booking's `charge per night` TIMES booking's `number of nights`
+
+-- Tests
+`a three night booking` MEANS Booking OF 120, 3
+
+#ASSERT `charge payable` `a three night booking` (Cancelled OF 72) EQUALS 0
+#ASSERT `charge payable` `a three night booking` (Cancelled OF 48) EQUALS 0
+#ASSERT `charge payable` `a three night booking` (Cancelled OF 10) EQUALS 120
+#ASSERT `charge payable` `a three night booking` `Did not arrive` EQUALS 360

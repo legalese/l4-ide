@@ -1,0 +1,36 @@
+-- "A refund is payable if the goods are faulty, or if they were returned
+-- within 14 days of delivery. No refund is payable for goods made to the
+-- customer's own specification, unless they are faulty."
+DECLARE Purchase HAS
+    `faulty`                       IS A BOOLEAN
+    `days from delivery to return` IS A NUMBER
+    `made to the customer's own specification` IS A BOOLEAN
+
+-- ASSUMPTION: "within 14 days" includes the fourteenth day.
+GIVEN purchase IS A Purchase
+GIVETH A BOOLEAN
+DECIDE `a refund is payable for` purchase IF
+        (    purchase's `faulty`
+          OR purchase's `days from delivery to return` AT MOST 14)
+    AND NOT (    purchase's `made to the customer's own specification`
+             AND NOT purchase's `faulty`)
+
+-- Tests
+`ordinary goods returned on day 10` MEANS Purchase WITH
+    `faulty` IS FALSE
+    `days from delivery to return` IS 10
+    `made to the customer's own specification` IS FALSE
+
+`made to order, returned on day 10` MEANS Purchase WITH
+    `faulty` IS FALSE
+    `days from delivery to return` IS 10
+    `made to the customer's own specification` IS TRUE
+
+`made to order but faulty` MEANS Purchase WITH
+    `faulty` IS TRUE
+    `days from delivery to return` IS 30
+    `made to the customer's own specification` IS TRUE
+
+#ASSERT `a refund is payable for` `ordinary goods returned on day 10`
+#ASSERT NOT `a refund is payable for` `made to order, returned on day 10`
+#ASSERT `a refund is payable for` `made to order but faulty`

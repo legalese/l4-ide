@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>L4 Notebook</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/static/notebook.css" />
+    <script src="/static/notebook.js" defer></script>
+  </head>
+  <body class="landing">
+    <main class="landing-main">
+      <h1>L4 Notebook</h1>
+      <p>
+        A notebook of legal rules written in L4, with a logic map of each rule.
+        You and Claude can both edit it at the same time.
+      </p>
+      <p>
+        The usual way in is to ask Claude, in the Claude app, to start a
+        notebook: Claude gives you a link to open here.
+      </p>
+      <p><button id="start" type="button">Start a new notebook</button></p>
+      <form id="open-form">
+        <label for="open-code">Or open a notebook by its code</label>
+        <input
+          id="open-code"
+          placeholder="abcd-efgh-jkmn"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="submit">Open</button>
+      </form>
+      <p class="small">
+        This is a test server. What you type is kept on it for 30 days after the
+        last change. Do not put anything confidential here.
+      </p>
+      <p id="landing-error" class="error" role="alert"></p>
+    </main>
+  </body>
+</html>
