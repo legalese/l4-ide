@@ -10,6 +10,38 @@ import qualified Test.QuickCheck as Q
 
 spec :: Spec
 spec = do
+  describe "the limits of compileDecisionQueryWithin" do
+    -- Every name once in an OR, which fixes the order they are met in, and then two
+    -- parts over them.
+    let pairs m = (parts ("a", "b") m, parts ("c", "d") m)
+        parts (x, y) m = [(x <> show k, y <> show k) | k <- [1 .. m :: Int]]
+        anyOf ps = BOr [BAnd [BVar x, BVar y] | (x, y) <- ps]
+        rule m =
+          let (f, g) = pairs m
+              names = map fst f <> map fst g <> map snd f <> map snd g <> ["z"]
+          in ( names
+             , BAnd
+                 [ BOr (map BVar names)
+                 , BOr
+                     [ BNot (BAnd [anyOf f, BVar "z"])
+                     , BNot (BAnd [anyOf g, BNot (BVar "z")]) ] ] )
+        within limits m = let (names, e) = rule m in compileDecisionQueryWithin limits names e
+
+    it "count the steps of building the diagram as well as its nodes" do
+      (within (Limits {maxNodes = 4_000, maxSteps = 200_000}) 8).overBudget `shouldBe` False
+      (within (Limits {maxNodes = 4_000, maxSteps = 100_000}) 8).overBudget `shouldBe` True
+      (within (Limits {maxNodes = 3_000, maxSteps = 200_000}) 8).overBudget `shouldBe` True
+
+    it "stop a plan at either one" do
+      (within planLimits 8).overBudget `shouldBe` False
+      (within (Limits {maxNodes = planLimits.maxNodes, maxSteps = maxBound}) 10).overBudget `shouldBe` False
+      (within planLimits 10).overBudget `shouldBe` True
+
+    it "keep nothing of a diagram that is past them, but that it is" do
+      let over = within planLimits 10
+      over.overBudget `shouldBe` True
+      length (show over.bdd) `shouldSatisfy` (< 1_000)
+
   describe "compileDecisionQuery" do
     it "supports absorption: x ∨ (x ∧ y) has support {x}" do
       let expr = BOr [BVar ("x" :: String), BAnd [BVar "x", BVar "y"]]

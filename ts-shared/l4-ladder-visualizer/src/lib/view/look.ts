@@ -13,6 +13,7 @@
  */
 import {
   considerOf,
+  isConnective,
   lanesOf,
   type And,
   type ChipCase,
@@ -648,8 +649,10 @@ export function look(input: LookInput): LookScene {
   }
 
   function anyOf(e: Or): Lay {
-    const heading = e.args[0]?.$type === 'InertE' ? e.args[0].text : undefined
-    const items = e.args.filter(isOperative)
+    const first = e.args[0]
+    const heading = first && isConnective(first) ? first.text : undefined
+    // words that count as TRUE are not a heading: the group holds by them
+    const items = e.args.filter((a) => !isConnective(a))
     if (items.length === 0)
       return lay({ $type: 'FalseE', id: e.id, label: words.never })
     const ks = items.map(lay)

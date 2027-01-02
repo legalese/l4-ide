@@ -27,7 +27,7 @@ import qualified L4.Lexer as Lexer
 import L4.Names (isSynthesisedAnno)
 import L4.Parser.SrcSpan
 import L4.Print
-import L4.Refusal (PlanDecline, planDecline)
+import L4.Refusal (PlanDecline, alwaysRefusingGiven, planDecline)
 import qualified L4.SmartPunctuation as SP
 import L4.Syntax
 import L4.TypeCheck
@@ -310,7 +310,7 @@ stateGraphAtPos mtcRes verTextDocId srcPos = do
 -- and a call of @elem@ says its phrase.
 vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
 vizConfigOf verTextDocId tcRes simp = Ladder.withMemberPhrases $
-  Ladder.withDependencies (dependencyModules tcRes) (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
+  withImportsOf tcRes (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
 
 {- | What a client may ask of one @l4.visualize@ render, beyond the decision and
 the simplify flag.
@@ -518,12 +518,22 @@ newly-added DECIDE would not surface its inline affordance until a manual re-vis
 See smucclaw/l4-ide#557. -}
 updateVizConfig :: VersionedTextDocumentIdentifier -> TypeCheckResult -> RecentlyVisualised -> Ladder.VizConfig
 updateVizConfig verTxtDocId tcRes recentlyVisualised =
-  Ladder.withDependencies (dependencyModules tcRes) $
+  withImportsOf tcRes $
     Ladder.retargetVizConfig verTxtDocId (ladderModule tcRes) tcRes.substitution
       (Ladder.getVizConfig recentlyVisualised.vizState)
 
-{- | The modules a check reaches through IMPORT, for 'Ladder.withDependencies':
-what a ladder reads the items of a list named from another file from. A config
+{- | A config that knows what the modules it imports say: the items of a list named
+from one of them ('Ladder.withDependencies'), and which of their definitions always
+refuse, as the prelude's @TBD@ does ('Ladder.withRefusingImports'). Every config that
+draws for the editor goes through here ('visualise', 'updateVizConfig'); the one behind
+the lens only asks whether a rule can be drawn. -}
+withImportsOf :: TypeCheckResult -> Ladder.VizConfig -> Ladder.VizConfig
+withImportsOf tcRes =
+  Ladder.withRefusingImports (alwaysRefusingGiven Map.empty imports) . Ladder.withDependencies imports
+  where
+    imports = dependencyModules tcRes
+
+{- | The modules a check reaches through IMPORT, for 'withImportsOf'. A config
 made for the editor ('visualise') has them from the check it is made for, and a
 refresh from a newer check has that check's, since 'Ladder.retargetVizConfig'
 drops the old ones. -}

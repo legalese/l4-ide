@@ -61,6 +61,8 @@ A duty's condition on its card in the duty tree is not drawn this way: the card 
 
 - Click a box (or press Enter on it) to answer Yes, No or Not sure. A green wire runs as far
   as the answers carry; boxes that no longer matter fade.
+- A `REFUSE`, a rule that always refuses, a constant and plain words of the text are not
+  questions, so a click does nothing there.
 - Click a case chip to pick it. The other cases fold away.
 - Click a frame's name to fold the call to one box. Folded, it is answered as a whole, as
   the _Interview_ asks it; `+` on it opens it again.

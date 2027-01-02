@@ -89,6 +89,13 @@ export interface Leaf {
    * cases it stands for. Set on every chip; `label` keeps the whole case in one string.
    */
   readonly chipCase?: ChipCase;
+  /**
+   * Evaluation can only REFUSE at this leaf (a `REFUSE "…"`, or the name of a rule that
+   * always refuses), and this is the reason it refuses with. Such a leaf is not a question:
+   * it has no value, it takes none (`takesValue`), and no click answers it. From the wire
+   * `FunDecl.refusals`; absent on every other leaf.
+   */
+  readonly refuses?: string;
 }
 
 /** The parts of a chip's case (`Leaf.chipCase`). */
@@ -100,7 +107,9 @@ export interface ChipCase {
 
 /**
  * Inert (grammatical scaffolding) — the identity of its context (TRUE under AND,
- * FALSE under OR), so it carries NO current and renders UNBOXED (DESIGN §17).
+ * FALSE under OR), and renders UNBOXED (DESIGN §17). `context` is where the words were
+ * WRITTEN, and it is what they count as (`inertValue`): a rewriting of the rule can leave
+ * words worth TRUE among the alternatives of an OR, which then holds.
  * This is the one primitive behind PrePost headings, "any of the following",
  * "… or …" connectives, and inert-style verbatim prose. Position decides render:
  * leading inert in an OR -> heading above the stack; inert in a series -> rides
@@ -313,8 +322,8 @@ export interface ViewSpec {
   /**
    * Direct T/F/U valuation, keyed by node `id` (POSITIONAL). For a leaf it's the
    * atom's value; for a GROUP it's an OVERRIDE / pin — the node is treated opaquely
-   * with this value, its children not consulted (DESIGN §19). Absent => derived
-   * from children (groups) or unknown (leaves).
+   * with this value, its children not consulted (DESIGN §19). Absent, or `UnknownV`,
+   * which is no answer => derived from children (groups) or unknown (leaves).
    */
   readonly valuation: ReadonlyMap<NodeId, UBoolValue>;
   /** Manual render-state override (static demos / eliminable). Wins over the value-

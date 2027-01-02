@@ -72,7 +72,8 @@ Code is cited by module and function, not by line.
 - A query planner declines a rule whose `refusalReasons` is not empty, whatever inputs it is given.
   The service answers `400` with `"kind": "declined"`, the `rule`, its `reasons` and `declineMessage`'s sentence, `No query plan for <rule>: it may refuse to answer, with the reason "…".`
   It declines in the plan handler and not where the cache that a plan is built from is made, so a ladder fetched first does not change the answer; and it declines before it asks for that cache, so a declined rule that does not return a `BOOLEAN` is told why, and not that it cannot be drawn (`queryPlanHandler'` in `jl4-service/src/DataPlane.hs`).
-  `GET .../ladder` is not declined: the cache of such a rule holds the ordinary simplified drawing, and the route serves it.
+  `GET .../ladder` is not declined: the cache of such a rule holds the ordinary drawing, of the rule as it is written, and the route serves it.
+  The drawing names the boxes that evaluation can only refuse at, with their reasons (`funDecl.refusals`), so that no viewer asks about one (decided by Claude 2027-01-02, pending Meng's review; legalese/l4-ide#1640).
   Decided by Claude 2026-12-26, pending Meng's review: only the plan route declines, because Meng's ruling is about the question list and not the picture.
   `main` keeps its own way: its service has no separate ladder route, the ladder comes inside the plan answer, and that answer declines, so a declined rule has no picture on `main`'s service and has one here.
   In VS Code and the web editor the ladder of a declined rule is drawn, gives no verdict and counts no questions, and the sentence is written under the bar.
@@ -82,9 +83,11 @@ Code is cited by module and function, not by line.
   `jl4/measure/M3Measure.hs` matches `BRefuse` and plans from its own ladder, and does not decline, which is right for a measurement.
   `l4 verify` matches `BRefuse` in `LSP.L4.Analysis.Verify` and never builds one.
   The ladder's drawing still computes `L4.Refusal.alwaysRefusing` (`L4.Viz.Ladder`, `LSP.L4.Viz.Ladder`) and records the refusing leaves it finds.
-  The readers of that record (`getRefusingAtoms`) are the service's cache builder, the web editor's planner and `LSP.L4.Viz.QueryPlan.buildQueryPlanCache`.
+  Both drawings send that record as `funDecl.refusals`, less the leaves that are not drawn.
+  The service and the language server also give the drawing the definitions of the imports that always refuse (`alwaysRefusingGiven`), so that `TBD` is recorded; `l4 coverage` and the web editor do not.
+  Its other readers (`getRefusingAtoms`) are the service's cache builder, the web editor's planner and `LSP.L4.Viz.QueryPlan.buildQueryPlanCache`.
   The cache builder fills it for a declined rule that its ladder route draws, and builds no plan from it.
-  `buildQueryPlanCache` is also called by `l4 verify` (`LSP.L4.Analysis.Verify`) and the coverage report (`jl4/app/L4/Cli/Coverage.hs`), for atom ids only.
+  `buildQueryPlanCache` is also called by the coverage report (`jl4/app/L4/Cli/CoverageEngine.hs`), for atom ids only.
   Removing all of it is possible and outside this port.
   The ruling, with its conditions and Meng's note, is in `specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.9.6.
 

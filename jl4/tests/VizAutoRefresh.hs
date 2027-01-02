@@ -137,9 +137,11 @@ firstAtomCanInline = go
     go (V.App _ _ es _ _) = listToMaybe (mapMaybe go es)
     go _ = Nothing
 
--- | A 'Rules.TypeCheckResult' carrying only the two fields the visualise/
--- auto-refresh path reads (@module'@ and @substitution@). All other fields are
--- intentionally undefined: forcing one would be a bug in this test's assumptions.
+-- | A 'Rules.TypeCheckResult' carrying only the three fields the visualise/
+-- auto-refresh path reads: @module'@, @substitution@ and @dependencies@, which it
+-- asks for the names that always refuse (these sources import nothing). All other
+-- fields are intentionally undefined: forcing one would be a bug in this test's
+-- assumptions.
 partialTypeCheckResult :: TypeCheckWithDepsResult -> Rules.TypeCheckResult
 partialTypeCheckResult r =
   Rules.TypeCheckResult
@@ -154,7 +156,7 @@ partialTypeCheckResult r =
     , entityInfo = unused "entityInfo"
     , infos = unused "infos"
     , errors = unused "errors"
-    , dependencies = unused "dependencies"
+    , dependencies = []
     , mixfixRegistry = unused "mixfixRegistry"
     , sectionPaths = unused "sectionPaths"
     , operatorInputs = unused "operatorInputs"

@@ -38,6 +38,7 @@
  *     words is worse than showing that the dual no longer reads like the statute.
  */
 import type { FunDecl, IRExpr, NodeId, And, Or } from "./types.js";
+import { isConnective } from "./values.js";
 
 export interface MermaidOpts {
   /** Nodes to emit as their own named rule (grammar factoring). Reuse the §16
@@ -62,11 +63,14 @@ function nameOf(e: IRExpr): string {
     if (e.label) return e.label;
     const lead: string[] = [];
     for (const a of e.args) {
-      if (a.$type === "InertE") lead.push(a.text);
+      if (e.$type === "Or" ? isConnective(a) : a.$type === "InertE")
+        lead.push((a as { text: string }).text);
       else break;
     }
     if (lead.length) return lead.join(" ");
-    const n = e.args.filter((a) => a.$type !== "InertE").length;
+    const n = e.args.filter((a) =>
+      e.$type === "Or" ? !isConnective(a) : a.$type !== "InertE",
+    ).length;
     return e.$type === "And" ? `all of ${n}` : `any of ${n}`;
   }
   if (e.$type === "InertE") return e.text;
@@ -151,9 +155,11 @@ export function toMermaidRailroad(fn: FunDecl, opts: MermaidOpts = {}): string {
       case "Or": {
         const lead: string[] = [];
         let i = 0;
-        while (i < e.args.length && e.args[i].$type === "InertE")
+        while (i < e.args.length && isConnective(e.args[i]))
           lead.push((e.args[i++] as { text: string }).text);
-        const rungs = e.args.slice(i).filter((a) => a.$type !== "InertE");
+        // Words that count as TRUE are not glue: the OR holds by them, so they ARE the free
+        // pass-through path, and stay a branch.
+        const rungs = e.args.slice(i).filter((a) => !isConnective(a));
         const kids = rungs.map((a) => go(a));
         const fan = kids.length === 1 ? kids[0] : `choice(${kids.join(", ")})`;
         return lead.length

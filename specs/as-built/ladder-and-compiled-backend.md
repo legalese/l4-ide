@@ -1,6 +1,7 @@
 # The ladder on any web page, and the compiled backend
 
 Checked against `unstable` 3e958e4345 on 2026-12-30, for the ladder with #1576, merged after it.
+B1, B2, "The data" and the tests were checked again on 2027-01-02, with the change that mends #1640 and the first case of #1641.
 "`main`" is its code at ce4249398b, and its build 126.
 
 ## Part 1: a ladder on any web page
@@ -46,17 +47,23 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 
 - B1. The picture is the rule as written: its groups, in its order.
   `AND` runs from left to right on one wire, `OR` is branches from top to bottom.
-  - Ours (#1640), `main` too: the service multiplies the rule out.
+  - `main` (#1640), and ours before 2027-01-02: the service multiplies the rule out.
     `a AND b OR c AND d` comes as four `OR`s with each condition twice, `NOT (a AND b)` as `NOT a OR NOT b`.
-    The editor's data are as written, with the same `atomId`s.
+    The query plan is built from that drawing, takes the copies of a condition for separate questions, and so puts some questions in the wrong order and goes on asking some that no longer matter.
+    Ours now sends the rule as written and plans from the same drawing; the editor's data always were as written, with the same `atomId`s.
 - B2. The verdict is L4's answer: `Holds` for TRUE, `Fails` for FALSE, and neither where L4 refuses or stops.
   The wire is thick as far as the answers carry, and green when the rule holds.
   Plain words of the text, constants and refusals cannot be answered; plain words never change the verdict.
-  - Ours (#1641), `main` too: `("the tenant" ... a AND b) OR c` says `Fails` once `c` is FALSE, though L4 says TRUE if `a` and `b` are.
+  - `main` (#1641), and ours before 2027-01-02: `("the tenant" ... a AND b) OR c` says `Fails` once `c` is FALSE, though L4 says TRUE if `a` and `b` are.
     Multiplied out, the words stand in an `OR`, and `ladder-core` ignores that they count as TRUE (`context: "InertAnd"`).
-    Drawn as written it is right; the two forms disagree for 20 of 511 rules of this repository.
-  - Ours (#1640), `main` too: a click makes `REFUSE "not modelled"` true, and the rule `Holds`; the server knows which boxes refuse (`getRefusingAtoms`) and does not say.
-    A constant can be clicked too.
+    Ours reads `context` now, in the values, the verdict and the wire.
+  - `main` (#1640), and ours before 2027-01-02: a click makes `REFUSE "not modelled"` true, and the rule `Holds`; the server knows which boxes refuse (`getRefusingAtoms`) and does not say.
+    Ours now sends them (`refusals`, below), and `takesValue` in `ladder-core` says which boxes can be answered: no refusal, no constant, no plain words.
+    L4 reads from left to right, so `REFUSE "x" OR a` refuses whatever `a` is, and `a OR REFUSE "x"` holds when `a` does; `stopsFor` follows that order and gives the reason, and `verdictFor` says `Undetermined` there.
+  - Still boxes that can be answered: a call with inputs of a rule that refuses, a comparison with a refusal inside it, a `CONSIDER` that names what is in a value (`WHEN JUST x`, drawn as one box) with a refusal in it, and a rule or a `WHERE` definition that refuses on only some paths.
+    The last, left unanswered, does not hold the verdict back either: `` `the exemption applies` b OR c `` with `c` TRUE is `Holds`, though L4 refuses if the first rule does.
+  - A row whose answer is FALSE has no branch of its own, and a refusal in its condition is drawn only where a later row has another answer (`guardedToLadder` in `L4.Viz.GuardedRows`).
+  - The web editor draws one module, so there an imported name that always refuses, `TBD` among them, is a box that can be answered too.
 - B3. `NOT` is a small circle after the box, where the answer turns: a FALSE box lets the wire through.
   A negated group has a dashed frame too.
 - B4. A call of another rule is one box.
@@ -76,13 +83,17 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 
 `{"verDocId", "funDecl": {"name", "params", "body"}}`, where `body` is made of `And`, `Or`, `Not`, `Implies`, boxes (`UBoolVar`, or `App` for a call with only BOOLEAN inputs), `TrueE`, `FalseE`, plain words (`InertE`) and, on `main`, `Consider`.
 The query plan takes the `atomId`s as names of answers.
+Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, or the bare name of a rule that always refuses, of this module or, in the service and the language server, of an import (`TBD`).
+`unique` is the `name.unique` of the box; the field is left out when there is none.
 A result that is no BOOLEAN gets 400, and so do more than 10,000 nodes (`--max-ladder-nodes`), or 300 boxes for a rule in `DECIDE` clauses; outlasting `--eval-timeout` gets 500.
+The query plan alone also gets 400 when its decision diagram is past 100,000 nodes, or past 500,000 steps of joining its parts (`planLimits`, assumed and not ruled); the ladder is still drawn.
+The web editor's planner and the REPL's have the same limits and plan from the rule as written too.
 
 ### Who decided, and what it needs
 
 Meng: how boxes, wires and the circle look (2026-11-27 and 28), the panels (2026-10-05), B5 (2026-07-14), B7 (2026-10-07).
-Claude, pending his review: that a rule that may refuse is drawn, though the query plan declines it.
-No ruling is recorded on B1, B2 and B6.
+Claude, pending his review: that a rule that may refuse is drawn, though the query plan declines it; and, decided 2027-01-02, that the service draws and plans the rule as written, how `refusals` is sent, that `verdictFor` says `Undetermined` at a refusal, and the limit on the decision diagram.
+No other ruling is recorded on B1, B2 and B6.
 It needs only the node `Implies` that `main` lacks.
 
 ### Question to ask
@@ -93,7 +104,8 @@ It lacks a writer of SVG, B5's second lamp and an export, and its caller must sa
 
 ### Tests to take
 
-`ladder-svg/test/` (288) and `ladder-core/test/` (251), all pass.
+`ladder-svg/test/` (288) and `ladder-core/test/` (267), all pass.
+`ladder-core/test/fixtures/ladder-truth.jsonl` holds 120 random rules, each with its drawing and what L4 says on every set of answers; `jl4-service/test/LadderTruthSpec.hs` writes and checks it, and two tests read it.
 The route: `describe "ladder"` in `jl4-service/test/IntegrationSpec.hs`.
 
 ## Part 2: the compiled backend, `jl4-mlir`

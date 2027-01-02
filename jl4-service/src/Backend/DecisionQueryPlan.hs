@@ -9,6 +9,7 @@ module Backend.DecisionQueryPlan (
   CachedDecisionQuery (..),
   decisionQueryCacheKey,
   buildDecisionQueryCacheFromCompiled,
+  planTooLarge,
   orderAsksForElicitation,
   QueryAtom (..),
   QueryOutcome (..),
@@ -167,23 +168,33 @@ decisionQueryCacheKey funName sourceText =
 -- | Build the decision query cache from an already-compiled module.
 -- Uses the pre-compiled AST and resolved module directly, avoiding re-typechecking.
 --
--- The first argument is the ladder node budget (see
--- 'Options.Options.maxLadderNodes'). A ladder is drawn in AND\/OR normal form,
--- and 'L4.Transform.simplify' reaches that form by distributing OR over AND, so
--- the ladder for @(a AND b) OR (c AND d) OR …@ over 2n variables has 2^n
--- clauses. Everything downstream — the BDD compile below, and the JSON body
--- both @query-plan@ and @ladder@ hand back — is linear or worse in that, so
--- this is the place to refuse: after the visualization (which is what knows the
--- real shape) and before anything that has to traverse it.
+-- The ladder is the rule as it is written, and the plan is built from that same
+-- drawing, so the two name their leaves alike. The plan does not need the rule
+-- multiplied out ('L4.Transform.simplify'): what it asks, settles and ranks is
+-- read off a decision diagram, which depends on what the rule says and not on how
+-- it is written, but for the order of questions that are worth the same. And
+-- multiplied out, @(a AND b) OR (c AND d)@ is eight boxes for four conditions, and
+-- a reader does not find the shape of the rule in them (legalese/l4-ide#1640).
+--
+-- The first argument is the ladder node budget (see 'Options.Options.maxLadderNodes').
+-- A drawing is as large as the rule is long, except where it repeats: a row of an
+-- IF, a BRANCH or a CONSIDER is drawn with the conditions of the rows before it,
+-- and a condition that is itself an IF is drawn twice. So a deep or a long enough
+-- one is past any size a reader could take in, and the JSON body that both
+-- @query-plan@ and @ladder@ hand back is as large. This is the place to refuse
+-- it: after the visualization (which is what knows the real shape) and before
+-- anything that has to traverse it.
 --
 -- What this does NOT do is bound the visualization itself. 'LadderViz.doVisualize'
--- materialises the whole normal form before returning, so by the time the
--- budget can be consulted the expensive thing has already happened; 32
--- variables take about half a second, 64 do not finish. Bounding that is the
--- caller's job — see the @evalTimeout@ in
--- 'DataPlane.requireDecisionQueryCache'. The two limits are separate because
--- they bound separate things: the timeout bounds a one-time build, the budget
--- bounds a response that is re-serialized on every request.
+-- materialises the whole drawing before returning. Bounding that is the caller's
+-- job, with the @evalTimeout@ in 'DataPlane.requireDecisionQueryCache'. The two
+-- limits are separate because they bound separate things: the timeout bounds a
+-- one-time build, the budget bounds a response that is re-serialized on every
+-- request.
+--
+-- Nor does either bound the decision diagram, whose size depends on the order in
+-- which the rule names its conditions as well as on their number. It is built when a
+-- plan first reads it, and has limits of its own ('BDQ.planLimits').
 buildDecisionQueryCacheFromCompiled ::
   (MonadError ServerError m) =>
   Int ->
@@ -196,9 +207,14 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       decide = compiled.compiledDecide
       fileName = Text.unpack funName <> ".l4"
       verDocId = mkVerDocId fileName
-      -- The module is already fully resolved; an empty substitution is sufficient.
-      draw simplify =
-        case LadderViz.doVisualize decide (LadderViz.mkVizConfig verDocId resolvedModule Map.empty simplify) of
+      -- The names of the module are resolved, its types are not: where the checker
+      -- left one open and settled it later, the module says so by number, and only
+      -- the substitution says which type it is.
+      vizConfig =
+        LadderViz.withRefusingImports compiled.compiledRefusingImports $
+          LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution False
+      drawn =
+        case LadderViz.doVisualize decide vizConfig of
           Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
           Right x -> pure x
 
@@ -209,11 +225,12 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
   -- Decided by Claude 2026-12-26, pending Meng's review: Meng's ruling is about
   -- the question list, not the picture.
   --
-  -- The cache of such a rule holds the ordinary simplified drawing, with its
-  -- BDD and 'LadderViz.getRefusingAtoms' filled as for any rule. A leaf that
+  -- The cache of such a rule holds the ordinary drawing, with its BDD and
+  -- 'LadderViz.getRefusingAtoms' filled as for any rule. The drawing names those
+  -- leaves with their reasons ('VizExpr.refusals'), so that a viewer asks none. A leaf that
   -- evaluation can only refuse at is marked in the BDD ('BDQ.refusing'), as for
   -- any rule; no plan is ever built from this cache, so nothing reads the mark.
-  (ladderInfo, vizState) <- draw True
+  (ladderInfo, vizState) <- drawn
 
   when (exceedsNodeBudget nodeBudget ladderInfo.funDecl.body) $
     throwError err400
@@ -222,11 +239,10 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
               ( "The ladder diagram for `" <> funName <> "` has more than "
                   <> Text.pack (show nodeBudget)
                   <> " nodes, which is past the limit this service will build or serve. \
-                     \Reaching the AND/OR normal form a ladder draws is exponential in the \
-                     \width of a disjunction of conjunctions, so a decision written as \
-                     \`(a AND b) OR (c AND d) OR ...` over many variables expands past any \
-                     \size a reader could take in. Split the decision into named \
-                     \sub-decisions, or raise JL4_MAX_LADDER_NODES."
+                     \A rule is drawn as it is written, but each row of an IF, a BRANCH or a \
+                     \CONSIDER is drawn with the conditions of the rows before it, so a long \
+                     \or deeply nested one grows past any size a reader could take in. Split \
+                     \the decision into named sub-decisions, or raise JL4_MAX_LADDER_NODES."
                 :: Text )
           ]
       }
@@ -236,7 +252,7 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       -- that has one is declined by the query-plan route before a plan is
       -- built from this, so the marks are read by no plan.
       refusals = LadderViz.getRefusingAtoms vizState
-      bddCompiled = BDQ.compileDecisionQuery order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
+      bddCompiled = BDQ.compileDecisionQueryWithin BDQ.planLimits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
       deps = LadderViz.getAtomDeps vizState
       inputRefs = LadderViz.getAtomInputRefs vizState
 
@@ -282,6 +298,12 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       , core
       , paramSchema = parametersFromDecideWithErrors resolvedModule decide []
       }
+
+-- | Is the rule's decision diagram past the limits of a plan ('BDQ.planLimits'), so
+-- that no plan can be made? Asking builds the diagram the first time, so ask under a
+-- time limit. The ladder of such a rule is drawn all the same.
+planTooLarge :: CachedDecisionQuery -> Bool
+planTooLarge cached = cached.core.compiled.overBudget
 
 -- | Does this ladder body have more than @budget@ nodes?
 --
