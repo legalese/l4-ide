@@ -20,6 +20,8 @@ If it is answered `TRUE`, both are still needed.
 ## What it asks first
 
 An input that can no longer change the outcome is not asked.
+There is one exception: if a rule writes the same test twice, such as `age AT LEAST 18` in two places, the planner counts each place by itself, and can go on listing an input that no longer matters.
+The simplified picture in the editor can show a test twice that the rule writes once, and the questions beside that picture are then counted the same way.
 Of the inputs still needed, the planner puts first the one whose answer is expected to tell the most about the outcome.
 It treats each input as equally likely to be answered either way.
 A `BOOLEAN` input with a `TYPICALLY` value used to be taken as likely to have its usual value; `TYPICALLY` has been removed, so no input carries that hint now (see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md#what-has-no-replacement-yet)).

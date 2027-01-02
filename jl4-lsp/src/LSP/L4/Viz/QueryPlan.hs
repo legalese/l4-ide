@@ -7,6 +7,7 @@ module LSP.L4.Viz.QueryPlan (
   annotateLadderWithAtomIdsUsing,
   ladderAtomIds,
   queryPlanFromLadder,
+  queryPlanWithin,
   vizExprToBoolExpr,
 ) where
 
@@ -132,14 +133,17 @@ annotateLadderWithAtomIdsUsing atomIds ladderInfo =
       }
 
 buildQueryPlanCache :: VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.CachedDecisionQuery
-buildQueryPlanCache ladderInfo vizState =
+buildQueryPlanCache = buildQueryPlanCacheWithin BDQ.noLimits
+
+buildQueryPlanCacheWithin :: BDQ.Limits -> VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.CachedDecisionQuery
+buildQueryPlanCacheWithin limits ladderInfo vizState =
   let
     (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
     -- A leaf evaluation can only refuse at is not a question (R7). A caller that
     -- plans a rule gives none: it has declined a rule that may refuse before it
     -- planned ('L4.Refusal.planDecline').
     refusals = LadderViz.getRefusingAtoms vizState
-    compiled = BDQ.compileDecisionQuery order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
+    compiled = BDQ.compileDecisionQueryWithin limits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
     deps :: IntMap IntSet
     deps = LadderViz.getAtomDeps vizState
     inputRefs = LadderViz.getAtomInputRefs vizState
@@ -156,6 +160,22 @@ buildQueryPlanCache ladderInfo vizState =
       , refusalsByUnique = refusals
       , leafKeyByUnique = LadderViz.getLeafKeys vizState
       }
+
+-- | 'queryPlanFromLadder' under the limits of a plan ('BDQ.planLimits'): 'Nothing'
+-- for a rule whose decision diagram is past them ('QP.tooLargeMessage').
+queryPlanWithin ::
+  Text ->
+  -- | Parameter labels keyed by unique.
+  Map Int Text ->
+  VizExpr.RenderAsLadderInfo ->
+  LadderViz.VizState ->
+  [(Text, Bool)] ->
+  Maybe QP.QueryPlanResponse
+queryPlanWithin funName paramsByUnique ladderInfo vizState flattenedLabelBindings
+  | cache.compiled.overBudget = Nothing
+  | otherwise = Just (QP.queryPlan funName paramsByUnique cache flattenedLabelBindings)
+ where
+  cache = buildQueryPlanCacheWithin BDQ.planLimits ladderInfo vizState
 
 queryPlanFromLadder ::
   Text ->

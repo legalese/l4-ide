@@ -759,7 +759,7 @@ queryPlanCommand st fp argText = do
                   { _uri = fromNormalizedUri contextUri
                   , _version = 1
                   }
-          let vizCfg = LadderViz.mkVizConfig verDocId tc.module' tc.substitution True
+          let vizCfg = LadderViz.mkVizConfig verDocId tc.module' tc.substitution False
           case LadderViz.doVisualize decide vizCfg of
             Left vizErr -> pure (LadderViz.prettyPrintVizError vizErr)
             Right (ladderInfo, vizState) -> do
@@ -769,8 +769,9 @@ queryPlanCommand st fp argText = do
                       [ (u, l)
                       | VizExpr.MkName{unique = u, label = l} <- params
                       ]
-              let qp = LspQueryPlan.queryPlanFromLadder funName paramsByUnique ladderInfo vizState flattenedLabelBindings
-              pure (renderQueryPlan qp)
+              pure $
+                maybe (QP.tooLargeMessage funName) renderQueryPlan $
+                  LspQueryPlan.queryPlanWithin funName paramsByUnique ladderInfo vizState flattenedLabelBindings
 
 renderQueryPlan :: QP.QueryPlanResponse -> Text
 renderQueryPlan qp =

@@ -20,6 +20,7 @@
  * the blow-up. Pure: no DOM, no layout.
  */
 import type { FunDecl, IRExpr, NodeId } from "./types.js";
+import { isConnective } from "./values.js";
 
 /** Strip the L4 backtick quoting on identifiers for readable prose. */
 const clean = (s: string) => s.replace(/`/g, "").trim();
@@ -39,9 +40,10 @@ function leafLabel(e: IRExpr): string {
   }
 }
 
-/** Non-inert children of an And/Or (the real operands, minus glue prose). */
+/** The alternatives of an OR: its children, minus the glue prose between them. Words that
+ *  count as TRUE are an alternative of their own. */
 const operands = (args: readonly IRExpr[]) =>
-  args.filter((a) => a.$type !== "InertE");
+  args.filter((a) => !isConnective(a));
 
 /** Collapse a whole subtree to a single inline string (for folded nodes). */
 function inline(e: IRExpr): string {

@@ -15,6 +15,7 @@ module L4.Decision.QueryPlan (
   atomIdByUnique,
   leafAtomIds,
   queryPlan,
+  tooLargeMessage,
 ) where
 
 import Base
@@ -95,7 +96,10 @@ data CachedDecisionQuery = CachedDecisionQuery
   { varLabelByUnique :: !(Map Int Text)
   , varDepsByUnique :: !(IntMap IntSet)
   , varInputRefsByUnique :: !(IntMap (Set InputRef))
-  , compiled :: !(BDQ.CompiledDecisionQuery Int)
+  , compiled :: BDQ.CompiledDecisionQuery Int
+    -- ^ The decision diagram, and whether it is past its limits. Not strict: it is
+    -- built when it is first read, so the service's ladder route, which keeps one of
+    -- these and reads only the drawing, never builds it.
   , priorsByUnique :: !(Map Int Double)
     -- ^ Per-atom prior @P(atom = TRUE)@ from boolean @TYPICALLY@ defaults, keyed
     -- by atom unique. Absent atoms are prior-free (0.5). Feeds the info-gain
@@ -117,6 +121,14 @@ data CachedDecisionQuery = CachedDecisionQuery
     -- disagree (smucclaw/l4-ide#935). Fill it from the ladder's state, never
     -- from labels.
   }
+
+-- | What a planner says of a rule whose decision diagram is past the limits of a plan
+-- ('BDQ.planLimits').
+tooLargeMessage :: Text -> Text
+tooLargeMessage name =
+  "No query plan for `" <> name <> "`: working out which of its conditions settle the \
+  \answer takes a decision diagram past the limit. Split the decision into named \
+  \sub-decisions to get a plan."
 
 data QueryAtom = QueryAtom
   { unique :: !Int

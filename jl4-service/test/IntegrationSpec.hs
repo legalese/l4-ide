@@ -35,6 +35,7 @@ import L4.FunctionSchema (Parameter (..), Parameters (..))
 import Control.Concurrent.Async (concurrently, forConcurrently)
 import Control.Monad (forM, forM_, guard, replicateM, unless, when)
 import Control.Concurrent (getNumCapabilities, setNumCapabilities, threadDelay)
+import System.IO.Unsafe (unsafePerformIO)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO)
 import Control.Exception (bracket, finally, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
@@ -57,6 +58,10 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Maybe as Maybe
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Backend.DecisionQueryPlan (CachedDecisionQuery (CachedDecisionQuery))
+import qualified L4.Decision.BooleanDecisionQuery as BDQ
+import qualified L4.Decision.QueryPlan as QP
+import qualified LSP.L4.Viz.VizExpr as VizExpr
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text.IO
@@ -72,7 +77,7 @@ import System.IO (Handle, IOMode (..), hClose, hPutStrLn, openFile, stderr, with
 import System.IO.Temp (createTempDirectory, getCanonicalTemporaryDirectory)
 import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
-import TestData (maybeSynonymJL4, synonymWrapperJL4)
+import TestData (badOrderJL4, longBranchJL4, nestedConditionsJL4, maybeSynonymJL4, synonymWrapperJL4)
 
 import TestData (qualifiesJL4, watchedNamesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBesideRecordJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
 import TestStoreDir (withStoreDir)
@@ -3964,6 +3969,25 @@ spec = describe "integration" do
           -- The client gives up at 30 s, so a bound at that is no bound.
           diffUTCTime finished started `shouldSatisfy` (< 15)
 
+    it "has one --eval-timeout for all its parts, not one for each" do
+      -- The function's diagram and then its plan are each made to take 0.7 s, under a
+      -- limit of 1 s. Each alone is inside it, and the request is not.
+      withServiceFromSourcesTVarOpts testOptions { evalTimeout = 1 } "qp-one-limit" [("qualifies.l4", qualifiesJL4)]
+        \registry baseUrl mgr -> do
+          ldResp <- getLadder baseUrl mgr "qp-one-limit" "compute_qualifies"
+          statusCode' ldResp `shouldBe` 200
+          let slowly x = unsafePerformIO (threadDelay 700_000 >> pure x)
+              slowed vf = vf { fnDecisionQueryCache = slowPlan <$> vf.fnDecisionQueryCache }
+              slowPlan (CachedDecisionQuery key info core schema) =
+                CachedDecisionQuery key info core { QP.compiled = slowly core.compiled { BDQ.idxToV = slowly core.compiled.idxToV } } schema
+          atomically $ modifyTVar' registry $ Map.map \case
+            DeploymentReady fns meta -> DeploymentReady (Map.map slowed fns) meta
+            other -> other
+          resp <- queryPlan' baseUrl mgr "qp-one-limit" "compute_qualifies"
+            (Aeson.object ["arguments" Aeson..= Aeson.object []])
+          statusCode' resp `shouldBe` 500
+          lookupKey "error" (decodeObject (responseBody resp)) `shouldBe` Just (Aeson.String "Query plan timed out")
+
     it "is not held to the memory limit of an evaluation or a tool call before it on the same connection" do
       -- The limit is the thread's, and Warp serves a kept-alive connection's
       -- requests on one thread. Left on after an evaluation or an MCP tool
@@ -4049,6 +4073,21 @@ spec = describe "integration" do
             ])
 
   describe "ladder" do
+    it "draws and plans a BOOLEAN rule whose GIVETH is left out" do
+      let source = Text.unlines
+            [ "@export Whether someone may enter"
+            , "GIVEN age IS A NUMBER"
+            , "      member IS A BOOLEAN"
+            , "DECIDE entry IF member AND age AT LEAST 18"
+            ]
+      withServiceFromSources "ladder-no-giveth" [("entry.l4", source)] \baseUrl mgr -> do
+        resp <- getLadder baseUrl mgr "ladder-no-giveth" "entry"
+        statusCode' resp `shouldBe` 200
+        qpResp <- queryPlan' baseUrl mgr "ladder-no-giveth" "entry"
+          (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' qpResp `shouldBe` 200
+        lookupArrayLength "stillNeeded" (decodeObject (responseBody qpResp)) `shouldBe` Just 2
+
     it "returns the ladder IR for a boolean DECIDE" do
       withServiceFromSources "ladder-ok" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         resp <- getLadder baseUrl mgr "ladder-ok" "compute_qualifies"
@@ -4343,18 +4382,16 @@ spec = describe "integration" do
       -- nothing to read through: the clauses after it are never reached, and its
       -- body is that clause's result, as a rule written without clauses has it.
       -- A rule written without clauses is planned however long or large its result,
-      -- and so is such a group. The service simplifies the ladder, and a disjunction of
-      -- conjunctions rewritten into conjunctive normal form grows past 300 boxes
-      -- at six pairs of inputs (449 boxes).
-      it "catch-all: answers a group whose first clause names each input as the GIVEN does, simplified to 193 boxes" do
+      -- and so is such a group. A hundred pairs of inputs are 301 boxes.
+      it "catch-all: answers a group whose first clause names each input as the GIVEN does" do
         withServiceFromSources "dnf-5" [("rule.l4", dnfClauseJL4 5)] \baseUrl mgr -> do
           resp <- queryPlan' baseUrl mgr "dnf-5" "rule" noArguments
           statusCode' resp `shouldBe` 200
-      it "catch-all: answers such a group whose simplified ladder is 449 boxes, as it answers the rule written without clauses" do
-        withServiceFromSources "dnf-6" [("rule.l4", dnfClauseJL4 6)] \baseUrl mgr -> do
-          withServiceFromSources "hand-dnf-6" [("rule.l4", handDnfJL4 6)] \baseUrl' mgr' -> do
-            qpC <- queryPlan' baseUrl mgr "dnf-6" "rule" noArguments
-            qpH <- queryPlan' baseUrl' mgr' "hand-dnf-6" "rule" noArguments
+      it "catch-all: answers such a group whose ladder is 301 boxes, as it answers the rule written without clauses" do
+        withServiceFromSources "dnf-100" [("rule.l4", dnfClauseJL4 100)] \baseUrl mgr -> do
+          withServiceFromSources "hand-dnf-100" [("rule.l4", handDnfJL4 100)] \baseUrl' mgr' -> do
+            qpC <- queryPlan' baseUrl mgr "dnf-100" "rule" noArguments
+            qpH <- queryPlan' baseUrl' mgr' "hand-dnf-100" "rule" noArguments
             statusCode' qpC `shouldBe` 200
             statusCode' qpH `shouldBe` 200
             let planOf r = withoutNodeIds <$> (Aeson.decode (responseBody r) :: Maybe Aeson.Value)
@@ -4379,9 +4416,9 @@ spec = describe "integration" do
       -- is a test the desugarer generates, with the clauses after it as the other
       -- answer, so the group is read through and limited like any other. These
       -- pass with and without the guard that exempts the own-name first clause.
-      it "new name: refuses a group whose first clause gives an input a new name when its simplified ladder is more than 300 boxes" do
-        withServiceFromSources "newname-dnf-6" [("rule.l4", newNameDnfJL4 6)] \baseUrl mgr -> do
-          resp <- queryPlan' baseUrl mgr "newname-dnf-6" "rule" noArguments
+      it "new name: refuses a group whose first clause gives an input a new name when its ladder is more than 300 boxes" do
+        withServiceFromSources "newname-dnf-100" [("rule.l4", newNameDnfJL4 100)] \baseUrl mgr -> do
+          resp <- queryPlan' baseUrl mgr "newname-dnf-100" "rule" noArguments
           statusCode' resp `shouldBe` 400
           LBS.toStrict (responseBody resp) `shouldSatisfy` BS.isInfixOf "more than 300 boxes"
       -- `(EXACTLY n)` for the input's own name is not exempt either: only the bare
@@ -4428,9 +4465,11 @@ spec = describe "integration" do
             qpO <- timeout 120_000_000 (queryPlan' baseUrl' mgr' "maybe-own-8" "rule" noArguments)
             fmap statusCode' qpN `shouldBe` Just 200
             fmap statusCode' qpO `shouldBe` Just 200
-      it "new name: answers such a group when its simplified ladder is less than 300 boxes" do
-        withServiceFromSources "newname-dnf-5" [("rule.l4", newNameDnfJL4 5)] \baseUrl mgr -> do
-          resp <- queryPlan' baseUrl mgr "newname-dnf-5" "rule" noArguments
+      it "new name: answers such a group when its ladder is less than 300 boxes" do
+        -- 99 pairs are 298 boxes. Multiplied out, which is how the service once drew
+        -- it, a group of six pairs was more than 300 and was refused.
+        withServiceFromSources "newname-dnf-99" [("rule.l4", newNameDnfJL4 99)] \baseUrl mgr -> do
+          resp <- queryPlan' baseUrl mgr "newname-dnf-99" "rule" noArguments
           statusCode' resp `shouldBe` 200
       it "new name: refuses such a group whose result is more than 20000 parts long" do
         withServiceFromSources "newname-huge" [("rule.l4", newNameHugeJL4)] \baseUrl mgr -> do
@@ -4468,14 +4507,11 @@ spec = describe "integration" do
         statusCode' resp `shouldBe` 400
 
     it "refuses a ladder past maxLadderNodes instead of streaming megabytes" do
-      -- 32 boolean parameters in a disjunction of conjunctions: four lines of
-      -- L4, and a ladder of 2^16 clauses. Unbounded, this route answered 200
-      -- and was still streaming past 36 MB five minutes later — on an
-      -- unauthenticated GET that a browser will happily prefetch, holding one
-      -- of the maxConcurrentRequests slots the whole time. The refusal must be
+      -- A BRANCH of 120 rows: each row is drawn with the conditions of the rows
+      -- before it, so this is a ladder of some 15 000 nodes. The refusal must be
       -- small and prompt; QueryPlanSpec pins the promptness, this pins that the
       -- route surfaces it rather than swallowing it.
-      withServiceFromSources "ladder-huge" [("blowup.l4", dnfBlowupJL4 32)] \baseUrl mgr -> do
+      withServiceFromSources "ladder-huge" [("blowup.l4", longBranchJL4 120)] \baseUrl mgr -> do
         resp <- getLadder baseUrl mgr "ladder-huge" "blowup"
         statusCode' resp `shouldBe` 400
         LBS.length (responseBody resp) `shouldSatisfy` (< 4096)
@@ -4483,17 +4519,45 @@ spec = describe "integration" do
           (Aeson.object ["arguments" Aeson..= Aeson.object []])
         statusCode' qpResp `shouldBe` 400
 
+    it "draws a wide OR of ANDs as it is written, one box a condition" do
+      -- Multiplied out, which is how this route once drew it, 32 conditions are
+      -- 2^16 clauses, and the rule was refused (#1640).
+      withServiceFromSources "ladder-wide" [("blowup.l4", dnfBlowupJL4 32)] \baseUrl mgr -> do
+        resp <- getLadder baseUrl mgr "ladder-wide" "blowup"
+        statusCode' resp `shouldBe` 200
+        LBS.length (responseBody resp) `shouldSatisfy` (< 16384)
+
+    it "draws a rule that the query plan is too large for, and the plan says so" do
+      withServiceFromSources "ladder-bad-order" [("blowup.l4", badOrderJL4 40)] \baseUrl mgr -> do
+        resp <- getLadder baseUrl mgr "ladder-bad-order" "blowup"
+        statusCode' resp `shouldBe` 200
+        qpResp <- queryPlan' baseUrl mgr "ladder-bad-order" "blowup"
+          (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' qpResp `shouldBe` 400
+        show (responseBody qpResp) `shouldSatisfy` ("decision diagram" `List.isInfixOf`)
+
+    it "names the boxes of an imported rule that always refuses" do
+      withServiceFromSources "ladder-imported-refusal"
+        [ ("cases.l4", "IMPORT prelude\n\nGIVETH A BOOLEAN\n`not our case` MEANS TBD\n")
+        , ("main.l4", Text.unlines
+            [ "IMPORT prelude", "IMPORT cases", ""
+            , "@export payable", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN"
+            , "DECIDE payable IF a AND (TBD OR `not our case`)" ])
+        ] \baseUrl mgr -> do
+          resp <- getLadder baseUrl mgr "ladder-imported-refusal" "payable"
+          statusCode' resp `shouldBe` 200
+          let info = Aeson.decode (responseBody resp) :: Maybe VizExpr.RenderAsLadderInfo
+          fmap (map (.reason) . (.funDecl.refusals)) info
+            `shouldBe` Just (replicate 2 "TBD: this rule has not been written yet")
+
     it "gives up on a ladder that takes too long to build, rather than holding the slot" do
       -- The node budget bounds the RESPONSE, and cannot bound the BUILD: by the
       -- time it can be consulted, doVisualize has already materialised the whole
-      -- normal form. At 64 variables that build does not finish — measured, it
-      -- was still going after ten minutes — so without a timeout this request
-      -- pins a thread and one of maxConcurrentRequests forever, on a GET a
-      -- browser will prefetch. evalTimeout is dropped to 2s here because
-      -- testOptions' 60s would make the suite unpleasant; the property is the
-      -- same at either value.
+      -- drawing. The time limit bounds the build. evalTimeout is dropped to 2s
+      -- here because testOptions' 60s would make the suite unpleasant; the
+      -- property is the same at either value.
       let impatient = testOptions { evalTimeout = 2 }
-      withServiceFromSourcesOpts impatient "ladder-slow" [("blowup.l4", dnfBlowupJL4 64)]
+      withServiceFromSourcesOpts impatient "ladder-slow" [("blowup.l4", nestedConditionsJL4 40)]
         \baseUrl mgr -> do
           started <- getCurrentTime
           resp <- getLadder baseUrl mgr "ladder-slow" "blowup"
@@ -8679,8 +8743,16 @@ withServiceFromSourcesTVar
   -> [(FilePath, Text)]
   -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
   -> IO a
-withServiceFromSourcesTVar deployId sources act = do
-  resOrExc <- try (withServiceFromSourcesTVar' deployId sources act)
+withServiceFromSourcesTVar = withServiceFromSourcesTVarOpts testOptions
+
+withServiceFromSourcesTVarOpts
+  :: Options
+  -> Text
+  -> [(FilePath, Text)]
+  -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
+  -> IO a
+withServiceFromSourcesTVarOpts opts deployId sources act = do
+  resOrExc <- try (withServiceFromSourcesTVar' opts deployId sources act)
   case resOrExc of
     Left ioe ->
       if isPermissionError ioe
@@ -8691,11 +8763,12 @@ withServiceFromSourcesTVar deployId sources act = do
     Right result -> pure result
 
 withServiceFromSourcesTVar'
-  :: Text
+  :: Options
+  -> Text
   -> [(FilePath, Text)]
   -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
   -> IO a
-withServiceFromSourcesTVar' deployId sources act = withStoreDir (Text.unpack deployId) \tmpPath -> do
+withServiceFromSourcesTVar' opts deployId sources act = withStoreDir (Text.unpack deployId) \tmpPath -> do
   store <- initStore tmpPath
   logger <- newLogger False
 
@@ -8709,7 +8782,7 @@ withServiceFromSourcesTVar' deployId sources act = withStoreDir (Text.unpack dep
   pendingUpd <- newTVarIO Map.empty
   tasksReg <- newTVarIO Map.empty
   slots <- newBatchSlots
-  let env = MkAppEnv registry pendingUpd store Nothing logger testOptions tasksReg slots Nothing
+  let env = MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots Nothing
 
   mgr <- newManager defaultManagerSettings
   testWithApplication (pure $ app env) \port -> do

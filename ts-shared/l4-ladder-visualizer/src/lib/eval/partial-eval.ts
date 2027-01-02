@@ -129,6 +129,13 @@ function containsApp(expr: IRExpr): boolean {
   return found
 }
 
+/** Settled TRUE, or settled FALSE: a constant, or plain words of the text, which count as
+ *  TRUE or FALSE by where they were written (`InertE.context`). */
+const holds = (e: IRExpr): boolean =>
+  e.$type === 'TrueE' || (e.$type === 'InertE' && e.context === 'InertAnd')
+const fails = (e: IRExpr): boolean =>
+  e.$type === 'FalseE' || (e.$type === 'InertE' && e.context === 'InertOr')
+
 function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
   return match(expr)
     .with({ $type: 'UBoolVar' }, (v): IRExpr => {
@@ -152,25 +159,29 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
           () => ({ $type: 'TrueE', id: n.id }) as IRExpr
         )
         .with({ $type: 'Not' }, (nn) => nn.negand)
+        .with(
+          { $type: 'InertE' },
+          (words) =>
+            ({
+              $type: holds(words) ? 'FalseE' : 'TrueE',
+              id: n.id,
+            }) as IRExpr
+        )
         .otherwise(() => ({ ...n, negand: inner }))
     })
     .with({ $type: 'And' }, (a): IRExpr => {
       const args = a.args.map((x) => restrictExpr(x, assignment))
-      if (args.some((x) => x.$type === 'FalseE')) {
-        return { $type: 'FalseE', id: a.id } as IRExpr
-      }
+      if (args.some(fails)) return { $type: 'FalseE', id: a.id } as IRExpr
       const filtered = args.filter((x) => x.$type !== 'TrueE')
-      if (filtered.length === 0) return { $type: 'TrueE', id: a.id } as IRExpr
+      if (filtered.every(holds)) return { $type: 'TrueE', id: a.id } as IRExpr
       if (filtered.length === 1) return filtered[0]
       return { ...a, args: filtered }
     })
     .with({ $type: 'Or' }, (o): IRExpr => {
       const args = o.args.map((x) => restrictExpr(x, assignment))
-      if (args.some((x) => x.$type === 'TrueE')) {
-        return { $type: 'TrueE', id: o.id } as IRExpr
-      }
+      if (args.some(holds)) return { $type: 'TrueE', id: o.id } as IRExpr
       const filtered = args.filter((x) => x.$type !== 'FalseE')
-      if (filtered.length === 0) return { $type: 'FalseE', id: o.id } as IRExpr
+      if (filtered.every(fails)) return { $type: 'FalseE', id: o.id } as IRExpr
       if (filtered.length === 1) return filtered[0]
       return { ...o, args: filtered }
     })
@@ -181,13 +192,11 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
       // collapse that loses "the rule never bit you" — see `expandImplies`.
       const scope = restrictExpr(i.scope, assignment)
       const requirement = restrictExpr(i.requirement, assignment)
-      if (scope.$type === 'FalseE')
-        return { $type: 'TrueE', id: i.id } as IRExpr
-      if (requirement.$type === 'TrueE')
-        return { $type: 'TrueE', id: i.id } as IRExpr
+      if (fails(scope)) return { $type: 'TrueE', id: i.id } as IRExpr
+      if (holds(requirement)) return { $type: 'TrueE', id: i.id } as IRExpr
       // scope is settled TRUE, so the rule reduces to exactly its requirement
       // (including the FALSE case: a settled breach).
-      if (scope.$type === 'TrueE') return requirement
+      if (holds(scope)) return requirement
       return { ...i, scope, requirement }
     })
     .with({ $type: 'App' }, (app): IRExpr => {
@@ -197,7 +206,7 @@ function restrictExpr(expr: IRExpr, assignment: Assignment): IRExpr {
       const args = app.args.map((x) => restrictExpr(x, assignment))
       return { ...app, args }
     })
-    .with({ $type: 'InertE' }, (inert) => inert) // Inert elements pass through unchanged
+    .with({ $type: 'InertE' }, (inert) => inert) // kept for the text; worth what `holds` says
     .with({ $type: 'Consider' }, (c): IRExpr => restrictConsider(c, assignment))
     .exhaustive()
 }
