@@ -45,6 +45,9 @@ module L4.Parser.ResolveAnnotation (
   ArithLayoutChange (..),
   DescS(..),
   DescWarning(..),
+  UnusedDescPlace(..),
+  DefinitionKind(..),
+  DescSpot(..),
   RefS(..),
   RefWarning(..),
   renderRefWarning,
@@ -76,7 +79,8 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Generics.SOP as SOP
 import L4.Annotation
-import L4.Lexer (AnnoType (..), LangTag (..), PosToken (..), langPrimary, TAnnotations (..), TokenType (..), displayTokenType)
+import L4.Lexer (AnnoType (..), LangTag (..), PosToken (..), langPrimary, TAnnotations (..), TKeywords (..), TokenType (..), computedPayload, displayTokenType)
+import L4.Names (HasName (..))
 import L4.Parser.ArithGrouping (ArithTree)
 import L4.Syntax
 import L4.Parser.SrcSpan
@@ -173,6 +177,10 @@ data Warning
     -- than precedence would, as on one line, so that its value can differ
     -- (legalese/l4-ide#1234). The span runs from the first operand of the run
     -- to its last.
+  | DescNotUsed DescWithSpan UnusedDescPlace
+    -- ^ An @\@desc@, @\@export@ or @\@nonexhaustive@ written inside a
+    -- definition, or at the end of its last line, that no part of the
+    -- definition takes (legalese/l4-ide#1747).
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
 
@@ -217,24 +225,60 @@ type DescWithSpan = WithSpan Desc
 data DescWarning
   = DescMissingLocation Desc
   | DescDuplicatePreferInline DescWithSpan DescWithSpan
+  | DescUnused DescWithSpan UnusedDescPlace
+    -- ^ The only one of the three that is reported, as 'DescNotUsed'.
   deriving stock (Show, Eq, Generic)
   deriving anyclass (SOP.Generic)
+
+-- | Where a mark that nothing takes stands ('dropUnclaimed').
+data UnusedDescPlace
+  = InDefinition DefinitionKind Name DescSpot Text
+    -- ^ In this definition, which takes its own from above the word given last
+    -- (its @GIVEN@, say).
+  | InDirective
+  | InSectionGiven
+  | NotDirectlyAbove Name
+    -- ^ Before a definition at the top level, with something else between them.
+  | Above Text
+    -- ^ Above something that takes none: a heading, a directive, an @IMPORT@.
+  | OnLineOf Text
+  deriving stock (Show, Eq, Generic)
+
+data DefinitionKind = TopRule | LocalRule | TypeDeclaration | Assumption
+  deriving stock (Show, Eq, Generic)
+
+data DescSpot
+  = Between Text Text
+    -- ^ Between two words of the definition's signature (@GIVEN@ and @GIVETH@).
+  | Within
+  | AtTheEnd
+    -- ^ After the definition, on its last line.
+  | TooFarRight
+    -- ^ On the lines directly above the definition, but so far to its right that
+    -- it is not its own ('topLevelColumnSlack').
+  | FarAbove
+    -- ^ The same, but with something between the two, such as a heading.
+  deriving stock (Show, Eq, Generic)
 
 data DescS = DescS
   { descs :: ![DescWithSpan]
   , descWarnings :: ![DescWarning]
+  , aboveCode :: !(Map.Map SrcPos SrcPos)
+    -- ^ For each annotation on a line of its own, where the next word of code
+    -- starts.
   }
   deriving stock (Generic, Eq, Show)
   deriving anyclass (SOP.Generic)
 
-addDescCommentsToAst :: HasDesc a => [Desc] -> a -> (a, DescS)
-addDescCommentsToAst descs ast =
+addDescCommentsToAst :: HasDesc a => Map.Map SrcPos SrcPos -> [Desc] -> a -> (a, DescS)
+addDescCommentsToAst aboveCode descs ast =
   let
     (withSpan, missing) = preprocessDescs descs
     initialS =
       DescS
         { descs = List.sortOn (.range.start) withSpan
         , descWarnings = fmap DescMissingLocation missing
+        , aboveCode
         }
   in
     runState (addDesc ast) initialS
@@ -1468,66 +1512,235 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (LocalDecl n) where
 class HasDesc a where
   addDesc :: a -> State DescS a
 
-instance HasDesc (Module n) where
+instance HasName n => HasDesc (Module n) where
   addDesc (MkModule uri ann sect) =
     MkModule uri ann <$> addDesc sect
 
-instance HasDesc (Section n) where
+instance HasName n => HasDesc (Section n) where
   addDesc (MkSection ann lbl maka mgiven decls) = do
+    -- A GIVEN or a declaration may stand on the heading's own line, and what
+    -- is written at its end is for that.
+    unless (null heading) $ do
+      dropAbove "a heading" (Just (foldr1 (<>) heading))
+      writtenBetween Nothing ((.start) <$> next) (dropUnclaimed (const (OnLineOf "a heading")) (foldr1 (<>) heading))
     -- Source order: the section's own GIVEN precedes the declarations, and
     -- 'addDesc' consumes a range-sorted list, so it must be traversed first —
     -- otherwise a @desc written above a section-GIVEN parameter is handed to
     -- the section's first declaration instead.
     mgiven' <- traverse addDesc mgiven
-    decls' <- traverse addDesc decls
+    for_ (nodeSpan =<< mgiven) \ given -> do
+      dropAbove "the GIVEN of a heading" (Just given)
+      writtenBetween Nothing ((.start) <$> listToMaybe (mapMaybe nodeSpan decls)) (dropUnclaimed (const InSectionGiven) given)
+    decls' <- inTurn decls
     pure $ MkSection ann lbl maka mgiven' decls'
+   where
+    next = listToMaybe (catMaybes ((nodeSpan =<< mgiven) : map nodeSpan decls))
+    heading = [ fromSrcRange r | Just r <- [rangeOf . getName =<< lbl, rangeOf =<< maka] ]
 
-instance HasDesc (TopDecl n) where
+instance HasName n => HasDesc (TopDecl n) where
   addDesc = \ case
-    Declare ann decl -> Declare ann <$> addDesc decl
-    Decide ann dec -> Decide ann <$> addDesc dec
-    Assume ann asm -> Assume ann <$> addDesc asm
-    Directive ann dir -> Directive ann <$> addDesc dir
-    Import ann imp -> Import ann <$> addDesc imp
-    Section ann sect -> Section ann <$> addDesc sect
-    Timezone ann e -> pure $ Timezone ann e
+    Declare ann decl@(MkDeclare _ _ named _) -> do
+      onlyDirectlyAbove decl named
+      Declare ann <$> addDesc decl
+    Decide ann dec@(MkDecide _ _ named _) -> do
+      onlyDirectlyAbove dec named
+      Decide ann <$> addDesc dec
+    Assume ann asm@(MkAssume _ _ named _ _) -> do
+      onlyDirectlyAbove asm named
+      Assume ann <$> addDesc asm
+    Directive ann dir -> do
+      dropAbove "a directive" (nodeSpan dir)
+      dir' <- addDesc dir
+      for_ (nodeSpan dir) (dropUnclaimed (const InDirective))
+      pure $ Directive ann dir'
+    decl@(Import _ imp) -> decl <$ passBy "an IMPORT" (nodeSpan imp)
+    Section ann sect -> do
+      dropAbove "a heading" (nodeSpan sect)
+      Section ann <$> addDesc sect
+    decl@(Timezone _ e) -> decl <$ passBy "a TIMEZONE" (nodeSpan e)
+   where
+    passBy what sp = do
+      dropAbove what sp
+      for_ sp (dropUnclaimed (const (OnLineOf what)))
 
-instance HasDesc (Declare n) where
+instance HasName n => HasDesc (Declare n) where
   addDesc decl@(MkDeclare ann tySig appForm tyDecl) = do
     ann' <- attachLeadingDesc decl ann
-    tySig' <- addDesc tySig
-    app' <- addDesc appForm
-    tyDecl' <- addDesc tyDecl
-    pure $ MkDeclare ann' tySig' app' tyDecl'
+    insideDefinition TypeDeclaration decl appForm (firstInput tySig) (signatureWords tySig <> keywordAt TKDeclare "DECLARE" ann) do
+      tySig' <- addDesc tySig
+      app' <- addDesc appForm
+      -- A field takes nothing written before the HAS, unless the HAS begins a
+      -- line: then what is on the lines between it and the name is the first
+      -- field's.
+      tyDecl' <- writtenBetween (min <$> bodyStart <*> belowName) Nothing (addDesc tyDecl)
+      pure $ MkDeclare ann' tySig' app' tyDecl'
+   where
+    bodyStart = (.start) <$> nodeSpan tyDecl
+    belowName = (\ name -> MkSrcPos {line = name.end.line + 1, column = 1}) <$> nodeSpan appForm
 
-instance HasDesc (Decide n) where
-  addDesc dec@(MkDecide ann tySig appForm expr) = do
-    -- Attach leading desc to Decide FIRST, before processing children.
-    -- This ensures @export annotations are claimed by Decide before
-    -- parameters in the tySig can consume them.
-    ann0 <- attachLeadingDesc dec ann
-    -- Then the descs above the later clauses of a group, before the body,
-    -- whose generated bindings would otherwise claim them.
-    ann' <- claimLaterClauseDescs ann0
-    tySig' <- addDesc tySig
-    app' <- addDesc appForm
-    expr' <- addDesc expr
-    dropUnclaimedWithinGroup dec ann'
-    pure $ MkDecide ann' tySig' app' expr'
+instance HasName n => HasDesc (Decide n) where
+  addDesc = addDescDecide TopRule
 
--- | A group of clauses claims no @\@desc@ or @\@export@ written inside its
--- own range that is not its own, a clause's ('claimLaterClauseDescs') or an
--- input's: between the @GIVETH@ and the first clause, say. It runs after the
--- descent into the clauses' bodies, which has already given a @WHERE@ local its
--- own, so what is left would be the next top-level rule's, which takes every
--- @\@desc@ written before it ('descPrecedesNode'), and a group published the
--- rule after it under a description of its own. They are dropped.
-dropUnclaimedWithinGroup :: (HasSrcRange a) => a -> Anno -> State DescS ()
-dropUnclaimedWithinGroup node ann =
-  case (view annPmMatrix ann, nodeSpan node) of
-    (Just _, Just span') ->
-      void (takeMatchingDescs \ w -> span'.start <= w.range.start && w.range.end <= span'.end)
-    _ -> pure ()
+addDescDecide :: HasName n => DefinitionKind -> Decide n -> State DescS (Decide n)
+addDescDecide defKind dec@(MkDecide ann tySig appForm expr)
+  -- The binding that a group of clauses is lowered to ('bindsLaterClauses') is
+  -- nothing the author wrote, so nothing written in the group is its own.
+  | isJust (view annPmSynthetic ann) = MkDecide ann tySig appForm <$> addDesc expr
+  | otherwise = do
+      -- Attach leading desc to Decide FIRST, before processing children.
+      -- This ensures @export annotations are claimed by Decide before
+      -- parameters in the tySig can consume them.
+      ann0 <- attachLeadingDesc dec ann
+      -- Then the descs above the later clauses of a group, before the body,
+      -- where the definitions of a WHERE would otherwise claim them.
+      ann' <- claimLaterClauseDescs ann0
+      insideDefinition defKind dec appForm (firstInput tySig) (signatureWords tySig <> headWord) do
+        tySig' <- addDesc tySig
+        app' <- addDesc appForm
+        expr' <- addDesc expr
+        pure $ MkDecide ann' tySig' app' expr'
+ where
+  -- What follows the signature, as a message can name it. The head form of a
+  -- group of clauses has the GIVEN's range too, so its first clause is asked.
+  headWord =
+    [ (if severalClauses then "first clause" else w, start)
+    | (w, start) <- take 1 (List.sortOn snd (keywordAt TKDecide "DECIDE" ann <> nameWord))
+    ]
+  (severalClauses, nameWord) = case view annPmMatrix ann of
+    Just m ->
+      ( length m.clauses >= 2
+      , [ ("name", (fromSrcRange r).start) | c <- take 1 m.clauses, Just r <- [c.headRange] ]
+      )
+    Nothing -> (False, [ ("name", sp.start) | Just sp <- [nodeSpan appForm] ])
+
+-- | Attach what is written inside a definition to its parts. Two things keep a
+-- mark from a definition it was not written for (legalese/l4-ide#1747):
+--
+-- * what stands before the definition and is not its own by now is too far to
+--   its right ('attachLeadingDesc', 'descPrecedesNode'). It is dropped, with a
+--   warning, and goes neither to a part of this definition nor to one further
+--   down that is indented more. Only the words of the first input are kept, on
+--   the line above it and in its column, for a @GIVEN@ with its inputs far to
+--   its right; and
+--
+-- * what none of them has taken by the end is dropped, with a warning
+--   ('dropUnclaimed'): an @\@export@ between the @GIVETH@ and the @DECIDE@,
+--   say. It would otherwise be the next definition's, which takes every mark
+--   written before it ('descPrecedesNode'), so that a rule nobody marked was
+--   published under the words for the rule above it.
+--
+-- The words are those the definition opens with, each with its place.
+insideDefinition :: (HasSrcRange a, HasName h) => DefinitionKind -> a -> h -> Maybe SrcPos -> [(Text, SrcPos)] -> State DescS b -> State DescS b
+insideDefinition defKind node named input openingWords act =
+  case nodeSpan node of
+    Nothing -> act
+    Just whole -> do
+      aboveCode <- gets (.aboveCode)
+      let directlyAbove, forFirstInput :: DescWithSpan -> Bool
+          directlyAbove w = Map.lookup w.range.start aboveCode == Just whole.start
+          forFirstInput w = directlyAbove w && any (\ i -> i.line == whole.start.line && i.column == w.range.start.column) input
+      dropWhere
+        (\ w -> place (if directlyAbove w then TooFarRight else FarAbove))
+        (\ w -> w.range.start < whole.start && not (forFirstInput w))
+      r <- act
+      dropUnclaimed (place . spotOf whole) whole
+      pure r
+ where
+  ws = List.sortOn snd openingWords
+
+  place :: DescSpot -> UnusedDescPlace
+  place spot = InDefinition defKind (getName named) spot home
+
+  -- In a run of definitions without a GIVEN each may be a rule of its own
+  -- ('L4.TypeCheck.separateOverloads'), and then the first line is its own.
+  home = case ws of
+    ("first clause", _) : _ -> "first line"
+    (w, _) : _ -> w
+    [] -> "name"
+
+  spotOf :: SrcSpan -> DescWithSpan -> DescSpot
+  spotOf whole w
+    | w.range.start > whole.end = AtTheEnd
+    | (earlier, (later, _) : _) <- List.span ((< w.range.start) . snd) ws
+    , (opening, _) : _ <- reverse earlier = Between opening later
+    | otherwise = Within
+
+-- | Where the first input of a signature is.
+firstInput :: TypeSig n -> Maybe SrcPos
+firstInput (MkTypeSig _ (MkGivenSig _ inputs) _) = (.start) <$> (nodeSpan =<< listToMaybe inputs)
+
+-- | The @GIVEN@ and the @GIVETH@ (or @GIVES@) of a signature, with where each is.
+signatureWords :: TypeSig n -> [(Text, SrcPos)]
+signatureWords (MkTypeSig _ (MkGivenSig given _) giveth) =
+  keywordAt TKGiven "GIVEN" given <> foldMap outputWord giveth
+ where
+  outputWord (MkGivethSig ann _) = keywordAt TKGiveth "GIVETH" ann <> keywordAt TKGives "GIVES" ann
+
+-- | Where a keyword of a node's own is, under the word a message calls it by:
+-- none when the node has no such keyword.
+keywordAt :: TKeywords -> Text -> Anno -> [(Text, SrcPos)]
+keywordAt keyword called ann =
+  take 1 [ (called, t.range.start) | AnnoCsn _ c <- ann.payload, t <- c.payload.tokens, computedPayload t == TKeywords keyword ]
+
+-- | Attach to the parts of a node only what is written from the first place on
+-- and before the second. The rest is left for what comes after the node, or to
+-- be dropped where it stands.
+writtenBetween :: Maybe SrcPos -> Maybe SrcPos -> State DescS a -> State DescS a
+writtenBetween from upTo = attachOnly \ w ->
+  maybe True (w.range.start >=) from && maybe True (w.range.start <) upTo
+
+-- | Attach to the parts of a node only the annotations that pass the test.
+attachOnly :: (DescWithSpan -> Bool) -> State DescS a -> State DescS a
+attachOnly test act = do
+  elsewhere <- takeMatchingDescs (not . test)
+  r <- act
+  unless (null elsewhere) $
+    modify' \ s -> s{descs = List.sortOn (.range.start) (elsewhere <> s.descs)}
+  pure r
+
+-- | Attach to each definition of a list in source order. Two can stand on one
+-- line, with a @;@ between them, and then the first one leaves what is written
+-- from the second one on, and, where both begin on that line, what stands
+-- above the second one.
+inTurn :: (HasSrcRange a, HasDesc a) => [a] -> State DescS [a]
+inTurn ds = for (zip ds (drop 1 (map nodeSpan ds) <> [Nothing])) \ (d, next) ->
+  case (nodeSpan d, next) of
+    (Just this, Just after) | after.start.line == this.end.line ->
+      let aboveTheSecond :: DescWithSpan -> Bool
+          aboveTheSecond w =
+            this.start.line == after.start.line && w.range.start.line < this.start.line && w.range.start.column >= after.start.column
+      in attachOnly (\ w -> w.range.start < after.start && not (aboveTheSecond w)) (addDesc d)
+    _ -> addDesc d
+
+-- | Drop what is left inside a node, or after it on its last line, and warn at
+-- each.
+dropUnclaimed :: (DescWithSpan -> UnusedDescPlace) -> SrcSpan -> State DescS ()
+dropUnclaimed placeOf node =
+  dropWhere placeOf \ w ->
+    node.start <= w.range.start && (w.range.end <= node.end || w.range.start.line == node.end.line)
+
+-- | Of what is written before a definition at the top level, keep only what is
+-- directly above it: on a line of its own, where the next line of code is the
+-- one the definition begins on. So a rule is published only if it is the next
+-- thing after the mark, whatever was left over further up
+-- ('AnnotationPlacementSpec'). The other places drop what nothing took there to
+-- say where it is; this one is what the rule above rests on.
+onlyDirectlyAbove :: (HasSrcRange a, HasName h) => a -> h -> State DescS ()
+onlyDirectlyAbove node named = for_ (nodeSpan node) \ whole -> do
+  aboveCode <- gets (.aboveCode)
+  dropWhere (const (NotDirectlyAbove (getName named))) \ w ->
+    w.range.start < whole.start
+      && fmap (.line) (Map.lookup w.range.start aboveCode) /= Just whole.start.line
+
+-- | Drop what is written above something that takes no annotation.
+dropAbove :: Text -> Maybe SrcSpan -> State DescS ()
+dropAbove what sp = for_ sp \ s -> dropWhere (const (Above what)) ((< s.start) . (.range.start))
+
+-- | Drop what passes the test, and warn at each.
+dropWhere :: (DescWithSpan -> UnusedDescPlace) -> (DescWithSpan -> Bool) -> State DescS ()
+dropWhere placeOf test = do
+  unused <- takeMatchingDescs test
+  for_ unused \ w -> addDescWarning (DescUnused w (placeOf w))
 
 -- | In a group of clauses, the @\@desc@s and @\@export@s written between the
 -- clause above and a later clause belong to that clause ('PmMatrixClause'
@@ -1548,16 +1761,17 @@ claimLaterClauseDescs ann = case view annPmMatrix ann of
     pure (setPmMatrix (MkPmMatrix m.scrutinees m.synthesizedScrutinees (take 1 m.clauses <> later) m.catchAll) ann)
   _ -> pure ann
 
-instance HasDesc (Assume n) where
+instance HasName n => HasDesc (Assume n) where
   addDesc asm@(MkAssume ann tySig appForm mType mTypically) = do
     ann' <- attachLeadingDesc asm ann
-    tySig' <- addDesc tySig
-    app' <- addDesc appForm
-    mType' <- traverse addDesc mType
-    mTypically' <- traverse addDesc mTypically
-    pure $ MkAssume ann' tySig' app' mType' mTypically'
+    insideDefinition Assumption asm appForm (firstInput tySig) (signatureWords tySig <> keywordAt TKAssume "ASSUME" ann) do
+      tySig' <- addDesc tySig
+      app' <- addDesc appForm
+      mType' <- traverse addDesc mType
+      mTypically' <- traverse addDesc mTypically
+      pure $ MkAssume ann' tySig' app' mType' mTypically'
 
-instance HasDesc (Directive n) where
+instance HasName n => HasDesc (Directive n) where
   addDesc = \ case
     LazyEval ann e -> LazyEval ann <$> addDesc e
     LazyEvalTrace ann e -> LazyEvalTrace ann <$> addDesc e
@@ -1569,15 +1783,15 @@ instance HasDesc (Directive n) where
 instance HasDesc (Import n) where
   addDesc a = pure a
 
-instance HasDesc (TypeSig n) where
+instance HasName n => HasDesc (TypeSig n) where
   addDesc (MkTypeSig ann given giveth) =
     MkTypeSig ann <$> addDesc given <*> traverse addDesc giveth
 
-instance HasDesc (GivenSig n) where
+instance HasName n => HasDesc (GivenSig n) where
   addDesc (MkGivenSig ann names) =
     MkGivenSig ann <$> traverse addDesc names
 
-instance HasDesc (OptionallyTypedName n) where
+instance HasName n => HasDesc (OptionallyTypedName n) where
   addDesc name@(MkOptionallyTypedName ann n mType mTypically) = do
     mType' <- traverse addDesc mType
     mTypically' <- traverse addDesc mTypically
@@ -1589,7 +1803,7 @@ instance HasDesc (GivethSig n) where
     ty' <- addDesc ty
     pure $ MkGivethSig ann ty'
 
-instance HasDesc (TypeDecl n) where
+instance HasName n => HasDesc (TypeDecl n) where
   addDesc = \ case
     RecordDecl ann mcon names ->
       RecordDecl ann mcon <$> traverse addDesc names
@@ -1600,11 +1814,12 @@ instance HasDesc (TypeDecl n) where
     OpaqueDecl ann ->
       pure (OpaqueDecl ann)
 
-instance HasDesc (ConDecl n) where
-  addDesc (MkConDecl ann name names) =
-    MkConDecl ann name <$> traverse addDesc names
+instance HasName n => HasDesc (ConDecl n) where
+  addDesc con@(MkConDecl ann name names) =
+    -- A value of a type takes no mark, and one above it is not its first field's.
+    MkConDecl ann name <$> writtenBetween ((.start) <$> nodeSpan con) Nothing (traverse addDesc names)
 
-instance HasDesc (TypedName n) where
+instance HasName n => HasDesc (TypedName n) where
   addDesc name@(MkTypedName ann n ty mTypically mExpr) = do
     ty' <- addDesc ty
     mTypically' <- traverse addDesc mTypically
@@ -1633,7 +1848,8 @@ instance HasDesc (Aka n) where
 -- and always in source order — a @WHERE@\'s body precedes its declarations, a
 -- @LET@\'s declarations precede its body (but for the @LET@ a group of clauses
 -- is lowered to, 'bindsLaterClauses') — so a desc is always claimed by the
--- nearest following declaration, exactly as at top level. Exhaustiveness is the
+-- nearest following declaration, exactly as at top level, and only if it is
+-- written after the @WHERE@ or the @LET@ ('writtenBetween'). Exhaustiveness is the
 -- point, and it is enforced by @-Wincomplete-patterns@: the first version of
 -- this instance handled only @Where@ and @LetIn@ at the top of a body and ended
 -- @other -> pure other@, so a @LET@ nested inside (say) an @IF@ arm still
@@ -1643,7 +1859,7 @@ instance HasDesc (Aka n) where
 -- reached through 'LocalDecl', so this recursion consumes nothing it did not
 -- consume before; the only behaviour it changes is that a desc written above a
 -- nested binding now reaches that binding.
-instance HasDesc (Expr n) where
+instance HasName n => HasDesc (Expr n) where
   addDesc = \ case
     And        ann e1 e2 -> And        ann <$> addDesc e1 <*> addDesc e2
     Or         ann e1 e2 -> Or         ann <$> addDesc e1 <*> addDesc e2
@@ -1676,10 +1892,10 @@ instance HasDesc (Expr n) where
     Lit        ann lit   -> pure (Lit ann lit)
     Percent    ann e     -> Percent    ann <$> addDesc e
     List       ann es    -> List       ann <$> traverse addDesc es
-    Where      ann b ds  -> Where      ann <$> addDesc b <*> traverse addDesc ds
+    Where      ann b ds  -> Where      ann <$> addDesc b <*> locals TKWhere ann ds
     LetIn      ann ds b
       | bindsLaterClauses ds -> (\ b' ds' -> LetIn ann ds' b') <$> addDesc b <*> traverse addDesc ds
-      | otherwise -> LetIn ann <$> traverse addDesc ds <*> addDesc b
+      | otherwise -> LetIn ann <$> locals TKLet ann ds <*> addDesc b
     Event      ann e     -> Event      ann <$> addDesc e
     Fetch      ann e     -> Fetch      ann <$> addDesc e
     Env        ann e     -> Env        ann <$> addDesc e
@@ -1699,19 +1915,33 @@ instance HasDesc (Expr n) where
     Refuse     ann msg   -> Refuse     ann <$> addDesc msg
     Inert      ann t c   -> pure (Inert ann t c)
     Lifecycle  ann p     -> pure (Lifecycle ann p)
+   where
+    -- The definitions of a WHERE or a LET take nothing written before that
+    -- word, nor, for a LET, after its IN. But where the first definition stands
+    -- on the word's own line (@LET x BE 3@, @THEN LET x BE 3@), what is on the
+    -- lines directly above that line is that definition's.
+    locals opening ann ds = do
+      aboveCode <- gets (.aboveCode)
+      let word = place opening ann
+          onWordsLine = isJust word && fmap (.line) word == fmap (.start.line) (nodeSpan =<< listToMaybe ds)
+          directlyAbove, beforeIn :: DescWithSpan -> Bool
+          directlyAbove w = onWordsLine && fmap (.line) (Map.lookup w.range.start aboveCode) == fmap (.line) word
+          beforeIn w = maybe True (w.range.start <) (place TKIn ann)
+      attachOnly (\ w -> beforeIn w && (maybe True (w.range.start >=) word || directlyAbove w)) (inTurn ds)
+    place keyword ann = snd <$> listToMaybe (keywordAt keyword "" ann)
 
-instance HasDesc (GuardedExpr n) where
+instance HasName n => HasDesc (GuardedExpr n) where
   addDesc (MkGuardedExpr ann g r) = MkGuardedExpr ann <$> addDesc g <*> addDesc r
 
-instance HasDesc (Branch n) where
+instance HasName n => HasDesc (Branch n) where
   addDesc (MkBranch ann lhs e) = MkBranch ann <$> addDesc lhs <*> addDesc e
 
-instance HasDesc (BranchLhs n) where
+instance HasName n => HasDesc (BranchLhs n) where
   addDesc = \ case
     When      ann p -> When ann <$> addDesc p
     Otherwise ann   -> pure (Otherwise ann)
 
-instance HasDesc (Pattern n) where
+instance HasName n => HasDesc (Pattern n) where
   addDesc = \ case
     PatVar  ann n     -> pure (PatVar ann n)
     PatApp  ann n ps  -> PatApp ann n <$> traverse addDesc ps
@@ -1719,10 +1949,10 @@ instance HasDesc (Pattern n) where
     PatExpr ann e     -> PatExpr ann <$> addDesc e
     PatLit  ann lit   -> pure (PatLit ann lit)
 
-instance HasDesc (NamedExpr n) where
+instance HasName n => HasDesc (NamedExpr n) where
   addDesc (MkNamedExpr ann n e) = MkNamedExpr ann n <$> addDesc e
 
-instance HasDesc (Deonton n) where
+instance HasName n => HasDesc (Deonton n) where
   addDesc (MkDeonton ann subj act opens due mUntil mjoin hence lest) =
     MkDeonton ann
       <$> addDesc subj
@@ -1734,66 +1964,66 @@ instance HasDesc (Deonton n) where
       <*> traverse addDesc hence
       <*> traverse addDesc lest
 
-instance HasDesc (Join n) where
+instance HasName n => HasDesc (Join n) where
   addDesc = \ case
     JoinOnce ann th due -> JoinOnce ann th <$> traverse addDesc due
     JoinUpon ann ue due -> JoinUpon ann ue <$> traverse addDesc due
 
-instance HasDesc (Deadline n) where
+instance HasName n => HasDesc (Deadline n) where
   addDesc = \ case
     MkDeadline ann d ma -> MkDeadline ann <$> addDesc d <*> traverse addDesc ma
     MkBefore ann e      -> MkBefore ann <$> addDesc e
 
-instance HasDesc (Opening n) where
+instance HasName n => HasDesc (Opening n) where
   addDesc (MkOpening ann d ma) = MkOpening ann <$> addDesc d <*> traverse addDesc ma
 
-instance HasDesc (Ending n) where
+instance HasName n => HasDesc (Ending n) where
   addDesc = \ case
     EndsUpon ann acts next -> EndsUpon ann <$> traverse addDesc acts <*> traverse addDesc next
     EndsOnDay ann day notice back next -> EndsOnDay ann <$> addDesc day <*> traverse addDesc notice <*> traverse addDesc back <*> traverse addDesc next
 
-instance HasDesc (EndingAct n) where
+instance HasName n => HasDesc (EndingAct n) where
   addDesc (MkEndingAct ann who act opens due) =
     MkEndingAct ann <$> addDesc who <*> addDesc act <*> traverse addDesc opens <*> traverse addDesc due
 
-instance HasDesc (LastDay n) where
+instance HasName n => HasDesc (LastDay n) where
   addDesc = \ case
     OnDay ann e       -> OnDay ann <$> addDesc e
     AfterLength ann e -> AfterLength ann <$> addDesc e
 
-instance HasDesc (EndingActor n) where
+instance HasName n => HasDesc (EndingActor n) where
   addDesc = \ case
     OneParty ann e -> OneParty ann <$> addDesc e
     AnyParty ann   -> pure (AnyParty ann)
 
-instance HasDesc (Filter n) where
+instance HasName n => HasDesc (Filter n) where
   addDesc (Who ann e)   = Who ann <$> addDesc e
   addDesc (Whose ann e) = Whose ann <$> addDesc e
 
-instance HasDesc (Anchor n) where
+instance HasName n => HasDesc (Anchor n) where
   addDesc = \ case
     AnchorAt ann e -> AnchorAt ann <$> addDesc e
     a              -> pure a
 
-instance HasDesc (Subject n) where
+instance HasName n => HasDesc (Subject n) where
   addDesc = \ case
     Party ann party -> Party ann <$> addDesc party
     -- The cast and the bound variable are names, which carry no @desc.
     Every ann mCast v mRoll mFilter ->
       Every ann mCast v <$> traverse addDesc mRoll <*> traverse addDesc mFilter
 
-instance HasDesc (RAction n) where
+instance HasName n => HasDesc (RAction n) where
   addDesc (MkAction ann modal act provided) =
     MkAction ann modal <$> addDesc act <*> traverse addDesc provided
 
-instance HasDesc (Event n) where
+instance HasName n => HasDesc (Event n) where
   addDesc (MkEvent ann party act timestamp atFirst) =
     (\party' act' timestamp' -> MkEvent ann party' act' timestamp' atFirst)
       <$> addDesc party <*> addDesc act <*> addDesc timestamp
 
-instance HasDesc (LocalDecl n) where
+instance HasName n => HasDesc (LocalDecl n) where
   addDesc = \ case
-    LocalDecide ann decide -> LocalDecide ann <$> addDesc decide
+    LocalDecide ann decide -> LocalDecide ann <$> addDescDecide LocalRule decide
     LocalAssume ann assume -> LocalAssume ann <$> addDesc assume
 
 takeMatchingDescs :: (DescWithSpan -> Bool) -> State DescS [DescWithSpan]

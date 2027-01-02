@@ -1,0 +1,72 @@
+-- The same rules as in misplaced-annotations.l4, with each annotation moved to
+-- where its warning says. No warning, and the four rules are published.
+
+@export the bonus that an employee is paid
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the bonus` `the salary` IS `the salary` TIMES 0.1
+
+@export the holiday pay that an employee is paid
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the holiday pay` `the salary` IS `the salary` TIMES 0.2
+
+@export the allowance that an employee is paid
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the allowance` `the salary` MEANS `the salary` TIMES 0.3
+
+@export the lowest wage
+GIVETH A NUMBER
+`the lowest wage` MEANS 12
+
+@desc ten
+ten MEANS 10
+
+@desc the pension that an employee is paid
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the pension` `the salary` MEANS
+  `the yearly part`
+  WHERE
+    @desc a twentieth of the salary
+    `the yearly part` MEANS `the salary` TIMES 0.05
+
+@desc how long an employee has served: under five years, or longer
+DECLARE Grade IS ONE OF
+  Junior
+  Senior
+
+-- An input's, from the line above it and from the end of its line, the last
+-- input included.
+GIVEN @desc what the employee earns in a year
+      `the salary` IS A NUMBER
+      `the grade` IS A Grade @desc how long the employee has served
+GIVETH A NUMBER
+`the tax` `the salary` `the grade` MEANS
+  CONSIDER `the grade`
+  WHEN Junior THEN `the salary` TIMES 0.2
+  WHEN Senior THEN `the salary` TIMES 0.25
+
+-- An input's of a section, with the GIVEN on the line of the heading.
+§ `Overtime` GIVEN `the hourly rate` IS A NUMBER @desc what one hour is paid
+
+-- Two types on one line: the annotation at its end is for the second one's
+-- field.
+DECLARE Shift HAS hours IS A NUMBER; DECLARE Break HAS minutes IS A NUMBER @desc how long the break is
+
+-- The first field's, from the line above a HAS that begins a line.
+DECLARE Employee
+  @desc the name on the contract
+  HAS `the name` IS A STRING
+      `the grade` IS A Grade @desc how long the employee has served
+
+-- Two rules on neighbouring lines: what is between them is for the second.
+`overtime hours` MEANS 5
+@desc what the overtime is paid in all
+`overtime pay` MEANS `the hourly rate` TIMES `overtime hours`
+
+#EVAL `the bonus` 100
+#EVAL `the pension` 100
+#EVAL `the tax` 100 Senior
+#EVAL `overtime pay` WITH `the hourly rate` IS 20

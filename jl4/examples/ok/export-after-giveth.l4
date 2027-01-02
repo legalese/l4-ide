@@ -1,4 +1,4 @@
--- @export placed between GIVETH and DECIDE - does NOT work
+-- An @export between the GIVETH and the DECIDE is not used, and a warning says so
 GIVEN x IS A BOOLEAN
 GIVETH A BOOLEAN
 @export default Export after GIVETH
