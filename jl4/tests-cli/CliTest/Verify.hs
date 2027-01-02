@@ -753,7 +753,7 @@ comparedFindingsTable =
   , ("never-answers", [])
   , ("one-of-two-uses", [])
   , ("refuses", [])
-  , ("time-outside-the-day", [("`is a leap second at noon`", "unsat"), ("`is another with the same serial`", "unsat"), ("`is at hour 24`", "unsat"), ("`is at minute 60`", "unsat")])
+  , ("time-outside-the-day", [("`is a leap second at noon`", "unsat"), ("`is a leap second`", "unsat"), ("`is another with the same serial`", "unsat"), ("`is at hour 24`", "unsat"), ("`is at minute 60`", "unsat"), ("`is perhaps a leap second`", "unsat"), ("`the kind of second`", "never-reached")])
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])
@@ -784,7 +784,7 @@ evaluatedTable =
 -- | The results of the files whose rules have a part that seems to do nothing.
 neededTable :: [(String, [String])]
 neededTable =
-  [ ("time-outside-the-day", ["TRUE", "FALSE", "FALSE", "FALSE", "FALSE", "FALSE", "\"leap second\"", "23", "60", "TRUE"])
+  [ ("time-outside-the-day", ["FALSE", "FALSE", "FALSE", "FALSE", "FALSE", "FALSE", "\"ordinary second\"", "12", "0", "FALSE"])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs

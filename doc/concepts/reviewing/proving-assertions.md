@@ -204,7 +204,7 @@ It reads `BOOLEAN`, `NUMBER` (exactly, never rounded), `DATE`, `TIME`, `DATETIME
 A `DATETIME` that comes in is in the file's `TIMEZONE`, or in UTC if there is none.
 A `TIME` that comes in need not be within one day, as `TIME_FROM_SERIAL` can make one of several days or one below zero.
 If your claim is about the times of one day only, say so in it: `TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1 IMPLIES ...`.
-Do not rely on a proof about a `TIME` whose hour has more than 18 digits: for those `l4 run` itself gives a wrong answer today ([#1658](https://github.com/legalese/l4-ide/issues/1658)).
+Do not rely on a proof about a `TIME` of more than 10^17 days, above or below zero: for some of those `l4 run` itself gives a wrong answer today ([#1658](https://github.com/legalese/l4-ide/issues/1658)).
 
 Like `l4 run`, it looks only at the parts of a record that the claim reads.
 A field that no rule reads is left out of the question, and named at the end of the report.

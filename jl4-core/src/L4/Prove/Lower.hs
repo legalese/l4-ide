@@ -1833,27 +1833,23 @@ shown zone m = do
                                      , sEq (sPlus (toReal day) (sDivide time (realLit 86400))) (sPlus m (ahead m)) ]] ])
       pure (day, time)
 
--- | The minute of the day, from 0, that a TIME is in, and the seconds since that
--- minute began.
+-- | The minute that a clock shows at a TIME, counted from midnight, and the
+-- seconds since that minute began.
 --
 -- A TIME is one number to the solver, the seconds since the day began. It need
--- not be a time of one day, as TIME_FROM_SERIAL takes any number: what is before
--- the day has hours below 0, and what is after it is more seconds after 23:59. No
--- TIME has a second 60 within the day, as the evaluator reads 12:30:60 as
--- 12:31:00 (legalese/l4-ide#1739), so there is one number for each TIME.
+-- not be a time of one day, as TIME_FROM_SERIAL takes any number, and a clock does
+-- not show the whole days of it, which are taken off here. No TIME has a second
+-- 60, as the evaluator reads 12:30:60 as 12:31:00 (legalese/l4-ide#1739), so there
+-- is one number for each TIME.
 clockOf :: SExpr -> L (SExpr, SExpr)
 clockOf v = do
-  c <- share "clock" "Real" v
-  m <- share "minute" "Real" (minuteOfClock c)
+  c <- share "clock" "Real" withinDay
+  m <- share "minute" "Real" (sFloor (sDivide c (realLit 60)))
   pure (m, sMinus c (sTimes (realLit 60) m))
-
-minuteOfClock :: SExpr -> SExpr
-minuteOfClock c
-  | Just n <- readRational c = realLit (min lastMinute (fromInteger (floor (n / 60))))
-  | otherwise = sIte (sCompare ">=" c (realLit (lastMinute * 60))) (realLit lastMinute) (sFloor (sDivide c (realLit 60)))
-
-lastMinute :: Rational
-lastMinute = 24 * 60 - 1
+ where
+  withinDay
+    | isShown v = v
+    | otherwise = sMinus v (sTimes (realLit 86400) (sFloor (sDivide v (realLit 86400))))
 
 -- | Whether a TIME is what the clocks show at a moment that the solver is to find
 -- ('shown'), and so is within the day.

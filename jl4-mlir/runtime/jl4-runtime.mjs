@@ -3626,20 +3626,20 @@ export function createRuntime(opts) {
     }
     return t;
   }
-  // The hour, the minute and the second of a TIME. One at or after the end of
-  // the day, which TIME_FROM_SERIAL gives for 1 or more, is 23:59 and the rest
-  // in its seconds, and one before midnight has an hour below 0, both as the
-  // interpreter has them.
+  // The hour, the minute and the second of a TIME: what a clock shows, with the
+  // whole days taken off. TIME_FROM_SERIAL gives a TIME of a day or more for 1 or
+  // more, and one before midnight for a number below 0.
   function timeParts(t) {
     const s = timeSeconds(t);
-    const whole = Number(ratFloor(s).num);
-    const late = whole >= 86400;
-    const hour = late ? 23 : Math.floor(whole / 3600);
-    const minute = late ? 59 : Math.floor((whole - hour * 3600) / 60);
+    const day = fromInt(86400n);
+    const withinDay = ratSub(s, ratMul(ratFloor(ratDiv(s, day)), day));
+    const whole = Number(ratFloor(withinDay).num);
+    const hour = Math.floor(whole / 3600);
+    const minute = Math.floor((whole - hour * 3600) / 60);
     return {
       hour,
       minute,
-      second: ratSub(s, fromInt(BigInt(hour * 3600 + minute * 60))),
+      second: ratSub(withinDay, fromInt(BigInt(hour * 3600 + minute * 60))),
     };
   }
   function parseTimeStr(s) {

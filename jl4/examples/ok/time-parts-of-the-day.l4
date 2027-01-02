@@ -1,0 +1,55 @@
+-- The hour, the minute and the second of a TIME are what a clock shows: the hour is 0
+-- to 23, and the minute and the second are below 60. A TIME of a day or more, which
+-- `Serial to time` makes, has whole days in it, and the clock does not show those.
+-- (The hour of two days was 23, the minute 59 and the second 86460.)
+IMPORT prelude
+IMPORT time
+
+GIVEN t IS A TIME
+      hour IS A NUMBER
+      minute IS A NUMBER
+      second IS A NUMBER
+GIVETH A BOOLEAN
+`a clock shows` t hour minute second MEANS
+      `the hour of` t EQUALS hour
+  AND `the minute of` t EQUALS minute
+  AND `the second of` t EQUALS second
+
+GIVETH A TIME
+`two days` MEANS 2 `Serial to time`
+
+GIVETH A TIME
+`a day and a half` MEANS 1.5 `Serial to time`
+
+GIVETH A TIME
+`six hours before the day` MEANS (0 MINUS 0.25) `Serial to time`
+
+GIVETH A TIME
+`a second before the day` MEANS (0 MINUS 1 DIVIDED BY 86400) `Serial to time`
+
+§ `What a clock shows`
+
+#ASSERT `a clock shows` (1 `Serial to time`) 0 0 0
+#ASSERT `a clock shows` `two days` 0 0 0
+#ASSERT `a clock shows` `a day and a half` 12 0 0
+#ASSERT `a clock shows` `six hours before the day` 18 0 0
+#ASSERT `a clock shows` `a second before the day` 23 59 59
+-- a time of one day is as it was
+#ASSERT `a clock shows` Midnight 0 0 0
+#ASSERT `a clock shows` (Time 23 59 59) 23 59 59
+#ASSERT `a clock shows` (Time 9 30 15.5) 9 30 15.5
+
+§ `The part of the day follows`
+
+#ASSERT `two days` `is before noon`
+#ASSERT `a day and a half` `is afternoon`
+#ASSERT `six hours before the day` `is evening`
+#ASSERT NOT `two days` `is evening`
+
+§ `Two TIMEs are equal when their serial numbers are`
+
+-- two days is not midnight, though a clock shows the same
+#ASSERT NOT `two days` EQUALS Midnight
+#ASSERT `two days` GREATER THAN Midnight
+#ASSERT `two days` `Time to serial` EQUALS 2
+#ASSERT `six hours before the day` LESS THAN Midnight

@@ -11826,16 +11826,17 @@ runBuiltin es op mTy = do
         Right fraction -> do
           valRef <- allocateValue (ValNumber fraction)
           continueBackward $ ValConstructor TypeCheck.rightRef [valRef]
-    -- TIME builtins
+    -- TIME builtins. The hour, the minute and the second are what a clock shows: the
+    -- time of day with the whole days taken off ('wholeDaysOff')
     UnaryTimeHour -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (fromIntegral $ todHour tod)
+      continueBackward $ ValNumber (fromIntegral $ todHour (snd (wholeDaysOff tod)))
     UnaryTimeMinute -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (fromIntegral $ todMin tod)
+      continueBackward $ ValNumber (fromIntegral $ todMin (snd (wholeDaysOff tod)))
     UnaryTimeSecond -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (realToFrac $ todSec tod)
+      continueBackward $ ValNumber (realToFrac $ todSec (snd (wholeDaysOff tod)))
     UnaryTimeToSerial -> do
       tod <- expectTimeValue es
       let seconds = timeOfDayToTime tod

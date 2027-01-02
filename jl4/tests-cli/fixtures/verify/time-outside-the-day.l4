@@ -1,5 +1,6 @@
--- A TIME need not be within one day, as TIME_FROM_SERIAL takes any number. Within
--- the day no second is 60: TOTIME reads 12:30:60 as 12:31:00 (#1739).
+-- A TIME need not be within one day, as TIME_FROM_SERIAL takes any number. Its hour,
+-- minute and second are what a clock shows, whatever the day, so no second is 60:
+-- TOTIME reads 12:30:60 as 12:31:00 (#1739).
 IMPORT prelude
 
 GIVEN t IS A TIME
@@ -35,7 +36,7 @@ GIVETH A STRING
     IF TIME_SECOND t AT LEAST 60  THEN "leap second"
     OTHERWISE "none"
 
--- there is no such hour all the same, but where the hour passes 64 bits, some 10^17 days away, `l4 run` gives a wrong one (#1658)
+-- there is no such hour either
 GIVEN t IS A TIME
 GIVETH A BOOLEAN
 DECIDE `is at hour 24` t IF TIME_HOUR t AT LEAST 24

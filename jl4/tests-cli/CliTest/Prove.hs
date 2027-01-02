@@ -1206,9 +1206,9 @@ spec bin = describe "l4 prove" $ do
     it "are not taken to be within one day where they are times, and have no second 60 within it" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", fixtureDir </> "prove" </> "time-outside-the-day.l4"])
       [ verdictOf n sout | n <- [10 .. 12] <> [14, 15] <> [17 .. 21] <> [23, 25, 26] ]
-        `shouldBe` (replicate 3 "refuted" <> replicate 7 "proved" <> ["refuted", "proved", "refuted"])
+        `shouldBe` ["refuted", "proved", "refuted", "proved", "proved", "proved", "proved", "proved", "refuted", "proved", "refuted", "proved", "refuted"]
       sout `shouldNotSatisfy` ("leap second" `isInfixOf`)
-      [ verdictOf n sout | n <- [30, 32, 33] ] `shouldBe` replicate 3 "proved"
+      [ verdictOf n sout | n <- [30, 32, 33] <> [35 .. 37] ] `shouldBe` (replicate 5 "proved" <> ["refuted"])
 
     it "are read off a moment that is given by the file's time zone, and off one of the rules by its own" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", momentsFixture])

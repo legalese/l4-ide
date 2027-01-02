@@ -1691,11 +1691,15 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
       minus(hms(...a), hms(...b)),
       want,
     );
-  // The parts of a TIME from a serial number outside the day.
+  // The parts of a TIME from a serial number outside the day are what a clock
+  // shows, with the whole days taken off.
   for (const [n, h, m, s] of [
-    ["1.5", "23", "59", "43260"],
-    ["1", "23", "59", "60"],
-    ["-0.25", "-6", "0", "0"],
+    ["1.5", "12", "0", "0"],
+    ["1", "0", "0", "0"],
+    ["2", "0", "0", "0"],
+    ["108", "0", "0", "0"],
+    ["-0.25", "18", "0", "0"],
+    ["-1", "0", "0", "0"],
     ["0.75", "18", "0", "0"],
   ]) {
     same(`TIME_HOUR (TIME_FROM_SERIAL ${n})`, env.__l4_time_hour(serial(n)), h);

@@ -1,0 +1,35 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+time-parts-of-the-day.l4:32:1-51:
+  assertion satisfied
+time-parts-of-the-day.l4:33:1-41:
+  assertion satisfied
+time-parts-of-the-day.l4:34:1-50:
+  assertion satisfied
+time-parts-of-the-day.l4:35:1-58:
+  assertion satisfied
+time-parts-of-the-day.l4:36:1-59:
+  assertion satisfied
+time-parts-of-the-day.l4:38:1-39:
+  assertion satisfied
+time-parts-of-the-day.l4:39:1-49:
+  assertion satisfied
+time-parts-of-the-day.l4:40:1-51:
+  assertion satisfied
+time-parts-of-the-day.l4:44:1-36:
+  assertion satisfied
+time-parts-of-the-day.l4:45:1-42:
+  assertion satisfied
+time-parts-of-the-day.l4:46:1-48:
+  assertion satisfied
+time-parts-of-the-day.l4:47:1-36:
+  assertion satisfied
+time-parts-of-the-day.l4:52:1-39:
+  assertion satisfied
+time-parts-of-the-day.l4:53:1-41:
+  assertion satisfied
+time-parts-of-the-day.l4:54:1-45:
+  assertion satisfied
+time-parts-of-the-day.l4:55:1-54:
+  assertion satisfied
