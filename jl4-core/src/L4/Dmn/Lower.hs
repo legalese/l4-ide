@@ -6253,7 +6253,9 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- that a name begins with as the operator and refuses the whole file, also
   -- where the name goes on, as in `original_price(n: 1)` (measured 2027-01-02;
   -- a name that is only read, an input's or a decision's, is right there, and
-  -- KIE takes both). So such a function's name begins with a capital, and its
+  -- KIE takes both). Reported as https://github.com/camunda/camunda/issues/74956;
+  -- when no supported Camunda has the fault, this can go.
+  -- So such a function's name begins with a capital, and its
   -- label keeps the L4 name. The new name may be no other name of the module:
   -- a parameter of that name would hide the function.
   feelBaseName :: Decide Resolved -> Text
@@ -7402,7 +7404,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                 <> (if null rest
                       then ""
                       else "; and " <> tshow (length rest) <> " further clause(s)")
-    , let (sev, fallbackText) = nullFenceSeverity u
+    , let (sev, fallbackText) = stopSeverity d
     ]
 
   -- D10. A decide that is certified as far as 'analyzeSafety' asks (strict
@@ -7413,8 +7415,9 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
     [ dmnNote "D-PARTIAL" sev did (bestRange site)
         ("L4 stops in `" <> decideName d <> "` where " <> whatStops site
            <> (if null more then "" else " (and at " <> tshow (length more) <> " further place(s))")
-           <> ", and an engine then answers null for it, which reads as false in every \
-              \condition"
+           <> ", and an engine then "
+           <> (if Set.member u fractionRules then "works on with the fraction, or answers null" else "answers null")
+           <> " for it, which reads as false in every condition"
            <> fallbackText)
         "the stop: L4 gives no answer there, and the model's null can be taken for one"
     | d <- decides
@@ -7422,8 +7425,34 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
     , all ((== "REFUSE") . (.safClause)) (Map.findWithDefault [] u safetyIssues)
     , site : more <- [A.stopSites noteFacts (ownLogic d)]
     , let did = Map.findWithDefault (decideName d) u decideByUnique
-    , let (sev, fallbackText) = nullFenceSeverity u
+    , let (sev, fallbackText) = stopSeverity d
     ]
+
+  -- L4 stops where MODULO is given a number that is not whole; an engine does
+  -- not, and gives an answer worked out with the fraction. So no null comes for
+  -- a guard in the reader to catch, and the note is Blocking whoever reads it.
+  stopSeverity :: Decide Resolved -> (FidelitySeverity, Text)
+  stopSeverity d
+    | Set.member u fractionRules =
+        (Blocking, ". Where MODULO is given a number that is not whole, the engine has an answer and not null, so no guard can catch it")
+    | otherwise = nullFenceSeverity u
+   where
+    u = getUnique (decideResolved d)
+
+  -- The rules that hold such a MODULO, or read one that does.
+  fractionRules :: Set Unique
+  fractionRules = grow Set.empty
+   where
+    sites = [ (getUnique (decideResolved d), A.stopSites noteFacts (ownLogic d)) | d <- decides ]
+         <> [ (u, A.stopSites noteFacts b) | (u, b) <- bodiesByUnique ]
+    grow found =
+      let found' = Set.fromList [u | (u, es) <- sites, any (meets found) es]
+      in if found' == found then found else grow found'
+    meets found = \case
+      Modulo {}  -> True
+      App _ f _  -> Set.member (getUnique f) found
+      Proj _ _ f -> Set.member (getUnique f) found
+      _          -> False
 
   -- A rule that calls the function beside it has that function's logic.
   ownLogic :: Decide Resolved -> Expr Resolved

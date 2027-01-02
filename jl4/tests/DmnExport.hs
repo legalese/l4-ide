@@ -4186,6 +4186,16 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       blockingOn "decision_hit" fine <> blockingOn "decision_asks" fine `shouldBe` []
       map (.bkmName) (drgBkms fine) `shouldBe` ["hit (as a function)"]
 
+    -- An engine has an answer there, worked out with the fraction, so the arm
+    -- of a condition in the reader catches nothing. The control is a division.
+    it "blocks on a MODULO that can stop, also where every reader has it in an arm" $ do
+      let src op = "GIVEN n IS A NUMBER\nGIVETH A NUMBER\nrest n MEANS 10 " <> op <> " n\n\
+                   \GIVEN n IS A NUMBER, late IS A BOOLEAN\nGIVETH A NUMBER\nfee n late MEANS IF late THEN rest n ELSE 0\n\
+                   \GIVEN n IS A NUMBER, late IS A BOOLEAN, known IS A BOOLEAN\nGIVETH A NUMBER\nbill n late known MEANS IF known THEN fee n late ELSE 1\n"
+          on op = ["D-PARTIAL" `elem` blockingOn el (drgOf (src op)) | el <- ["decision_rest", "decision_fee", "decision_bill"]]
+      on "MODULO" `shouldBe` [True, True, True]
+      on "DIVIDED BY" `shouldBe` [False, False, True]
+
     -- The condition of an earlier arm rules the stop out of a later pattern.
     it "says nothing of a pattern that an earlier arm guards" $ do
       let src = "GIVEN y IS A NUMBER\nGIVETH A STRING\nfine y MEANS\n  IF y EQUALS 0 THEN \"zero\" ELSE\n    CONSIDER 5\n      WHEN EXACTLY (10 DIVIDED BY y) THEN \"two\"\n      OTHERWISE \"other\"\n"

@@ -230,6 +230,7 @@ L4 itself stops at `TODAY` unless the file says `TIMEZONE IS`, and the report th
 **Where L4 stops.** L4 gives no answer where a divisor is zero, where `MODULO` is given a number that is not whole, or where a `CONSIDER` has no branch for the value.
 An engine answers null there, and a rule that reads the null may go on to an answer, because null counts as false in a condition.
 So the rule, and each rule that reads it, has a `D-PARTIAL` note, which is Blocking unless every rule that reads it does so in an arm of a condition; a condition on the way, such as `IF n EQUALS 0 THEN 0 ELSE total DIVIDED BY n`, rules the stop out, and then there is no note.
+With `MODULO` an engine does not answer null for a number that is not whole: it works on with the fraction and gives an answer, which no condition can catch, so there the note is always Blocking.
 KIE works out every column of a table before it looks at the rows, so a column that divides carries what L4 asks first: `if n = 0 then null else total / n`.
 A case that a `CONSIDER` inside an `IF` lacks has a row of its own, with null, so the table does not go on to the next arm.
 

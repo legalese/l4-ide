@@ -81,6 +81,7 @@ fine MEANS
   So a `CONSIDER` with only `car` and `van` in `IF late THEN … ELSE 0` has a row `true`, `-`, `null` before the last, and a late `lorry` gets no 0.
   A division in an arm is noted unless a condition on the way to it says that the divisor is not zero: `IF n LESS THAN 0 THEN 0 ELSE total DIVIDED BY n` is `null` for 0, and its reader takes the `ELSE`.
   `MODULO`, which L4 refuses for a number that is not whole, is noted unless both numbers are whole by their form.
+  That note is always blocking, because an engine works on with the fraction and no `null` comes that a condition could catch.
   The note does not keep a rule from being a function.
 - D11. `NOTHING` is `null` and `JUST 5` is 5, with a lossy note; a `CONSIDER` on it is `if x != null then … else …`.
   The prelude's comparison with `NOTHING` is `FALSE`, and FEEL's `null`, so `m AT LEAST JUST 5` is `m != null and m >= 5`; `m AT LEAST n` asks it of both.
