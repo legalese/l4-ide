@@ -275,6 +275,10 @@ soundMiddle = Text.unlines
   , "  Paint HAS c IS A Colour"
   , "  Wood"
   , ""
+  , "DECLARE Crate HAS"
+  , "  volume IS A NUMBER"
+  , "  cost IS A NUMBER MEANS volume TIMES `the rate`"
+  , ""
   , "DECLARE Pair a HAS"
   , "  held IS AN a"
   , "  count IS A NUMBER"
@@ -325,6 +329,8 @@ usesLibrary = Text.unlines
   , exportedTo "looks for a number beside a record" [("t", "Tin"), ("ns", "LIST OF NUMBER")] "BOOLEAN" "elem (t's weight) ns"
   , exportedTo "asks whether there is one" [("m", "MAYBE Person")] "BOOLEAN" "m EQUALS NOTHING"
   , exported "passes over a value with otherwise" "i" "Item" "CONSIDER i\n  WHEN Wood THEN 1\n  OTHERWISE 2"
+  , exported "reads a field that is worked out with a rule" "k" "Crate" "k's cost"
+  , exported "reads beside a field that is worked out" "k" "Crate" "k's volume"
   , exported "reads beside one in a pair" "q" "PAIR OF NUMBER, Colour" "fst q"
   , exported "reads beside one in a record of any type" "r" "Pair OF Colour" "r's count"
   , exportedTo "hands a comparison on by its name" [("ps", "LIST OF Person"), ("qs", "LIST OF Person")] "LIST OF BOOLEAN" "zipWith `same` ps qs"
@@ -632,6 +638,8 @@ spec = describe "jl4-service --check-store" do
           , ("looks for a number beside a record", [("t", tin), ("ns", FnArray [FnLitInt 4])])
           , ("asks whether there is one", [("m", person)])
           , ("passes over a value with otherwise", [("i", FnObject [("Paint", FnObject [("c", red)])])])
+          , ("reads a field that is worked out with a rule", [("k", FnObject [("volume", FnLitInt 2)])])
+          , ("reads beside a field that is worked out", [("k", FnObject [("volume", FnLitInt 2)])])
           , ("reads beside one in a pair", [("q", FnObject [("fst", FnLitInt 1), ("snd", red)])])
           , ("reads beside one in a record of any type", [("r", FnObject [("held", red), ("count", FnLitInt 1)])])
           , ("hands a comparison on by its name", [("ps", FnArray [person]), ("qs", FnArray [person])])
