@@ -129,6 +129,7 @@ The functions are reserved because FEEL looks a function's name up among the var
 A rule that calls it with its own input of the same name, as in `adult age`, reads that decision and that input.
 A rule that gives it anything else, such as an input of another name, a field, a number written out, a sum, or each member of a list under `all` or `any`, uses a function of the model (a DMN business knowledge model) that stands beside the decision and is called `adult (as a function)`: ``adult `age of the buyer` `` is written `adult_as_a_function(age: age_of_the_buyer)`.
 The function holds the rule's logic, and the decision is one call of it, so the two cannot differ.
+A function whose L4 name begins with a lower-case `or` or `and`, such as `original price`, has a name that begins with a capital, `Original_price_as_a_function`, because Camunda 8.7.6 would read the `or` as an operator and refuse the whole file; its `label` keeps the L4 name.
 Every rule to which such a function hands its own inputs has a function beside it too.
 The exception is a rule that is called with two or more different sets of values, as `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
 Mark the rule `@export` to make it a decision too, or write a rule that calls it for your case.

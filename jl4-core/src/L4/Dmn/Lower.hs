@@ -6241,12 +6241,33 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- new element kind.
   varFolded =
     map (feelIdentText . snd) numberedTerms
-      <> map (feelIdentText . decideName) namedFirst
+      <> map feelBaseName namedFirst
       <> [feelIdentText (nm <> " hydrated") | (_, nm, _) <- hydratedInstances]
-      <> map (feelIdentText . decideName) namedLast
+      <> map feelBaseName namedLast
   varResolved = uniquifyIn varFolded
   (numberedFeelNames, varRest) = splitAt (length numberedTerms) varResolved
   inputFeelNames = ofFreeTerms numberedFeelNames
+
+  -- The FEEL name of a decide before the names are told apart. A function is
+  -- called, `f(x: 1)`, and there Camunda 8.7.6 reads a lower-case `or` or `and`
+  -- that a name begins with as the operator and refuses the whole file, also
+  -- where the name goes on, as in `original_price(n: 1)` (measured 2027-01-02;
+  -- a name that is only read, an input's or a decision's, is right there, and
+  -- KIE takes both). So such a function's name begins with a capital, and its
+  -- label keeps the L4 name. The new name may be no other name of the module:
+  -- a parameter of that name would hide the function.
+  feelBaseName :: Decide Resolved -> Text
+  feelBaseName d
+    | isBkmDecide d, any (`Text.isPrefixOf` base) ["or", "and"] =
+        case filter (`Set.notMember` feelNamesOfModule) (capital : [capital <> "_" <> tshow n | n <- [2 :: Int ..]]) of
+          free : _ -> free
+          []       -> base  -- not reached: the candidates have no end
+    | otherwise = base
+   where
+    base = feelIdentText (decideName d)
+    capital = Text.toUpper (Text.take 1 base) <> Text.drop 1 base
+  feelNamesOfModule = Set.fromList (map (feelIdentText . nameOf) (toList modul))
+
   (plainDecideFeelNames, varRest2) = splitAt (length namedFirst) varRest
   (namedLast, namedFirst) =
     partition (\d -> isBkmDecide d || Set.member (getUnique (decideResolved d)) offeredRules) decides
@@ -6261,7 +6282,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
 
   -- Aligned with 'decides', as every zip3 consumer below expects.
   decideFeelNames =
-    [ Map.findWithDefault (feelIdentText (decideName d)) (getUnique (decideResolved d)) feelNameByDecideU
+    [ Map.findWithDefault (feelBaseName d) (getUnique (decideResolved d)) feelNameByDecideU
     | d <- decides
     ]
 
@@ -7831,8 +7852,8 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
       , [ other | (other, ofolded) <- varClaimants, ofolded == feelIdentText nm ])
     | ((_, nm), iid, feel) <- zip3 freeTerms inputIds inputFeelNames
     ]
-      <> [ (did, "elements of the DRG's flat variable namespace", nm, feelIdentText nm, feel
-           , [ other | (other, ofolded) <- varClaimants, ofolded == feelIdentText nm ])
+      <> [ (did, "elements of the DRG's flat variable namespace", nm, feelBaseName d, feel
+           , [ other | (other, ofolded) <- varClaimants, ofolded == feelBaseName d ])
          | (d, did, feel) <- zip3 decides decideIds decideFeelNames
          , let nm = decideName d
          ]
@@ -7844,7 +7865,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
 
   varClaimants =
     [ (nm, feelIdentText nm) | (_, nm) <- freeTerms ]
-      <> [ (nm, feelIdentText nm) | d <- decides, let nm = decideName d ]
+      <> [ (decideName d, feelBaseName d) | d <- decides ]
 
   -- TWO DIFFERENT DRG ELEMENTS THAT SPELL THE SAME FEEL NAME -- the whole
   -- namespace, not just the inputData half of it.

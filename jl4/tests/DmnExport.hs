@@ -3178,6 +3178,41 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           _               -> False
         notesOf "D-RENAME" drg `shouldBe` []
 
+      -- Camunda 8.7.6 reads the `or` or `and` that a CALLED name begins with as
+      -- the operator, and refuses the whole file (measured 2027-01-02).
+      it "begins a function's name with a capital where it would begin with `or` or `and`" $ do
+        let rule nm = "GIVEN n IS A NUMBER\nGIVETH A NUMBER\n`" <> nm <> "` n MEANS n TIMES 2\n"
+            andSo body = "GIVEN m IS A NUMBER\nGIVETH A NUMBER\n`and so` MEANS " <> body <> "\n"
+            names drg = [(b.bkmName, b.bkmFeelName) | b <- drgBkms drg]
+            text drg = case (decisionNamed "and so" drg).dcnLogic of
+              LogicLiteral fe -> fe.feText
+              _               -> error "expected a boxed literal for `and so`"
+            beside = drgOf (rule "original price" <> andSo "`original price` (m PLUS 1)")
+            two = drgOf (rule "android" <> andSo "android 1 PLUS android 2")
+        names beside `shouldBe` [("original price (as a function)", "Original_price_as_a_function")]
+        text beside `shouldBe` "Original_price_as_a_function(n: m + 1)"
+        names two `shouldBe` [("android", "Android")]
+        text two `shouldBe` "Android(n: 1) + Android(n: 2)"
+        -- a decision and an input keep such a name, and nothing is renamed
+        map (.dcnFeelName) (drgDecisions beside) `shouldBe` ["original_price", "and_so"]
+        notesOf "D-RENAME" beside <> notesOf "D-RENAME" two `shouldBe` []
+        -- control: any other name stays as it is
+        names (drgOf (rule "normal price" <> andSo "`normal price` (m PLUS 1)"))
+          `shouldBe` [("normal price (as a function)", "normal_price_as_a_function")]
+
+      it "gives such a function no name that the source has" $ do
+        let drg = drgOf
+              "GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \order n MEANS n TIMES 2\n\
+              \GIVEN Order IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \r MEANS order 1 PLUS order Order\n"
+        map (.bkmFeelName) (drgBkms drg) `shouldBe` ["Order_2"]
+        (decisionNamed "r" drg).dcnLogic `shouldSatisfy` \case
+          LogicLiteral fe -> fe.feText == "Order_2(n: 1) + Order_2(n: Order)"
+          _               -> False
+
       it "keeps an @export rule, its label and its notes with the decision" $ do
         let drg = drgOf
               "@export What is left\n\
