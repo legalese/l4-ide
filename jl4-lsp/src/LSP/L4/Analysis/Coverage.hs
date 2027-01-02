@@ -867,7 +867,7 @@ coverTargetWith ce t = do
   inEasyValues spent pts space found = case ce.ceInputs.solver of
     Just solver | odd'@(_ : _) <- [ bs | (bs, Right [(args, True)]) <- found, not (all isPlain args) ] -> do
       replies <- concat <$> for (chunksOf 64 odd') (inOneScript solver (100 :: Int) space (inPlainValues space.asSpace) . map Exactly)
-      easy <- confirmed spent pts (zip odd' replies)
+      easy <- confirmed spent pts [ (bs, r) | (bs, Right r) <- zip odd' replies ]
       pure [ (bs, maybe r (\args -> Right [(args, True)]) (Map.lookup bs easy)) | (bs, r) <- found ]
     _ -> pure found
 
@@ -908,31 +908,43 @@ coverTargetWith ce t = do
   -- hard one does not keep the others from being asked; and one by one, with all
   -- of the time, those it had no answer to: as many at once as may still run
   -- out of time, which asks the same ones as waiting for each would.
+  -- An input that cannot be written in L4 may not be the only one, so that
+  -- question is asked again, of inputs that can be.
   askAll :: Spent -> Int -> AtomSpace -> [(k, Meeting)] -> IO [(k, Reply)]
   askAll spent within space questions = case ce.ceInputs.solver of
     Nothing -> pure [ (k, Unsure "no SMT solver was found (install z3, or set Z3_EXE)") | (k, _) <- questions ]
     Just solver -> fmap concat $ for (chunksOf 64 questions) \chunk -> do
-      out <- if length chunk == 1 then pure [] else inOneScript solver (within * 25) space [] (map snd chunk)
-      let together = [ if isUnsure r then Nothing else Just r | r <- out ] <> repeat Nothing
-      alone <- askEach solver [ q | ((_, q), Nothing) <- zip chunk together ]
-      pure (zip (map fst chunk) (filledIn together alone))
+      replies <- askThese solver [] (map snd chunk)
+      found <- foldM (others solver) (zip (map snd chunk) replies) inOtherValues
+      pure (zip (map fst chunk) (map (either Unsure id . snd) found))
    where
-    askEach _ [] = pure []
-    askEach solver qs = do
+    askThese solver besides qs = do
+      out <- if length qs <= 1 then pure [] else inOneScript solver (within * 25) space besides qs
+      let together = [ if isUnsure r then Nothing else Just r | r <- out ] <> repeat Nothing
+      alone <- askEach solver besides [ q | (q, Nothing) <- zip qs together ]
+      pure (filledIn together alone)
+    others solver known values = do
+      again <- askThese solver (values space.asSpace) [ q | (q, Left _) <- known ]
+      let (_, found) = List.mapAccumL instead again known
+      pure found
+    instead (r : again) (q, Left why) = (again, (q, case r of Right (Input' _ _) -> r; _ -> Left why))
+    instead again known = (again, known)
+    askEach _ _ [] = pure []
+    askEach solver besides qs = do
       times <- readIORef spent.solverTimeouts
       let (now, later) = splitAt (givingUpAfter - times) qs
       if null now
-        then pure [ Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision") | _ <- qs ]
-        else (<>) <$> mapConcurrently (askOne solver) now <*> askEach solver later
-    askOne solver q = run solver within (scriptFor space [] [] [q]) >>= \case
+        then pure [ Right (Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision")) | _ <- qs ]
+        else (<>) <$> mapConcurrently (askOne solver besides) now <*> askEach solver besides later
+    askOne solver besides q = run solver within (scriptFor space [] besides [q]) >>= \case
       Left why -> do
         when ("timeout" `Text.isPrefixOf` why) (atomicModifyIORef' spent.solverTimeouts (\n -> (n + 1, ())))
-        pure (Unsure ("the solver gave no answer: " <> why))
-      Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn space txt)))
+        pure (Right (Unsure ("the solver gave no answer: " <> why)))
+      Right txt -> pure (fromMaybe (Right (Unsure "the solver's output could not be read")) (listToMaybe (repliesIn space txt)))
     filledIn (Just r : more) alone = r : filledIn more alone
     filledIn (Nothing : more) (r : alone) = r : filledIn more alone
     filledIn _ _ = []
-    isUnsure = \case Unsure _ -> True; _ -> False
+    isUnsure = \case Right (Unsure _) -> True; _ -> False
 
   -- the questions with so many milliseconds for each, and with this to hold besides
   inOneScript solver millis space besides qs = either (const []) (repliesIn space) <$>
@@ -941,14 +953,14 @@ coverTargetWith ce t = do
   scriptFor space options besides qs = renderScript space.asSpace.obPreamble <> renderScript (options <> concat [ [SList [Atom "push", Atom "1"]] <> [ SList [Atom "assert", x] | x <- besides ] <> space.asScript q <> [SList [Atom "pop", Atom "1"]] | q <- qs ])
 
   -- each answer is followed by the values, or by the error of asking for
-  -- them where there are none
+  -- them where there are none; or why the values cannot be written in L4
   repliesIn space txt = go (either (const []) id (parseSExprs txt))
    where
     go = \case
       answer : rest | Just r <- readCheckSat answer -> case (r, rest) of
-        (CsSat, SList pairs : more) -> either Unsure (`Input'` patternIn pairs) (valuesIn space.asSpace pairs) : go more
-        (CsUnsat, more) -> NoInput : go (dropError more)
-        (CsUnknown, more) -> Unsure ("the solver said unknown" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear) : go (dropError more)
+        (CsSat, SList pairs : more) -> ((`Input'` patternIn pairs) <$> valuesIn space.asSpace pairs) : go more
+        (CsUnsat, more) -> Right NoInput : go (dropError more)
+        (CsUnknown, more) -> Right (Unsure ("the solver said unknown" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear)) : go (dropError more)
         _ -> []
       _ -> []
     dropError = \case
