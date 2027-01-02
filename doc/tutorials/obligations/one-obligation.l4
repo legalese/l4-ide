@@ -12,11 +12,6 @@
 --     l4 run one-obligation.l4
 
 
--- Needed for "Say days" below, where the rule names its unit.
-IMPORT daydate
-IMPORT periods
-
-
 -- ====================================================================
 -- Who can act, and what can be done.
 -- Each act names the person who does it as its first entry: the payer
@@ -86,30 +81,6 @@ GIVETH A DEONTIC Actor Action
 -- The wrong amount is not the payment the lease asks for.
 #TRACE `the rent is due` AT 0 WITH
     PARTY Alice DOES Pay Alice `Ms Ng` 1000 AT 5
-
-
--- ====================================================================
--- Say days: the same clause with its unit, run from a date.
--- ====================================================================
-
-GIVETH A DEONTIC Actor Action
-`the rent is due, in days` MEANS
-    PARTY  Alice
-    MUST   (Pay Alice `Ms Ng` 1500)
-    WITHIN 7 days
-    HENCE  FULFILLED
-    LEST   BREACH BY Alice BECAUSE "the rent was not paid within seven days"
-
--- Alice pays on 6 June: in time.
-#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
-    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 6)
-
--- Alice pays on 10 June: too late.
-#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
-    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 10)
-
--- Nothing has happened yet.
-#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
 
 
 -- ====================================================================

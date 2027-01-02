@@ -16,21 +16,21 @@ DECLARE Step IS ONE OF
 -- "The Buyer shall pay within two months of delivery."
 GIVETH A DEONTIC Trader Step
 `pay within two months of delivery` MEANS
-    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    PARTY Seller MUST `deliver the goods`
     HENCE
         PARTY Buyer MUST `pay the price` WITHIN 2 months
 
 -- "The Buyer shall pay not later than 14 days after notice."
 GIVETH A DEONTIC Trader Step
 `pay not later than 14 days after notice` MEANS
-    PARTY Seller MUST `give notice` WITHIN 30 days
+    PARTY Seller MAY `give notice`
     HENCE
         PARTY Buyer MUST `pay the price` WITHIN 14 days
 
 -- "The Buyer shall pay within 3 business days of delivery."
 GIVETH A DEONTIC Trader Step
 `pay within 3 business days of delivery` MEANS
-    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    PARTY Seller MUST `deliver the goods`
     HENCE
         PARTY Buyer MUST `pay the price`
         WITHIN 0 OF (`add business days` `weekdays only` 3 (THE JOIN))

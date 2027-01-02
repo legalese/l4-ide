@@ -492,21 +492,21 @@ DECLARE Step IS ONE OF
 -- "The Buyer shall pay within two months of delivery."
 GIVETH A DEONTIC Trader Step
 `pay within two months of delivery` MEANS
-    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    PARTY Seller MUST `deliver the goods`
     HENCE
         PARTY Buyer MUST `pay the price` WITHIN 2 months
 
 -- "The Buyer shall pay not later than 14 days after notice."
 GIVETH A DEONTIC Trader Step
 `pay not later than 14 days after notice` MEANS
-    PARTY Seller MUST `give notice` WITHIN 30 days
+    PARTY Seller MAY `give notice`
     HENCE
         PARTY Buyer MUST `pay the price` WITHIN 14 days
 
 -- "The Buyer shall pay within 3 business days of delivery."
 GIVETH A DEONTIC Trader Step
 `pay within 3 business days of delivery` MEANS
-    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    PARTY Seller MUST `deliver the goods`
     HENCE
         PARTY Buyer MUST `pay the price`
         WITHIN 0 OF (`add business days` `weekdays only` 3 (THE JOIN))
@@ -532,12 +532,17 @@ PARTY Buyer MUST `pay the price` BEFORE 2026-06-24, Wednesday HENCE FULFILLED
 PARTY Buyer MUST `pay the price` BEFORE 2026-06-10, Wednesday HENCE FULFILLED
 ```
 
+Read `BEFORE 2026-08-10` as "by 10 August": a payment on that day is in time.
+Each quoted sentence binds only the Buyer, so the delivery has no deadline here and the notice is a `MAY`: a Seller who sends no notice is not in breach, and a late delivery or notice does not free the Buyer.
+
 - **"Within two months of delivery"** and **"not later than 14 days after notice"** are the same shape: the payment sits under `HENCE`, so its time is counted from the delivery or the notice.
   The day of the delivery or notice is not counted, and the last day is, so a payment on that day is in time.
 - **"Within 3 business days"** is not a period of `days`.
-  `add business days` finds the date, and `OF` tells `WITHIN` to count from it: `THE JOIN` is the day of the delivery, and `0` means nothing is added to the date found.
+  `THE JOIN` is the day of the delivery.
+  `add business days` counts three business days on from it and gives a date.
+  `WITHIN 0 OF` that date means "by that date", with nothing added.
   `weekdays only` skips Saturdays and Sundays and knows no public holidays; [calendar](../../reference/libraries/calendar.md) shows how to list them.
-- The dates need a `#TRACE` that starts at a date, as these do.
+- Start the `#TRACE` at a date, as these three do.
 
 See [Calendar periods](../../reference/regulative/periods.md) and [Traces on the calendar](../../reference/regulative/dated-traces.md).
 

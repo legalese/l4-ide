@@ -83,7 +83,8 @@ GIVETH A DEONTIC `Contract Party` `Sale Action`
 | `HENCE FULFILLED`                                     | If they do, the obligation is fulfilled               |
 | `LEST BREACH`                                         | If they don't, it's a breach                          |
 
-A contract names its units, and on the `unstable` prereleases the rule can too: after `IMPORT periods` you may write `WITHIN 14 days` or `WITHIN 2 months`, and run it on a `#TRACE` that starts at a date.
+A contract names its units.
+In the newest test versions of L4 (the `unstable` prereleases) the rule can name them too: after `IMPORT periods` you may write `WITHIN 14 days` or `WITHIN 2 months`, and run it on a `#TRACE` that starts at a date.
 [Say Days](../../tutorials/obligations/one-obligation.md#say-days) shows how; the VS Code extension does not have this yet, and this module keeps to plain numbers.
 
 ---
