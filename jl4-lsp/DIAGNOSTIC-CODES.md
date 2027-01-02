@@ -221,7 +221,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/ends-because-off-cycle`          | `check`  | An `@ends-because` above a rule L4 finds no way back to itself from.                         |
 | `lint/ends-because-same-line`          | `parser` | `@ends-because` on the line of the definition it marks.                                      |
 | `lint/ends-because-superseded`         | `parser` | An `@ends-because` that a later one supersedes.                                              |
-| `lint/exit-by-ror`                     | `check`  | A permission beside a duty in an ROR fulfils the ROR when used, or when its date is over.    |
+| `lint/exit-by-ror`                     | `check`  | A permission beside a duty in an ROR takes the duty away, used or not.                       |
 | `lint/not-shown-to-end`                | `check`  | A rule whose HENCE or LEST leads back to it, not shown to come to an end.                    |
 | `lint/starts-again-with-no-time`       | `check`  | A rule that starts itself again with no time passing.                                        |
 | `lint/starts-copies-at-once`           | `check`  | A rule that starts two or more copies of itself at once.                                     |

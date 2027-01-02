@@ -9,6 +9,8 @@ read-after-a-choice-settled.l4:11:3-32:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
   
   If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
@@ -45,6 +47,8 @@ read-after-a-choice-settled.l4:35:4-34:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
   
   If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
@@ -69,6 +73,8 @@ read-after-a-choice-settled.l4:44:4-34:
   
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
   
   The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
   
@@ -109,6 +115,8 @@ read-after-a-choice-settled.l4:68:4-34:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
   
     UNTIL PARTY Alice DOES a0 WITHIN 10
@@ -135,6 +143,8 @@ read-after-a-choice-settled.l4:80:4-34:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
   
     UNTIL PARTY Alice DOES a0 WITHIN 10
@@ -159,6 +169,8 @@ read-after-a-choice-settled.l4:95:4-33:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
   
     PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
@@ -177,6 +189,8 @@ read-after-a-choice-settled.l4:101:9-38:
   
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
   
   If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
   
@@ -217,6 +231,8 @@ read-after-a-choice-settled.l4:112:4-33:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
   
   If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
@@ -232,6 +248,8 @@ read-after-a-choice-settled.l4:118:9-38:
   
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
   
   The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
   
@@ -271,6 +289,8 @@ read-after-a-choice-settled.l4:130:4-33:
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  
   If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
   
     PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
@@ -289,6 +309,8 @@ read-after-a-choice-settled.l4:136:9-38:
   
   Using it in time also counts as performing the contract, and a breach before it is forgotten.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
   
   If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
   

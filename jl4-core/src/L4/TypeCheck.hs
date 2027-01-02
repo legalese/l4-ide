@@ -149,7 +149,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
-import L4.Lint.Endings (ActRole (..), EndingNotice (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
+import L4.Lint.Endings (ActRole (..), EndingNotice (..), LeadsOn (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -13250,6 +13250,23 @@ prettyCheckWarning = \ case
           <> (case n.role of { EndsThePart -> "ends the part."; SetsTheLastDay -> "sets the last day."; TakesItBack -> "takes the notice back." })
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
+    ExitByRor {leadsOn = Just more} ->
+      [ "This permission is one side of an ROR. If nobody does anything, "
+          <> (if n.dated
+                then "the ROR is fulfilled by the end of the permission's time, and the duty on the other side" <> upToLine more.dutyAt <> " falls away, even if it was missed by then:"
+                else "the ROR is never broken, even when the duty on the other side" <> upToLine more.dutyAt <> " is missed, because the permission has no last day:")
+      , ""
+      , "  " <> n.exit
+      , ""
+      , meant
+      , if more.several
+          then "If it is not, write it so that this permission takes nothing away until it is used:"
+          else "If it is not, write it so that the duty stays until the permission is used:"
+      , ""
+      , "  " <> fromMaybe "UNTIL ... (the permission, with DOES in place of MAY)" n.heading
+      , "    HENCE " <> fromMaybe "... (what follows the permission now)" more.following
+      , "    " <> fromMaybe (if more.several then "... (all the other sides, with ROR between them)" else "... (the other side" <> upToLine more.dutyAt <> ")") more.owed
+      ] <> [ "", "The manual has a recipe for each kind of clause, under \"When the Text Says Or\"." ]
     ExitByRor {} | n.dated ->
       let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
       in
@@ -13259,6 +13276,8 @@ prettyCheckWarning = \ case
       , ""
       , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
       , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
+      , ""
+      , meant
       , ""
       ] <> (case n.lestAdvice of
               LestPrinted ls ->
@@ -13295,6 +13314,7 @@ prettyCheckWarning = \ case
               Nothing ->
                 [ "If it is meant to end the contract, write the permission as a heading over the other side, and indent the other side under it." ])
     where
+      meant = "If that is what you mean, because doing nothing is meant to be enough, leave it as it is."
       -- what the clause does not do by itself
       minding = \ case
         []    -> []
