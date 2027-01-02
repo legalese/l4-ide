@@ -19,6 +19,7 @@ module Ledger.Service
   , instancesHeld
   , withLedgerSlot
   , offersOfDeployment
+  , trySync
   ) where
 
 import Control.Concurrent (getNumCapabilities)
@@ -60,8 +61,8 @@ data LedgerService = MkLedgerService
     -- ^ the ledger's own slot pool ('withLedgerSlot')
   , creationLock :: !(MVar ())
     -- ^ held while an instance is created, and while a deployment is
-    -- checked for instances and deleted, so that neither can slip between
-    -- the other's check and its act within this process
+    -- checked for instances and deleted or given other rules, so that neither
+    -- can slip between the other's check and its act within this process
   , offerCache   :: !(MVar (Map.Map Text OfferEntry))
     -- ^ the acts each deployment's source offers (WPO6), by deployment; see
     -- 'offersOfDeployment'

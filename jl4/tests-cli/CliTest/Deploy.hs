@@ -11,6 +11,9 @@
 -- the only thing under test: lines on stdout when the update is applied, lines
 -- on stderr beside the error when it is rejected, the same list as JSON under
 -- @--json@, and nothing extra when the service sends none (an older service).
+--
+-- The same for @keptContracts@: the contracts that the service keeps of the
+-- deployment, for which it refuses an update (legalese/l4-ide#1632).
 module CliTest.Deploy (spec) where
 
 import qualified Data.Aeson as Aeson
@@ -20,8 +23,8 @@ import Data.List (isInfixOf)
 import System.Exit (ExitCode (..))
 import Test.Hspec
 
-import Network.HTTP.Types (hContentType, status200, status202, status404)
-import Network.Wai (Application, pathInfo, requestMethod, responseLBS)
+import Network.HTTP.Types (hContentType, status200, status202, status404, status409)
+import Network.Wai (Application, pathInfo, requestMethod, responseLBS, strictRequestBody)
 import Network.Wai.Handler.Warp (testWithApplication)
 
 import CliTest.Common
@@ -90,8 +93,80 @@ noticesIn out = case Aeson.decode (BSL8.pack out) of
   Just (Aeson.Object o) -> KeyMap.lookup "notices" o
   _ -> Nothing
 
+-- | What the service says of the contracts that it keeps.
+kept :: Aeson.Value
+kept = Aeson.object
+  [ "held" Aeson..= (2 :: Int), "instances" Aeson..= (["s1", "s2"] :: [String])
+  , "files" Aeson..= [Aeson.object ["file" Aeson..= ("terms.l4" :: String), "difference" Aeson..= ("added" :: String)]] ]
+
+refusal :: String
+refusal = "Update refused: this deployment keeps 2 contracts, and the update changes its rules.\n  terms.l4 is added"
+
+-- | A service that keeps contracts: it refuses a @PUT@ at once, unless the
+-- upload has the field that insists, and the job then names the contracts.
+keeping :: Application
+keeping req respond = do
+  body <- strictRequestBody req
+  if requestMethod req == "PUT" && not ("applyToKeptContracts" `isInfixOf` BSL8.unpack body)
+    then respond $ responseLBS status409 [(hContentType, "application/json")]
+      (Aeson.encode (Aeson.object ["error" Aeson..= refusal, "keptContracts" Aeson..= kept]))
+    else stub (withKept (applied [])) req respond
+
+withKept :: Aeson.Value -> Aeson.Value
+withKept = \ case
+  Aeson.Object o -> Aeson.Object (KeyMap.insert "keptContracts" kept o)
+  v -> v
+
+keptSpec :: FilePath -> Spec
+keptSpec bin = describe "l4 redeploy, contracts that the service keeps (stub service)" $ do
+  let redeploy port extra = runL4 bin
+        ([ "redeploy", cleanFixture, "--name", "late-fee", "--server", "http://127.0.0.1:" <> show port ] <> extra)
+      against service act = testWithApplication (pure service) act
+      member k out = case Aeson.decode (BSL8.pack out) of
+        Just (Aeson.Object o) -> KeyMap.lookup k o
+        _ -> Nothing
+      -- an update that came upon a contract while it compiled
+      late = stub (withKept (Aeson.object ["status" Aeson..= ("rejected" :: String), "notices" Aeson..= ([] :: [Int]), "error" Aeson..= refusal]))
+
+  it "prints what the service says, and the option that applies it, which is not --force" $
+    mapM_ (\service -> against service $ \port -> do
+      Output code _ serr <- redeploy port []
+      code `shouldBe` ExitFailure 1
+      mapM_ (\l -> serr `shouldSatisfy` (l `isInfixOf`)) ["keeps 2 contracts", "  terms.l4 is added", "--name NEW-NAME`, and the second", "--name late-fee --apply-to-kept-contracts`."]
+      serr `shouldSatisfy` (not . ("--force" `isInfixOf`))) [keeping, late]
+
+  it "says the same under --json, and with --no-wait" $
+    against keeping $ \port ->
+      mapM_ (\extra -> do
+        Output code sout _ <- redeploy port ("--json" : extra)
+        code `shouldBe` ExitFailure 1
+        (member "status" sout, member "error" sout, member "keptContracts" sout)
+          `shouldBe` (Just "rejected", Just (Aeson.toJSON refusal), Just kept)) [[], ["--no-wait"]]
+
+  it "insists when asked to, and names the contracts" $
+    against keeping $ \port -> do
+      Output code sout _ <- redeploy port ["--apply-to-kept-contracts"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("The service keeps 2 contracts of this deployment, now read under the new rules, past and all: s1, s2." `isInfixOf`)
+      Output _ json _ <- redeploy port ["--apply-to-kept-contracts", "--json"]
+      member "keptContracts" json `shouldBe` Just kept
+
+  it "says nothing of contracts when the service did not" $
+    against (stub (applied [])) $ \port -> do
+      Output _ sout _ <- redeploy port []
+      sout `shouldSatisfy` (not . ("The service keeps" `isInfixOf`))
+
+  it "does not take --force with it, which the service refuses while contracts are kept" $
+    against keeping $ \port -> do
+      Output code _ serr <- redeploy port ["--force", "--apply-to-kept-contracts"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("do not go together" `isInfixOf`)
+
 spec :: FilePath -> Spec
-spec bin = describe "l4 redeploy, a changed default (stub service)" $ do
+spec bin = keptSpec bin >> defaultSpec bin
+
+defaultSpec :: FilePath -> Spec
+defaultSpec bin = describe "l4 redeploy, a changed default (stub service)" $ do
   let redeploy port extra = runL4 bin
         ([ "redeploy", cleanFixture, "--name", "late-fee", "--server", "http://127.0.0.1:" <> show port ] <> extra)
       against job act = testWithApplication (pure (stub job)) act

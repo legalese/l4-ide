@@ -7,6 +7,9 @@
 -- the service's compatibility gate (@PUT@), which rejects changes that
 -- would break existing integrations; @redeploy --force@ overwrites past
 -- it (@POST@), as the extension does once you confirm the breaking change.
+-- The service also refuses an update of any rule file while it keeps
+-- contracts of the deployment, and @redeploy --apply-to-kept-contracts@
+-- applies that one.
 --
 -- The upload is the file plus its transitive imports, flat by file name,
 -- checked locally first by the rule @l4 check@ applies, so a file that
@@ -42,7 +45,7 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Char (isAscii, isAlphaNum)
 import Data.List (sortOn)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text.Encoding as TE
 import qualified Data.Vector as Vector
@@ -78,23 +81,30 @@ data DeployOptions = DeployOptions
   , name        :: Maybe Text
   , description :: Maybe Text
   , force       :: Bool
+  , applyToKept :: Bool
   , noWait      :: Bool
   , jsonOut     :: Bool
   , target      :: TargetOptions
   }
 
 deployOptionsParser :: Parser DeployOptions
-deployOptionsParser = commonDeployOptions (pure False)
+deployOptionsParser = commonDeployOptions (pure False) (pure False)
 
 redeployOptionsParser :: Parser DeployOptions
-redeployOptionsParser = commonDeployOptions $
-  switch
-    ( long "force"
-   <> help "Apply the update even if it breaks existing integrations (removed or changed functions)"
-    )
+redeployOptionsParser = commonDeployOptions
+  ( switch
+      ( long "force"
+     <> help "Apply the update even if it breaks existing integrations (removed or changed functions)"
+      )
+  )
+  ( switch
+      ( long "apply-to-kept-contracts"
+     <> help "Apply the update even if the service keeps contracts of the deployment: each of them, its past too, is then read under the new rules"
+      )
+  )
 
-commonDeployOptions :: Parser Bool -> Parser DeployOptions
-commonDeployOptions forceP = DeployOptions
+commonDeployOptions :: Parser Bool -> Parser Bool -> Parser DeployOptions
+commonDeployOptions forceP applyToKeptP = DeployOptions
   <$> strArgument (metavar "FILE" <> help "The .l4 file to deploy (its imports are included)")
   <*> optional (strOption
         ( long "name"
@@ -107,6 +117,7 @@ commonDeployOptions forceP = DeployOptions
        <> help "Intended use, shown to integrators and AI agents (kept when omitted on redeploy)"
         ))
   <*> forceP
+  <*> applyToKeptP
   <*> switch (long "no-wait" <> help "Return once the upload is accepted, without waiting for it to compile")
   <*> switch (long "json" <> help "Print the result as JSON")
   <*> targetOptionsParser
@@ -147,6 +158,8 @@ redeployCmd = publish Update
 
 publish :: Mode -> DeployOptions -> IO ()
 publish mode opts = do
+  when (opts.force && opts.applyToKept) $ die
+    "--force and --apply-to-kept-contracts do not go together: --force replaces the deployment, and the service refuses that while it keeps contracts of it."
   depName <- either die pure $ deploymentName opts.file opts.name
   files <- bundle opts.file
   t <- resolveTarget opts.target
@@ -176,6 +189,7 @@ publish mode opts = do
         [ (partFileRequestBody "sources" "sources.zip" (RequestBodyLBS zipBytes))
             { partContentType = Just "application/zip" } ]
         <> [ partBS "id" (TE.encodeUtf8 depName) | overwrite ]
+        <> [ partBS "applyToKeptContracts" "true" | opts.applyToKept ]
         <> [ partBS "description" (TE.encodeUtf8 d)
            | Just d <- [Text.strip <$> opts.description <|> keptDescription], not (Text.null d) ]
       -- PUT keeps the stored description when none is sent; the POST
@@ -185,11 +199,14 @@ publish mode opts = do
         | otherwise = Nothing
   req <- newRequest t httpMethod path >>= formDataBody parts
   resp <- send t req { method = httpMethod }
-  unless (isSuccess resp) $
+  let accepted = decodeObject resp.body
+      -- an update that is refused for the contracts that are kept says so at
+      -- once, in the shape in which a job would
+      keptInTheWay = if isSuccess resp then Nothing else accepted >>= objectField "keptContracts"
+  unless (isSuccess resp || isJust keptInTheWay) $
     die (verb <> " failed: " <> errorMessage resp)
 
-  let accepted = decodeObject resp.body
-      updateId = accepted >>= textField "updateId"
+  let updateId = accepted >>= textField "updateId"
       result status extra = Aeson.object $
         [ "deployment" Aeson..= depName
         , "target"     Aeson..= t.baseUrl
@@ -198,9 +215,11 @@ publish mode opts = do
         , "updateId"   Aeson..= updateId
         ] <> extra
 
-  (outcome, notices) <-
-    if opts.noWait
-      then pure (Right "accepted", Nothing)
+  (outcome, JobNotes notices kept) <-
+    if isJust keptInTheWay
+      then pure (Left (fromMaybe (errorMessage resp) (accepted >>= textField "error")), JobNotes Nothing keptInTheWay)
+    else if opts.noWait
+      then pure (Right "accepted", noNotes)
       else case updateId of
         Just job -> do
           note "Compiling…"
@@ -208,19 +227,23 @@ publish mode opts = do
         -- No job: the sources are identical to what's deployed (or an
         -- older service). Fall back to the deployment's own status.
         Nothing
-          | (accepted >>= textField "status") == Just "ready" -> pure (Right "unchanged", Nothing)
+          | (accepted >>= textField "status") == Just "ready" -> pure (Right "unchanged", noNotes)
           | otherwise -> do
               note "Compiling…"
-              (\o -> (o, Nothing)) <$> waitForDeployment t depName
+              (, noNotes) <$> waitForDeployment t depName
 
   case outcome of
     Left err -> do
       let hint = case mode of
+            -- refused for the contracts that are kept, which --force cannot pass
+            Update | isJust kept ->
+              "\nWith this command, the first is `l4 deploy " <> Text.pack opts.file <> " --name NEW-NAME`, and the second `l4 redeploy "
+                <> Text.pack opts.file <> nameFlag opts <> " --apply-to-kept-contracts`."
             Update | not opts.force, "Update rejected" `Text.isPrefixOf` err ->
               "\nTo apply it anyway, run `l4 redeploy " <> Text.pack opts.file <> nameFlag opts <> " --force`."
             _ -> ""
       if opts.jsonOut
-        then BSL8.putStrLn (Aeson.encode (result "rejected" ["error" Aeson..= err, "notices" Aeson..= notices]))
+        then BSL8.putStrLn (Aeson.encode (result "rejected" ["error" Aeson..= err, "notices" Aeson..= notices, "keptContracts" Aeson..= kept]))
         else do
           note (err <> hint)
           -- a changed default is reported beside a rejection too, so the
@@ -259,6 +282,7 @@ publish mode opts = do
           , "functions" Aeson..= fns
           , "url"       Aeson..= url
           , "notices"   Aeson..= notices
+          , "keptContracts" Aeson..= kept
           , "refused"   Aeson..=
               [ Aeson.object (["name" Aeson..= n] <> ["file" Aeson..= f | not (Text.null f)] <> ["nameServed" Aeson..= True | served] <> ["reasons" Aeson..= rs])
               | (n, f, served, rs) <- refused ]
@@ -272,6 +296,7 @@ publish mode opts = do
                    _ -> " with " <> plural (length fns) "function" <> ":"
           mapM_ (Text.putStrLn . ("  " <>)) fns
           mapM_ Text.putStrLn (renderDefaultNotices True (fromMaybe [] notices))
+          mapM_ (Text.putStrLn . renderKept) kept
           unless (null refused) $ do
             Text.putStrLn $ "Left out " <> plural (length refused) "function"
               <> " that cannot be deployed (`l4 check` warns about "
@@ -388,27 +413,39 @@ getDeployment t depName = do
   r <- send t =<< newRequest t "GET" (deploymentPath t depName)
   pure (if isSuccess r then decodeObject r.body else Nothing)
 
+-- | What a job says beside its outcome.
+data JobNotes = JobNotes
+  (Maybe [Aeson.Value])  -- ^ its notices, see 'waitForJob'
+  (Maybe Aeson.Object)
+  -- ^ the contracts of the deployment that the service keeps and that the
+  -- update puts under other rules, or would (@keptContracts@). 'Nothing' when
+  -- the service did not speak of any; @--json@ has @null@ for it
+
+noNotes :: JobNotes
+noNotes = JobNotes Nothing Nothing
+
 -- | Poll a deploy/update job until it's applied (Right) or rejected (Left),
--- with the job's notices: the published defaults the upload changed (U2
--- option B, 2026-11-17: reported, never blocking). 'Nothing' is a service that
+-- with the job's notes. Its notices are the published defaults the upload
+-- changed (U2 option B, 2026-11-17: reported, never blocking). 'Nothing' is a service that
 -- did not say (an older one sends no @notices@ key, and a job that was not
 -- polled has none to read); @Just []@ is a service that said there were none.
 -- @--json@ carries the difference as @null@ and @[]@, so that a script reading
 -- @.notices@ does not take "the service did not say" for "nothing changed".
-waitForJob :: Target -> Text -> Text -> IO (Either Text Text, Maybe [Aeson.Value])
+waitForJob :: Target -> Text -> Text -> IO (Either Text Text, JobNotes)
 waitForJob t depName job = poll \n -> do
   r <- send t =<< newRequest t "GET" (updatePath t depName job)
   if r.status == 404 && n == 0
-    then Just . (\o -> (o, Nothing)) <$> waitForDeployment t depName -- a service without job polling
+    then Just . (, noNotes) <$> waitForDeployment t depName -- a service without job polling
     else do
       unless (isSuccess r) $ pollFailed t depName r
       let o = decodeObject r.body
           notices = case o >>= KeyMap.lookup "notices" of
             Just (Aeson.Array a) -> Just (Vector.toList a)
             _ -> Nothing
+          notes = JobNotes notices (o >>= objectField "keptContracts")
       pure $ case o >>= textField "status" of
-        Just "applied" -> Just (Right "deployed", notices)
-        Just "rejected" -> Just (Left (fromMaybe "The update was rejected." (o >>= textField "error")), notices)
+        Just "applied" -> Just (Right "deployed", notes)
+        Just "rejected" -> Just (Left (fromMaybe "The update was rejected." (o >>= textField "error")), notes)
         _ -> Nothing
 
 -- | The lines that report the changed defaults of an upload; none when there
@@ -441,6 +478,17 @@ renderDefaultNotices applied notices =
           Just ("  " <> fn <> ", input " <> input <> ": " <> showValue old <> " -> " <> showValue new)
     _ -> Nothing
   showValue = TE.decodeUtf8 . BSL.toStrict . Aeson.encode
+
+-- | The line that names the kept contracts that an applied update put under
+-- other rules. The service names the first hundred and counts them all.
+renderKept :: Aeson.Object -> Text
+renderKept o = case KeyMap.lookup "held" o of
+  Just (Aeson.Number n) ->
+    "The service keeps " <> plural (round n) "contract" <> " of this deployment, now read under the new rules, past and all: "
+      <> Text.intercalate ", " names <> (if round n > length names then ", …" else "") <> "."
+  _ -> "Which contracts the service keeps of this deployment is not known. Any that it keeps are now read under the new rules."
+ where
+  names = [ i | Aeson.String i <- arrayValues "instances" o ]
 
 -- | Poll the deployment itself until it's ready or failed.
 waitForDeployment :: Target -> Text -> IO (Either Text Text)

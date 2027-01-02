@@ -43,6 +43,37 @@ The old version stays live. You can:
 
 [Redeploy when a merge changes a live API](../version-control-for-rules.md#redeploy-when-a-merge-changes-a-live-api) lists which changes break callers.
 
+## Contracts that the service keeps
+
+A service can keep running contracts of a deployment, each as [the list of what has happened in it](../../../reference/regulative/ledger.md).
+New rules are read over that list from its beginning, so they can change what a contract came to, and not only what comes next.
+While the service keeps a contract, a finished one included, it therefore refuses an update in which any rule file differs.
+A comment is enough, because L4 reads the layout of a file.
+
+Here the price in `sale.l4` went from 100 to 200:
+
+```
+Update refused: this deployment keeps 2 contracts, and the update changes its rules. Nothing has been saved.
+Any difference in a rule file counts, a comment too.
+What differs:
+  sale.l4 is changed, first at line 9:
+    old "    HENCE PARTY Buyer MUST pay amount PROVIDED amount >= 100 WITHIN 1000"
+    new "    HENCE PARTY Buyer MUST pay amount PROVIDED amount >= 200 WITHIN 1000"
+The ordinary way is to deploy the new rules under another name. The contracts kept here then go on under the old ones.
+To put the new rules here all the same, send applyToKeptContracts=true with them: 2 contracts (s1, s2) are then read under them, the past too, and can come to another answer or to none. Which would has not been worked out.
+With this command, the first is `l4 deploy sale.l4 --name NEW-NAME`, and the second `l4 redeploy sale.l4 --apply-to-kept-contracts`.
+```
+
+You can:
+
+- **publish the new rules as a new deployment** beside the old one, with `l4 deploy sale.l4 --name sale-v2`: new contracts are made there, and the old ones keep their rules;
+- **apply the update all the same,** if the new rules are meant for the contracts that are kept: add `--apply-to-kept-contracts`.
+  Every one of them, its past too, is then read under the new rules and can come to another answer, or to none.
+  The command names them.
+
+`--force` does not help here: the service refuses to replace a deployment while it keeps contracts of it.
+`--json` has the contracts and the files that differ in [`keptContracts`](../../../reference/regulative/ledger.md#new-rules-for-a-deployment-with-contracts), which is `null` when the service did not speak of any.
+
 ## Changed defaults
 
 An update that changes the default of an input, the value a rule uses when a caller leaves that input out, is applied and not blocked. The command lists each change after the deployed functions (an input inside a record is named by its path, `cfg.retries`, and one inside a list of records is written with `[]` for the elements, `jobs[].retries`), and `--json` carries the same list as `notices`. In `--json`, `notices` is `[]` when the service said that no default changed, and `null` when the service did not say, as an older service does not; a script should read `null` as "not reported", not as "nothing changed":
@@ -62,11 +93,12 @@ In a version such as `1.2.7`, the last number goes up with every update, and the
 
 ## Options
 
-| Option               | What it does                                               |
-| -------------------- | ---------------------------------------------------------- |
-| `--force`            | applies the update even if it breaks callers               |
-| `--name NAME`        | the deployment to update, if it isn't named after the file |
-| `--description TEXT` | changes the description; without it, the old one stays     |
+| Option                      | What it does                                                                                                    |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `--force`                   | applies the update even if it breaks callers                                                                    |
+| `--apply-to-kept-contracts` | applies the update even if the service [keeps contracts](#contracts-that-the-service-keeps); not with `--force` |
+| `--name NAME`               | the deployment to update, if it isn't named after the file                                                      |
+| `--description TEXT`        | changes the description; without it, the old one stays                                                          |
 
 `--no-wait`, `--json`, `--server` and `--api-key-file` work as in [l4 deploy](deploy.md#options).
 
@@ -77,7 +109,7 @@ In a version such as `1.2.7`, the last number goes up with every update, and the
 | 0      | updated, or accepted with `--no-wait`                                                               |
 | 1      | not updated: rejected, the file has an error, there is no such deployment, or you are not signed in |
 
-With `--no-wait`, you don't see whether the update was rejected.
+With `--no-wait`, you don't see whether the update was rejected later, while it compiled.
 
 ## Related pages
 

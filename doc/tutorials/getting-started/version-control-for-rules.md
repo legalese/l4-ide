@@ -194,6 +194,9 @@ Update rejected — it would break existing integrations:
 
 If the break is intentional, overwrite explicitly: confirm the warning in VS Code, or run `l4 redeploy --force`. The deployment's version number records it — the breaking component of the version is bumped, so consumers can see at a glance that the interface changed incompatibly.
 
+While the service keeps running contracts of the deployment, it also refuses an update in which any rule file differs, even by a comment.
+`l4 redeploy --apply-to-kept-contracts` applies that one, and every contract is then read under the new rules ([l4 redeploy](l4-cli/redeploy.md#contracts-that-the-service-keeps)).
+
 One case looks like a break and comes from the upgrade, not from your change: right after the service itself is upgraded, a service started with `--lazy-load` (an operator setting that compiles a deployment only when something first asks for it) compares your update with the schema the previous run cached, so an unchanged bundle can be rejected as breaking. [The service documentation](../../../jl4-service/README.md#async-deployupdate-jobs) lists the ways through; one is `l4 redeploy --force`, which the service refuses with `409` while the deployment has instances in its instance ledger.
 
 Practical workflow:

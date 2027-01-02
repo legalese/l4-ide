@@ -63,6 +63,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Time (UTCTime)
 import GHC.Generics (Generic)
+import Ledger.Kept (KeptReport)
 import Ledger.Service (LedgerService)
 import Logging (Logger)
 import Options (Options (..))
@@ -98,16 +99,21 @@ data UpdateJob = UpdateJob
 data UpdateJobStatus
   = JobCompiling
   -- ^ Bundle is compiling / being compatibility-checked.
-  | JobApplied ![RefusedExport] ![DefaultChange]
+  | JobApplied ![RefusedExport] ![DefaultChange] !(Maybe KeptReport)
   -- ^ The new bundle is compiled, compatible, and now the live version. Carries
   -- the @\@export@s the deploy left out, and why (usually none), and the
   -- notices: each published default this upload changed (U2 option B,
-  -- 2026-11-17: a changed default is reported, never blocked).
+  -- 2026-11-17: a changed default is reported, never blocked). Last, the kept
+  -- contracts that it put under other rules because the caller insisted.
   | JobRejected !Text ![DefaultChange]
   -- ^ Rejected: breaking change, compile failure, or timeout (reason). A
   -- rejection for a breaking change lists the notices too, so that a caller
   -- fixing the break sees every change in the upload at once; compile failure
   -- and timeout have no new interface to compare, so carry none.
+  | JobRefusedForKept !KeptReport ![DefaultChange]
+  -- ^ Refused: a contract that is kept would come under other rules, and the
+  -- caller did not insist ("Ledger.Kept"). Most are refused when they arrive,
+  -- without a job; this one came to it while it compiled.
 
 -- | A published default an upload changes, reported beside the deploy result
 -- and never blocking it (U2 option B, bench 2026-11-17). On the wire:

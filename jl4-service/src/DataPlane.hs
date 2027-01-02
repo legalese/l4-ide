@@ -67,7 +67,7 @@ type ShortDeploymentRoutes =
        -- GET /{id} → deployment status
        QueryParam "functions" Text :> Get '[JSON] DeploymentStatusResponse
        -- PUT /{id} → replace deployment
-  :<|> MultipartForm Mem (MultipartData Mem) :> Verb 'PUT 202 '[JSON] DeploymentStatusResponse
+  :<|> QueryParam "applyToKeptContracts" Bool :> MultipartForm Mem (MultipartData Mem) :> Verb 'PUT 202 '[JSON] DeploymentStatusResponse
        -- DELETE /{id} → remove deployment
   :<|> DeleteNoContent
        -- GET /{id}/functions → list functions
@@ -116,7 +116,7 @@ dataPlaneHandler vis deployIdText =
 shortRoutesHandler :: Visibility -> ServerT ShortRoutes AppM
 shortRoutesHandler vis deployIdText =
        getDeploymentHandler vis deployIdText
-  :<|> putDeploymentHandler deployIdText
+  :<|> putDeploymentHandler vis deployIdText
   :<|> deleteDeploymentHandler deployIdText
   :<|> listFunctionsHandler deployId
   :<|> openApiHandler vis deployId

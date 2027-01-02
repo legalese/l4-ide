@@ -45,7 +45,7 @@ Next, [connect an app or an AI agent](../../legalese-cloud/README.md).
 - `l4` checks the file first. If it has an error, nothing is uploaded.
 - It uploads the file and the files it imports. The standard libraries are already there.
 - The deployment is named after the file. `--name` gives it another name: up to 36 letters, digits, `-` and `_`.
-- It never changes an existing deployment. If the name is taken, use [l4 redeploy](redeploy.md).
+- It never changes an existing deployment. If the name is taken, use [l4 redeploy](redeploy.md), which also says what happens when the service [keeps contracts](redeploy.md#contracts-that-the-service-keeps) of it.
 
 ## When a rule is missing
 
