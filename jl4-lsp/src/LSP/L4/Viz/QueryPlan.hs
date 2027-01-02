@@ -140,8 +140,9 @@ buildQueryPlanCacheWithin limits ladderInfo vizState =
   let
     (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
     -- A leaf evaluation can only refuse at is not a question (R7). A caller that
-    -- plans a rule gives none: it has declined a rule that may refuse before it
-    -- planned ('L4.Refusal.planDecline').
+    -- plans a rule gives no REFUSE: it has declined a rule that may refuse before it
+    -- planned ('L4.Refusal.planDecline'). A case that a CONSIDER misses is such a
+    -- leaf too, and its rule is planned.
     refusals = LadderViz.getRefusingAtoms vizState
     compiled = BDQ.compileDecisionQueryWithin limits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
     deps :: IntMap IntSet

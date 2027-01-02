@@ -619,6 +619,32 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 
 Returns which inputs are still needed, ranked by impact on the outcome.
 
+A client asks the first of `asks`, sends its answer with the others, and goes on until the reply says that there is nothing more to ask, in one of two ways:
+
+- `determined` is `true` or `false`: the answers settle the rule;
+- `refusal` is there: with these answers L4 has no answer to give, whatever the rest are.
+  Its `reasons` say why, and `determined` is then `null`.
+
+So a client must look at both: one that waits for `determined` alone never finishes a case of the second kind.
+
+The second happens where the answers reach a case that a `CONSIDER` in the rule has no branch for.
+L4 stops there with an error, and the plan says, for a rule about a house and a flat that is asked about a boat:
+
+```json
+{
+  "determined": null,
+  "asks": [],
+  "inputs": [],
+  "stillNeeded": [],
+  "refusal": {
+    "reasons": ["L4 has no answer for this case: boat"]
+  }
+}
+```
+
+(The reply has its other fields too, and `refusal` has an `atoms` list with the box of the ladder that says it.)
+In every other case `refusal` is `null`.
+
 A rule that may refuse to answer is not planned, whatever inputs the request gives.
 It is answered with `400` and a body that says why:
 
@@ -636,6 +662,9 @@ A rule may refuse when a `REFUSE` is written in it, or in a definition it uses d
 The prelude's `TBD` and a date written with `YMD` count, since both refuse.
 This answer comes before any of the ones below, so a rule that may refuse and does not return a boolean gets it too.
 Only `/query-plan` declines: `GET .../ladder` goes on drawing a rule that may refuse (see [Ladder Diagrams](#ladder-diagrams)).
+A rule with a missing case is not declined.
+A refusal is written by the author of the rule; a missing case is a gap, which the check warns about.
+It may concern one rare value, and the plan is right for all the others; at the gap it says so.
 
 Any other rule that cannot be planned is answered with `400` and `{"error": "…"}` alone.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
@@ -661,14 +690,19 @@ It is drawn as a box like the others, but it is not a question: L4 takes no answ
 `funDecl` then has a `refusals` list, one entry for each such box, with the box's `name.unique` and the reason L4 refuses with: `[{"unique": 12, "reason": "not modelled"}]`.
 The field is absent when there is none.
 The name can come from an imported file: the prelude's `TBD` is such a rule.
-Not in the list, so that the box looks like a question although L4 refuses there, or may:
+A case that a `CONSIDER` has no branch for is in the list too, since L4 stops there with an error: it is a box of its own, and its reason is its label, as in `L4 has no answer for this case: boat`.
+The cases are those that the check warns about when the rule is deployed, with at most five named in one box.
+A rule with such a case is planned by `/query-plan`, unlike a rule with a `REFUSE` (see [Query Planning](#query-planning)).
+Not in the list, so that the box looks like a question although L4 refuses or stops there, or may:
 
 - a call with inputs of a rule that refuses;
 - a comparison with a `REFUSE` inside it;
 - a `CONSIDER` that takes a value apart and names what is in it (`WHEN JUST x`), which is drawn as one box;
-- a rule, or a `WHERE` definition, that refuses on only some paths.
+- a rule, or a `WHERE` definition, that refuses or stops on only some paths.
 
-And a row of a `BRANCH`, an `IF` or a `CONSIDER` whose answer is `FALSE` has no branch of its own, and a `REFUSE` in its condition is drawn only where a later row has another answer.
+A case that the check does not report, as under `@nonexhaustive`, and a case missing from a rule written as `DECIDE` clauses have no box at all, and there the ladder and the plan say that the rule is not satisfied.
+
+And a row of a `BRANCH`, an `IF` or a `CONSIDER` whose answer is `FALSE` has no branch of its own, and a `REFUSE` or a missing case in its condition is drawn only where a later row has another answer.
 
 For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
 Both read one memoised structure per function, so the GET adds no information the POST did not already expose.

@@ -487,6 +487,7 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
               , Jl4.sharedUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
               , Jl4.sharedDeclineOf = planDecline (resolvedModule : map (.module') (Rules.transitiveDependencies tcResult))
               , Jl4.sharedRefusingImports = Jl4.refusingImportsOf (map (.module') (Rules.transitiveDependencies tcResult))
+              , Jl4.sharedMissingCases = Jl4.missingCasesOf tcResult
               }
 
         fns <- forM exports $ \export -> do

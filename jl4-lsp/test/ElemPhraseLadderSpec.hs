@@ -28,6 +28,7 @@ import Language.LSP.Protocol.Types
 
 import L4.API (l4VisualizeByName)
 import L4.API.EmbeddedLibraries (lookupEmbeddedLibrary)
+import L4.Decision.QueryPlan (QueryPlanResponse (..), QueryRefusal (..))
 import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..), TopDecl (..), foldTopLevelDecides, getActual, getUnique, rawName, rawNameToText, Unique (..))
 import qualified L4.Viz.Ladder as Core
 import qualified L4.Viz.VizExpr as V
@@ -36,7 +37,7 @@ import CheckSource (checkSource)
 import ImportOnceSpec (Mode (..), runTree)
 import LSP.Core.Shake (RecentlyVisualised (..))
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
-import LSP.L4.Actions (decisionGraphCodeLenses, decodeVisualiseArgs, visualise)
+import LSP.L4.Actions (decisionGraphCodeLenses, decodeVisualiseArgs, queryPlanForRecent, visualise)
 import LSP.L4.Rules (TypeCheckResult (..))
 import qualified LSP.L4.Viz.Ladder as Ladder
 
@@ -235,6 +236,21 @@ spec = describe "a call of the prelude's elem" $ do
       case Aeson.eitherDecode old :: Either String V.FunDecl of
         Left err -> expectationFailure err
         Right g -> [ () | V.UBoolVar _ _ _ _ _ _ _ (Just _) <- leavesIn g.body ] `shouldBe` []
+
+  -- The editor's drawing and its plan have what the check found, also after a refresh
+  -- from a newer check (legalese/l4-ide#1641).
+  it "a case that a CONSIDER misses is a box that is not a question, and the plan settles nothing there" $ do
+    let noBoat = "L4 has no answer for this case: boat"
+        planAt store = [ (p.determined, fmap (.reasons) p.refusal)
+                       | Just r <- [store], let p = queryPlanForRecent r "homely" [("k EQUALS house", False), ("k EQUALS flat", False)] ]
+    (ver, tc) <- checkSource "missing-case-editor" kMissingCase
+    args <- lensArgsFor "homely" tc ver
+    (drawn, store) <- request tc ver args Nothing
+    fmap (refusalsOf . (.funDecl)) drawn `shouldBe` Just [(noBoat, noBoat)]
+    planAt store `shouldBe` [(Nothing, Just [noBoat])]
+    (again, store') <- request tc ver [] store
+    fmap (refusalsOf . (.funDecl)) again `shouldBe` Just [(noBoat, noBoat)]
+    planAt store' `shouldBe` [(Nothing, Just [noBoat])]
 
   describe "a name from an imported file that always refuses" $ do
     let refusing = [("TBD", "TBD: this rule has not been written yet"), ("`not our case`", "TBD: this rule has not been written yet")]
@@ -758,6 +774,17 @@ entryHeader =
   , "    nationality                 IS A Nationality"
   , "    `holds a return ticket`     IS A BOOLEAN"
   , ""
+  ]
+
+-- | A rule that says nothing of a boat.
+kMissingCase :: T.Text
+kMissingCase = T.unlines
+  [ "DECLARE Kind IS ONE OF house, flat, boat"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "      t IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE homely k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t"
   ]
 
 -- | A rule with the prelude's placeholder in it, and with a rule of an imported file

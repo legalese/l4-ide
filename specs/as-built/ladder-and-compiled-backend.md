@@ -75,7 +75,10 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 - B6. In a `CONSIDER` or `IF` the first case that fits is taken, and a case without a branch is drawn as one where L4 stops.
   `main` does this, with a node `Consider` that names the `missing` cases: keep it.
   `ladder-svg` draws it; ask `stopsFor` before `verdictFor`, which says `Fails`.
-  - Ours (#1641): an `OR` of independent questions, so red and green can both be true; a missing case is not drawn, and the rule `Fails`.
+  - Ours (#1641): an `OR` of independent questions, so red and green can both be true.
+    A missing case is a box of its own behind the branches that did not match, labelled `L4 has no answer for this case: boat`, and is in `refusals`; the verdict there is `Undetermined`, and `stopsFor` has the reason.
+    The service, the language server, the web editor and the REPL's plan draw it, from the checker's warnings (`L4.Viz.MissingCases`); `l4 verify`, `l4 coverage` and the exporters do not.
+    What the checker does not report (`@nonexhaustive`, an `EXACTLY` it cannot read) is not drawn, nor what a rule written as clauses misses, and the rule `Fails` there.
     With `WHEN JUST x` the whole is one box of source text.
 - B7. Boxes with one `atomId` are one question: `spreadValue` answers them all.
 
@@ -83,7 +86,7 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 
 `{"verDocId", "funDecl": {"name", "params", "body"}}`, where `body` is made of `And`, `Or`, `Not`, `Implies`, boxes (`UBoolVar`, or `App` for a call with only BOOLEAN inputs), `TrueE`, `FalseE`, plain words (`InertE`) and, on `main`, `Consider`.
 The query plan takes the `atomId`s as names of answers.
-Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, or the bare name of a rule that always refuses, of this module or, in the service and the language server, of an import (`TBD`).
+Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, a case that a `CONSIDER` misses, or the bare name of a rule that always refuses, of this module or, in the service and the language server, of an import (`TBD`).
 `unique` is the `name.unique` of the box; the field is left out when there is none.
 A result that is no BOOLEAN gets 400, and so do more than 10,000 nodes (`--max-ladder-nodes`), or 300 boxes for a rule in `DECIDE` clauses; outlasting `--eval-timeout` gets 500.
 The query plan alone also gets 400 when its decision diagram is past 100,000 nodes, or past 500,000 steps of joining its parts (`planLimits`, assumed and not ruled); the ladder is still drawn.
