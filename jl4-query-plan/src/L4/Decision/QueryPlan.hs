@@ -105,15 +105,17 @@ data CachedDecisionQuery = CachedDecisionQuery
     -- by atom unique. Absent atoms are prior-free (0.5). Feeds the info-gain
     -- question ordering; built once from the ladder's @typically@ fields.
   , refusalsByUnique :: !(IntMap Text)
-    -- ^ The refusing leaves (a @REFUSE@, or a reference to a rule of no inputs
-    -- that always refuses), with the reason each refuses with. Each is compiled
+    -- ^ The refusing leaves (a @REFUSE@, a reference to a rule of no inputs that
+    -- always refuses, or a case that a @CONSIDER@ misses, "L4.Viz.MissingCases"),
+    -- with the reason each refuses with. Each is compiled
     -- as 'BDQ.BRefuse' and so is never asked; a plan that reaches one says so in
     -- 'refusal'. Fill it from the ladder's state ('getRefusingAtoms').
     --
-    -- No plan reaches a refusing leaf: each query planner declines a rule that
-    -- may refuse before it builds a plan (see 'BDQ.BRefuse'). The service still
-    -- draws such a rule's ladder, for its ladder route, and then this map holds
-    -- the rule's refusing leaves; no plan is built from that cache.
+    -- The one of these that a plan reaches is a missing case: each query planner
+    -- declines a rule that may refuse as its drafter wrote it before it builds a
+    -- plan (see 'BDQ.BRefuse'). The service still draws such a rule's ladder, for
+    -- its ladder route, and then this map holds the rule's refusing leaves; no plan
+    -- is built from that cache.
   , leafKeyByUnique :: !(IntMap Text)
     -- ^ The C1 key of every ladder leaf's term, by leaf id, exactly as the ladder
     -- recorded it while drawing ("L4.Viz.AtomKey"). Every atomId the plan names
@@ -240,8 +242,9 @@ data QueryPlanResponse = QueryPlanResponse
 data QueryRefusal = QueryRefusal
   { reasons :: ![Text]
   , atoms :: ![QueryAtom]
-  -- ^ The refusing leaves evaluation can reach first: a @REFUSE@, or a rule of no
-  -- inputs that always refuses. None of them is a question.
+  -- ^ The refusing leaves evaluation can reach first: a @REFUSE@, a rule of no
+  -- inputs that always refuses, or a case that a @CONSIDER@ misses. None of them is
+  -- a question.
   }
   deriving stock (Show, Read, Ord, Eq, Generic)
   deriving anyclass (FromJSON, ToJSON)

@@ -70,13 +70,11 @@ data BoolExpr v
     -- by evaluation's own order ('compileLazy'), for which @x AND r@ is FALSE
     -- when @x@ is but @r AND x@ refuses.
     --
-    -- No query planner builds a plan from one: each declines a rule that may
-    -- refuse before it builds a plan ('L4.Refusal.planDecline'; QUESTIONS,
-    -- option A, accepted by Meng 2026-12-26), and a leaf evaluation can only
-    -- refuse at sits in a rule whose reasons hold its @REFUSE@. So this is
-    -- unreachable from the service's query plan, the language server's
-    -- @l4/queryPlan@, the web editor's planner and the REPL's @:queryplan@. It
-    -- remains for this module's own tests and the "a refusal" example of
+    -- In a plan of the service, the language server, the web editor or the REPL it
+    -- is a case that a @CONSIDER@ has no branch for ("L4.Viz.MissingCases"). Not a
+    -- @REFUSE@: each planner declines a rule that may refuse before it builds a plan
+    -- ('L4.Refusal.planDecline'; QUESTIONS, option A, accepted by Meng 2026-12-26).
+    -- A @REFUSE@ gets here from this module's own tests and the "a refusal" example of
     -- @QueryPlanSpec@, which plan from a ladder of their own
     -- ('LSP.L4.Viz.QueryPlan.queryPlanFromLadder'), for @jl4/measure/M3Measure.hs@,
     -- and so that @l4 verify@, which matches it and never builds one, stays total.
@@ -305,8 +303,8 @@ data Verdict
     NotApplicable
   | -- | Evaluation reaches a refusal (R7): the model declines to answer this case,
     -- and no answer to anything left would change that. Not a truth value, so
-    -- 'determined' is 'Nothing' with it. Not given by a query planner for a rule
-    -- it plans, which declines a rule that may refuse first (see 'BRefuse').
+    -- 'determined' is 'Nothing' with it. A query planner gives it where the answers
+    -- come to a case that a @CONSIDER@ has no branch for (see 'BRefuse').
     Refused
   deriving stock (Eq, Ord, Show, Read, Enum, Bounded, Generic)
   deriving anyclass (FromJSON, ToJSON)

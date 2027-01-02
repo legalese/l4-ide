@@ -11,6 +11,8 @@ module L4.Viz.Ladder
     visualize
   , visualizeByName
   , visualizeByNameWithState
+  , visualizeByNameWithCases
+  , visualizeByNameWithStateAndCases
   , findDecideByName
   , findAllVisualizableDecides
   , VisualizableDecide(..)
@@ -56,7 +58,8 @@ import qualified L4.Export as Export
 import qualified L4.Refusal as Refusal
 import L4.Viz.VizExpr (RenderAsLadderInfo(..), VersionedDocId(..), FunDecl(..), IRExpr, InertContext(..), ID(..), UBoolValue(..))
 import qualified L4.Viz.VizExpr as VizExpr
-import L4.Viz.GuardedRows (guardedToLadder, hasEffectfulNode, normaliseGuarded, GuardedRows (..))
+import L4.Viz.GuardedRows (guardedToLadder, hasEffectfulNode, GuardedRows (..))
+import L4.Viz.MissingCases (MissingCases, guardedRows, labelled, noMissingCases)
 import L4.Viz.AtomKey (KeyEnv, mkKeyEnv, termKey, atomIdOfKey, withTypeExpander, withLocalsInScope, isEffectful, fieldReads)
 
 ------------------------------------------------------
@@ -128,6 +131,10 @@ data VizState = MkVizState
     -- ^ Leaf id -> the reason it refuses with, for a leaf evaluation can only
     -- ever refuse at: a @REFUSE@, or a bare reference to a definition that
     -- always refuses. The query plan never asks one (R7).
+  , missingCases :: MissingCases
+    -- ^ The cases the checker found missing from the module's CONSIDERs, each drawn
+    -- as a leaf that refuses ("L4.Viz.MissingCases"). Empty unless the caller gave
+    -- them ('visualizeByNameWithCases').
   }
   deriving stock (Generic)
 
@@ -137,8 +144,8 @@ data InputRef = MkInputRef
   }
   deriving stock (Eq, Ord, Show, Generic)
 
-mkInitialState :: NormalizedUri -> Module Resolved -> TC.Substitution -> Bool -> VizState
-mkInitialState uri mod' subst simp = MkVizState
+mkInitialState :: MissingCases -> NormalizedUri -> Module Resolved -> TC.Substitution -> Bool -> VizState
+mkInitialState cases uri mod' subst simp = MkVizState
   { moduleUri = uri
   , module' = mod'
   , substitution = subst
@@ -154,6 +161,7 @@ mkInitialState uri mod' subst simp = MkVizState
   , freshLeaves = 0
   , refusingDefs = Refusal.alwaysRefusing mod'
   , refusingAtoms = Map.empty
+  , missingCases = cases
   }
 
 ------------------------------------------------------
@@ -235,7 +243,7 @@ visualize :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution 
 visualize uri uriText version mod' subst simplify =
   case findVisualizableDecide mod' of
     Nothing -> Left InvalidProgramNoDecidesFound
-    Just decide -> fmap fst $ visualizeDecideWithState uri uriText version mod' subst simplify decide
+    Just decide -> fmap fst $ visualizeDecideWithState noMissingCases uri uriText version mod' subst simplify decide
 
 -- | Visualize a specific DECIDE by function name.
 -- Returns Nothing if the function is not found or not visualizable.
@@ -246,16 +254,28 @@ visualizeByName uri uriText version mod' subst simplify targetName =
 -- | Like 'visualizeByName' but also returns the 'VizState'
 -- (needed for query plan computation).
 visualizeByNameWithState :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
-visualizeByNameWithState uri uriText version mod' subst simplify targetName =
+visualizeByNameWithState = visualizeByNameWithStateAndCases noMissingCases
+
+-- | 'visualizeByName' with the cases the checker found missing from the module's
+-- CONSIDERs ('L4.Viz.MissingCases.missingCasesFrom' of its findings): each is a box
+-- that refuses. Without them such a rule is FALSE in the drawing where evaluation
+-- stops. The web editor draws and plans with them.
+visualizeByNameWithCases :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError RenderAsLadderInfo
+visualizeByNameWithCases cases uri uriText version mod' subst simplify targetName =
+  fmap fst $ visualizeByNameWithStateAndCases cases uri uriText version mod' subst simplify targetName
+
+-- | Like 'visualizeByNameWithCases' but also returns the 'VizState'.
+visualizeByNameWithStateAndCases :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Text -> Either VizError (RenderAsLadderInfo, VizState)
+visualizeByNameWithStateAndCases cases uri uriText version mod' subst simplify targetName =
   case findDecideByName mod' targetName of
     Nothing -> Left InvalidProgramNoDecidesFound
-    Just decide -> visualizeDecideWithState uri uriText version mod' subst simplify decide
+    Just decide -> visualizeDecideWithState cases uri uriText version mod' subst simplify decide
 
 -- | Internal: visualize a specific Decide, returning both the info and state.
-visualizeDecideWithState :: NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
-visualizeDecideWithState uri uriText version mod' subst simplify decide =
+visualizeDecideWithState :: MissingCases -> NormalizedUri -> Text -> Int -> Module Resolved -> TC.Substitution -> Bool -> Decide Resolved -> Either VizError (RenderAsLadderInfo, VizState)
+visualizeDecideWithState cases uri uriText version mod' subst simplify decide =
   let initialEnv = MkVizEnv { localDecls = [] }
-      initialState = mkInitialState uri mod' subst simplify
+      initialState = mkInitialState cases uri mod' subst simplify
       verDocId = MkVersionedDocId uriText version
       (result, finalState) = (vizProgram verDocId decide).getViz initialEnv initialState
   in fmap (, finalState) result
@@ -289,7 +309,7 @@ findAllVisualizableDecides uri mod' subst =
     tryVisualize nuri sub d@(MkDecide _ _ (MkAppForm _ funResolved _ _) _body) =
       -- Try to actually visualize the decide - if it succeeds, it's visualizable
       let initialEnv = MkVizEnv { localDecls = [] }
-          initialState = mkInitialState nuri mod' sub False  -- simplify=False for checking
+          initialState = mkInitialState noMissingCases nuri mod' sub False  -- simplify=False for checking
           dummyVerDocId = MkVersionedDocId "" 0  -- Doesn't matter for checking
           (result, _) = (vizProgram dummyVerDocId d).getViz initialEnv initialState
       in case result of
@@ -494,9 +514,10 @@ translateExpr shouldSimplify = top
 
       -- A refusal is drawn as an ordinary leaf, labelled with its own source
       -- (@REFUSE "…"@) so the picture says what it is. Explicit above the
-      -- wildcard because the wildcard would first try 'normaliseGuarded' on
-      -- it, and a refusal is not ladder STRUCTURE — it is a terminal.
-      Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg))
+      -- wildcard because the wildcard would first try 'guardedRows' on
+      -- it, and a refusal is not ladder STRUCTURE — it is a terminal. The answer
+      -- put in for a missing case is one too, labelled with its sentence.
+      Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg)) . labelled e
 
       App _ resolved [] -> do
         vid <- getFresh
@@ -526,9 +547,12 @@ translateExpr shouldSimplify = top
       -- A first-match guarded chain over BOOLEAN bodies -- @IF-THEN-ELSE@, @BRANCH@,
       -- @CONSIDER@ -- is ladder structure, not a leaf. See "L4.Viz.GuardedRows".
       -- Every bail-out lands on 'leafFromExpr', i.e. the pre-existing behaviour.
+      -- A case that a CONSIDER misses is a row of its own, if the caller gave them
+      -- ('missingCases').
       _ -> do
         isBool <- hasBooleanType (getAnno e)
-        case normaliseGuarded e of
+        cases <- use #missingCases
+        case guardedRows cases e of
           Just rows
             | isBool
             , not (any (hasEffectfulNode . fst) rows.grRows) ->

@@ -36,6 +36,14 @@ A `BOOLEAN` input with a `TYPICALLY` value used to be taken as likely to have it
 A rule that may refuse to answer has no query plan, whatever inputs are already known: the planner declines it, and says why, naming each reason the rule may refuse with.
 [The query plan declines a rule that may refuse](../control-flow/REFUSE.md#the-query-plan-declines-a-rule-that-may-refuse) says which rules these are, and what each place that plans shows.
 
+## A rule that misses a case
+
+A [`CONSIDER`](../control-flow/CONSIDER.md#missing-and-redundant-branches) can have no branch for some value, and L4 stops with an error there.
+Such a rule has a query plan, because the plan is right for every other value.
+Once the answers reach the missing case, the plan says that L4 has no answer for it, settles nothing, and asks nothing more: `L4 has no answer for this case: boat`.
+The reply of `jl4-service` has this in its field `refusal`, so a program that asks its questions from the plan stops when `determined` is set or when `refusal` is there.
+Some missing cases are not seen, and there the plan can say no where L4 stops: one that the check does not warn about, one in a rule written as clauses, and the others that the page on [`CONSIDER`](../control-flow/CONSIDER.md#missing-and-redundant-branches) lists.
+
 ## Rules written as clauses
 
 A rule that answers yes or no can be written as a list of clauses, one `DECIDE` line for each case, instead of as one `CONSIDER`.
@@ -77,7 +85,7 @@ DECIDE `colour rule` Blue  b     IS NOT b
 L4 reads each clause knowing what the clauses above it have already settled, so this is drawn as the nested `CONSIDER` a drafter would write: one question about the colour, and for `Red` one question about `b`.
 A clause whose pattern is a new name, such as `DECIDE warm other IS FALSE`, matches anything that reaches it, and is read as `OTHERWISE`.
 
-So the ladder diagram in the editor, the query plan (the `/query-plan` route of `jl4-service`, the service that publishes rules), and `l4 verify` treat the two forms alike: the same boxes, the same questions, asked in the same order.
+So the ladder diagram in the editor, the query plan (the `/query-plan` route of `jl4-service`, the service that publishes rules), and `l4 verify` treat the two forms alike: the same boxes, the same questions, asked in the same order. There is one difference: a case that a `CONSIDER` misses is [a box of its own](#a-rule-that-misses-a-case), and a clause that is missing is not.
 That holds for tables like the ones above, whose patterns are enum values or literals (a number, a piece of text, `TRUE` or `FALSE`).
 
 A name is read correctly wherever it is, but it can make the drawing larger.

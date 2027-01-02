@@ -1,0 +1,7 @@
+-- A rule that says nothing of a person who is not an adult, where evaluation stops.
+
+@export housed
+GIVEN adult IS A BOOLEAN
+      resident IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE housed IF CONSIDER adult WHEN TRUE THEN resident

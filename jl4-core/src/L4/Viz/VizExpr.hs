@@ -85,16 +85,18 @@ data FunDecl = MkFunDecl
   , body   :: IRExpr
   , refusals :: [LeafRefusal]
     -- ^ The leaves of 'body', and of the expansions in it, that evaluation can
-    -- only refuse at, each once. Left off the wire when there are none, so a
+    -- only refuse at, each once: a @REFUSE@, the name of a rule that always
+    -- refuses, or a case that a @CONSIDER@ has no branch for, where evaluation
+    -- stops ("L4.Viz.MissingCases"). Left off the wire when there are none, so a
     -- drawing without one is what it always was. A field of the decision and not
     -- of the leaf: a leaf is rebuilt field by field wherever a drawing is copied
     -- or renamed, and a list beside the tree is untouched by that.
   }
   deriving stock (Show, Eq, Generic)
 
--- | A leaf that evaluation can only refuse at: a @REFUSE@, or the bare name of a
--- rule that always refuses. It is named by its @name.unique@, which every box of
--- the leaf has in this drawing. (Not by its @atomId@, which is renamed when a
+-- | A leaf that evaluation can only refuse at: a @REFUSE@, the bare name of a rule
+-- that always refuses, or a case that a @CONSIDER@ misses. It is named by its
+-- @name.unique@, which every box of the leaf has in this drawing. (Not by its @atomId@, which is renamed when a
 -- drawing is served under another name.)
 data LeafRefusal = MkLeafRefusal
   { unique :: Unique
