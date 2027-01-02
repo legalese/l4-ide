@@ -2422,13 +2422,22 @@ partyNotTaken = "the act was built with this obligation's own party, and the run
 
 -- | 'confirmAct' for an act that is not a candidate: one proposed from
 -- outside, whose obligation nobody named in advance (the operational
--- ledger's @appendIf@, OPERATIONAL-LOWERING-SPEC §3.2). The same rule —
--- an 'Advancing' whose steps took nothing is 'PassedOver' — with the
--- reason of the obligation that came closest to taking it ('closestReason'),
--- since there is no candidate to say which obligation is asked.
+-- ledger's @appendIf@, OPERATIONAL-LOWERING-SPEC §3.2). An 'Advancing' is
+-- 'PassedOver' when no obligation took the act ('actTaken'), with the reason of
+-- the one that came closest to taking it ('closestReason'), since there is no
+-- candidate to say which obligation is asked.
+--
+-- A lapse that the act's run shows does not count as the act being taken,
+-- whoever's the duty was. So an act that nobody asked for is passed over
+-- although another's deadline went by before it, and so is an act that comes
+-- after its own deadline, as it is where the ledger could read that deadline and
+-- wrote a row for it first (legalese/l4-ide#1700). The position after the act is
+-- the one after the lapse all the same. A lapse that breaches or fulfils the
+-- contract stays the verdict: where the deadline could not be read there is no
+-- row of its own to say so.
 confirmProposed :: [DeonticStep] -> Verdict -> Verdict
 confirmProposed steps verdict = case verdict of
-  Advancing _ | not (eventTaken steps) -> PassedOver (closestReason steps)
+  Advancing _ | not (actTaken steps) -> PassedOver (closestReason steps)
   _ -> verdict
 
 -- | Why nobody took the act, when it is not known which obligation it was meant
@@ -2475,10 +2484,18 @@ passOverReasons :: [DeonticStep] -> Map.Map StepRef (NormKey, PassOver)
 passOverReasons steps = Map.fromList
   [ (stepRefOf k, (k, why)) | s <- steps, Just k <- [s.dsNorm], Just why <- [passOverReason s] ]
 
--- | Did any of these steps take the event: match it, expire on it, breach
--- on it, or conclude an @EVERY@ join? 'confirmAct' and 'confirmProposed'
--- both read pass-over as "none did". A 'Joined' step does not count; see
--- 'confirmAct'.
+-- | Did an obligation take the act? The machine takes an event off the trace in
+-- one place only (@Contract10@), and logs it there as 'Matched', also when what
+-- takes it is a continuation that began at a lapse the act's own run showed.
+actTaken :: [DeonticStep] -> Bool
+actTaken = any \ s -> case s.dsOutcome of
+  Matched _ -> True
+  _         -> False
+
+-- | Did the event change anything: did any of these steps match it, expire on it,
+-- breach on it, or conclude an @EVERY@ join? That is more than an act being taken
+-- ('actTaken'): time passes with an act too. 'confirmAct' reads pass-over as
+-- "none did". A 'Joined' step does not count; see 'confirmAct'.
 eventTaken :: [DeonticStep] -> Bool
 eventTaken = any \ s -> case s.dsOutcome of
   Matched _       -> True

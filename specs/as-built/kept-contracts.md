@@ -39,7 +39,9 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
   Read `ticks` too, the rows for missed deadlines (B8) that the request wrote (ours: also with 409, 422 or 503): who must buy within 4 and buys at 8 is `passed over`, and only `ticks` says `breaching`.
   `breaching` is how the contract stands, whoever sent the event; it gives one name, and the position all, under `position.standing.breach.names` (on `main` one).
   The reason of a `passed over` is that of the sender's own duty, a ban last: a false `PROVIDED`, or else too early, or else another act; "not this party's to do" says that no duty of the sender was open.
-  Rows written before #1700 was mended stay as they are, and a reason there can be another party's.
+  A deadline that went by since the row before is not the event's doing, whoever's it was: an event that no duty took is `passed over`, also where the deadline has no row, because it was not known (B8) or because more than 16 fell due in one request.
+  Its own row then says nothing of the lapse, and the position shows what is owed after it; but a lapse that ends the contract is the event's verdict, `breaching` or `discharging`.
+  Rows written before #1700 was mended stay as they are: such an event is `advancing` there, and a reason can be another party's.
 - B3. What cannot be an event is 422: an unknown party or act, `pay` without an amount, a text with `--`.
   Where the rules give no answer (`REFUSE`, a missing input, a limit), 503.
   Neither is kept, but a limit can strike just after the writing: repeat with the same key.
@@ -52,7 +54,7 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
   She must not leave within 4, or else pay, leaves on 1, reported on 70: fulfilled.
 - B7. The clock is whole seconds since 1970, also for a contract meant in days.
 - B8. A missed deadline is kept only when the next event is, as a row before it.
-  Each gets its own, the oldest first, until the contract is at an end: 1 after the deadline (on it, nothing would change), or half-way to the next if nearer than 1.
+  Each gets its own, the oldest first and 16 at most in one request, until the contract is at an end: 1 after the deadline (on it, nothing would change), or half-way to the next if nearer than 1.
   Until then the position is the last row's, and lists payment as what would fulfil the contract; only `"deadlinePassed": true` says otherwise.
   Ours (#1631) writes it also before an event that it refuses, so that a timely purchase, misspelt in its late report, is a breach.
   Ours: `WITHIN days` (an input) or `` WITHIN `the limit` `` (a definition) can be unknown until its duty has seen an event; `deadlinePassed` is then `false`, and a breach the event's own verdict.
@@ -88,6 +90,7 @@ The better mend, not built: run each event on the day on which it was told, whic
 
 Meng ruled on 2026-10-25: a breach is kept like any event; the key comes before the rules; B6, for a payment of the last day reported on the next; no silent delete or overwrite (B11).
 On 2026-11-29: before this reaches `main`, `` `the limit` `` is read as `unstable`'s `l4 lts` reads it (`main`'s does not), or this is ruled out.
+Decided by Claude 2027-01-02, pending Meng's review: a deadline that goes by never counts as the event's doing (B2, #1700), so that a late act is `passed over` whether or not the deadline was known.
 The rest was chosen in building, but B8's first sentence follows from B6's reason.
 
 It needs `l4 lts`; `main`'s lacks `confirmProposed`, which tells an act taken from one passed over.

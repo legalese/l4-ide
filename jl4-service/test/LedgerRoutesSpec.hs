@@ -750,7 +750,8 @@ namedDaySpec = describe "an instance of a contract with a limit that names a day
         maybe "" id (str "because" body) `shouldSatisfy` Text.isInfixOf "`due before` (line 5) says BEFORE (YMD 2090 6 1), which names a day"
 
 -- | What an event did is asked of the duties of the party who sent it, and not of
--- whichever duty is written first (legalese/l4-ide#1700). Each contract is there with its sides both ways round;
+-- whichever duty is written first or whose deadline went by in the same run
+-- (legalese/l4-ide#1700). Each contract is there with its sides both ways round;
 -- the finer cases are in jl4-core's KeptEventSpec.
 ownDutySpec :: Spec
 ownDutySpec = describe "what an event did is asked of its sender's own duties" do
@@ -760,10 +761,15 @@ ownDutySpec = describe "what an event did is asked of its sender's own duties" d
         , "    buy"
         , "    leave"
         , "    pay HAS amount IS A NUMBER"
+        , "`the limit` MEANS 40"
+        , "days MEANS 4"
         ] <> concat
         [ [ "GIVETH A DEONTIC Person Act", "`" <> name <> "` MEANS (" <> one <> ") RAND (" <> other <> ")" ]
         | (kind, ann, bob) <-
-            [ ("two duties", "PARTY Ann MUST buy WITHIN 1000000", "PARTY Bob MUST pay amount PROVIDED amount >= 100 WITHIN 1000000") ]
+            [ ("two duties", "PARTY Ann MUST buy WITHIN 1000000", "PARTY Bob MUST pay amount PROVIDED amount >= 100 WITHIN 1000000")
+            , ("a limit by name", "PARTY Ann MUST buy WITHIN `the limit` LEST FULFILLED", "PARTY Bob MUST pay amount WITHIN 1000000")
+            , ("a cure", "PARTY Ann MUST buy WITHIN `the limit` LEST (PARTY Ann MUST buy WITHIN 1000)", "PARTY Bob MUST pay amount WITHIN 1000000")
+            , ("a breach", "PARTY Ann MUST buy WITHIN days", "PARTY Bob MUST pay amount WITHIN 1000000") ]
         , (name, one, other) <- [(kind <> ", Ann first", ann, bob), (kind <> ", Bob first", bob, ann)] ]))]
       -- the verdict of one event, sent this long after the start, and the ticks before it
       sent :: Service -> Text -> Integer -> Text -> Text -> IO (Maybe Aeson.Value, Maybe Aeson.Value)
@@ -785,3 +791,13 @@ ownDutySpec = describe "what an event did is asked of its sender's own duties" d
   it "gives the reason of the sender's own duty, whichever side is written first" $ withDuties \ s ->
     bothWays "two duties" \ c ->
       sent s c 10 "Bob" "pay 50" >>= (`shouldBe` passedOver "the act matched, and its PROVIDED came out false")
+  it "passes over an act that nobody asked for, also when another's deadline went by before it" $ withDuties \ s ->
+    bothWays "a limit by name" \ c -> do
+      sent s c 30 "Bob" "leave" >>= (`shouldBe` passedOver "not the act awaited")
+      sent s c 70 "Bob" "leave" >>= (`shouldBe` passedOver "not the act awaited")
+  it "takes an act that the lapse began to ask for" $ withDuties \ s ->
+    bothWays "a cure" \ c ->
+      sent s c 70 "Ann" "buy" >>= (`shouldBe` verdict "advancing" [])
+  it "keeps a breach with the event where no row is written for the deadline" $ withDuties \ s ->
+    bothWays "a breach" \ c ->
+      sent s c 8 "Ann" "buy" >>= (`shouldBe` verdict "breaching" ["party" Aeson..= ("Ann" :: Text)])
