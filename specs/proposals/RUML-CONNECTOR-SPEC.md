@@ -4,8 +4,12 @@ _Status: **proposed, not landed.**
 Written 2026-11-26 on branch `spec/ruml-connector-1126`, from `origin/unstable` at `8f10892e5`; it reached `unstable` as commit `0b8ddc86f`.
 Amended 2026-11-28 on branch `spec/ruml-real-producer`, from `origin/unstable` at `61bd5ba62`: §2.8, R13, §5.5 and M7 are new, and §0, the evidence-marks paragraph, §1, §2.5, §4.8, §5.1, §9, §10 (M3 corrected), §11, §12 and Sources each changed from it.
 What §1, §2.5, §2.7, §2.8, §5.5, §6, §10 (M3 and M5), §11, §12 and Sources say of Rulemapping's tool, parsers and package is stated as observation and not as verdict; that wording is decided by Claude 2026-11-28, pending Meng's review (§12).
-Nothing described here is built: `git grep -il ruml` over the `.hs`, `.cabal`, `.mjs`, `.ts`, `.json`, `.yml`, `.sh` and `.l4` files of the 2026-11-26 tree found nothing **[E 2026-11-26]**, and the same command at `61bd5ba62` finds nothing **[E 2026-11-28]**.
-What would make a sentence here true is named where it is written: a Phase 1 PR for the exporter and a Phase 2 PR for the importer (§9), and Meng's rulings on the list in §10._
+Amended 2026-11-30 on branch `ruml/phase0`, from `origin/unstable` at `5854b575c`: Meng ruled M1 to M6 on 2026-11-30 and marked M7 conditionally (§10); R3 is per root (§0, §4.2); G1 says what it checks and names the rest as unchecked (§4.8); §7 and §9 record the Phase 0 harness and census; §12 lists what changed.
+Phase 0 is built, and only Phase 0: `etc/validate-ruml.mjs` (the conformance harness of §7) and `etc/ruml-census.mjs` (the census of §9).
+Nothing else described here is built.
+There is no `l4 export ruml`, no importer, no page under `doc/` and no CI job for RUML.
+`git grep -il ruml` over the `.hs`, `.cabal`, `.mjs`, `.ts`, `.json`, `.yml`, `.sh` and `.l4` files of the 2026-11-26 tree found nothing **[E 2026-11-26]**, the same command at `61bd5ba62` found nothing **[E 2026-11-28]**, and on `ruml/phase0` it finds the two scripts above and nothing else **[E 2026-11-30]**.
+What would make a sentence here true is named where it is written: a Phase 1 PR for the exporter, which ruling M3 holds until Meng releases it, and a Phase 2 PR for the importer, which no ruling authorises yet (§9), and Meng's remaining ruling on M7 (§10)._
 
 **Evidence marks.**
 **[E]** = read at source, or measured, on 2026-11-26, with the thing and where; the facts of §2.8 and §5.5 were measured on 2026-11-28 and say so.
@@ -23,26 +27,26 @@ The research memo, the census row in `BACKEND-PORTFOLIO-SPEC.md` and the flowcha
 
 ## 0. Rulings and decisions
 
-Every row is **decided by Claude 2026-11-26, pending Meng's review**, except R13, which is **decided by Claude 2026-11-28, pending Meng's review**.
+Every row is **decided by Claude 2026-11-26, pending Meng's review**, except R13, which is **decided by Claude 2026-11-28, pending Meng's review**, and the per-root refusal of R3, which is **decided by Claude 2026-11-29, pending Meng's review** (§4.2; the ruling that carries it is M1 in §10).
 Each is argued in the section named, with its case against.
 Every other design choice in §4 and §5 that is not a quoted fact or a measurement is likewise decided by Claude, pending Meng's review (2026-11-26, and 2026-11-28 for §5.5), whether or not it has a number.
 The decisions that only Meng can make are a separate list, §10.
 
-| ruling | decided                                                                                                                                             | argued in |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| R1     | Build the exporter first, natively in Haskell; the importer is a later phase for a stated subset (§6, §9)                                           | §6        |
-| R2     | Third-party RUML parsers are test-time cross-checks only, never on the product path                                                                 | §6        |
-| R3     | Out-of-fragment constructs are refused by name, the whole module at once; losses inside the fragment go in a fidelity report                        | §4.2      |
-| R4     | Connectives live in nodes, never in expressions: one atomic condition per leaf, no JSONata `and` or `or` is ever emitted                            | §4.3      |
-| R5     | A Boolean input is a leaf of its bare identifier; `=`, `<>` and membership leaves are guarded with `$exists`; negation is structural                | §4.3      |
-| R6     | Only `+`, `-` and `*` and the six comparisons are emitted for numbers; division is refused; dates are compared and never computed                   | §4.3      |
-| R7     | A definition used from two or more places becomes one modular node; recursion is refused                                                            | §4.4      |
-| R8     | Identifiers: `dp_` plus a folded slug for data points; node UUIDs derived deterministically from a hash, shaped as version 4                        | §4.5      |
-| R9     | The exporter declares `ruml:datapoints` and `ruml:query` with `required: true`, and writes `status: "draft"`                                        | §4.6      |
-| R10    | The round-trip claim is G1 to G4 of §4.8 and no more                                                                                                | §4.8      |
-| R11    | The conformance suite is fetched at test time, pinned by commit and by the git tree ids of `tests/` and `schemas/`, and never vendored              | §7        |
-| R12    | The format is named `ruml`: `l4 export ruml FILE` and `l4 import ruml FILE` (CLI-SURFACE-SPEC C1 and C3)                                            | §3        |
-| R13    | The importer rejects a leaf with an operator outside a draft (`NODE-07`); an opt-in lenient reading is designed and not built until a file needs it | §5.5      |
+| ruling | decided                                                                                                                                                                  | argued in |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| R1     | Build the exporter first, natively in Haskell; the importer is a later phase for a stated subset (§6, §9)                                                                | §6        |
+| R2     | Third-party RUML parsers are test-time cross-checks only, never on the product path                                                                                      | §6        |
+| R3     | Out-of-fragment constructs are refused by name, root by root, so a refused sibling does not block a Boolean decision; losses inside the fragment go in a fidelity report | §4.2      |
+| R4     | Connectives live in nodes, never in expressions: one atomic condition per leaf, no JSONata `and` or `or` is ever emitted                                                 | §4.3      |
+| R5     | A Boolean input is a leaf of its bare identifier; `=`, `<>` and membership leaves are guarded with `$exists`; negation is structural                                     | §4.3      |
+| R6     | Only `+`, `-` and `*` and the six comparisons are emitted for numbers; division is refused; dates are compared and never computed                                        | §4.3      |
+| R7     | A definition used from two or more places becomes one modular node; recursion is refused                                                                                 | §4.4      |
+| R8     | Identifiers: `dp_` plus a folded slug for data points; node UUIDs derived deterministically from a hash, shaped as version 4                                             | §4.5      |
+| R9     | The exporter declares `ruml:datapoints` and `ruml:query` with `required: true`, and writes `status: "draft"`                                                             | §4.6      |
+| R10    | The round-trip claim is G1 to G4 of §4.8 and no more                                                                                                                     | §4.8      |
+| R11    | The conformance suite is fetched at test time, pinned by commit and by the git tree ids of `tests/` and `schemas/`, and never vendored                                   | §7        |
+| R12    | The format is named `ruml`: `l4 export ruml FILE` and `l4 import ruml FILE` (CLI-SURFACE-SPEC C1 and C3)                                                                 | §3        |
+| R13    | The importer rejects a leaf with an operator outside a draft (`NODE-07`); an opt-in lenient reading is designed and not built until a file needs it                      | §5.5      |
 
 ## 1. Summary
 
@@ -373,7 +377,12 @@ A decision that is not Boolean has no tree to write: RUML decides truth values, 
 
 ### 4.2 What is refused, and what is reported
 
-R3: the exporter refuses by name, all at once, in the posture of `l4 export yscript`, and keeps its fidelity report for the losses inside the fragment, in the posture of `l4 export dmn`.
+R3: the exporter refuses by name, all at once for each root, in the posture of `l4 export yscript`, and keeps its fidelity report for the losses inside the fragment, in the posture of `l4 export dmn`.
+**Refusal is per root, not per module** (decided by Claude 2026-11-29, pending Meng's review; ruling M1 in §10 carries it).
+`l4 export yscript` writes nothing when any single offender is anywhere in the closure (`doc/exports/yscript.md:71`), and that module-wide posture is not copied.
+A module of German decisions holds Boolean roots beside roots that are not Boolean, so a refused or non-Boolean sibling must not block a Boolean decision.
+A root that is refused is named with its first refused construct and its source range, and the roots that pass are written.
+Input-free constant checks are refused by name too (ruling M1 in §10).
 The reason is that RUML has no way to say "this part was dropped": a tree with a missing leaf is a different tree and evaluates, silently, to a different answer.
 (The DMN page says its report "is not optional" reading, and defaults `--fail-on` to `none`, because DMN is "substantially less expressive than L4" and a blocking note usually describes the target.
 That posture suits a format where a fallback is a legitimate document; for RUML a fallback leaf would be a wrong one.)
@@ -391,6 +400,11 @@ That posture suits a format where a fallback is a legitimate document; for RUML 
 | `TYPICALLY`                                                    | refused in Phase 1; RUML 4.7.2 lists `binding.defaultValue` beside `hint` and `placeholder` and says only that a tool "MAY provide a default value", so whether an evaluator uses it is not stated **[U]**; mapping `TYPICALLY` to it could change meaning                           |
 | `IMPORT` of a module with `@export`ed decisions needed         | each exported root is its own file; inclusion across files has no defined inputs (§2.5)                                                                                                                                                                                              |
 | three-valued results (`UNKNOWN`, residuals)                    | there is no flag to evaluate with unknowns today (§3); and the leaf semantics for a missing fact is the subject of R5                                                                                                                                                                |
+
+**The table above is the fragment as written, and ruling M1 widens it for Phase 1: proposed, not landed.**
+The widening is five things: inlining non-exported helpers, folding of a constant reading, `IF` and `CONSIDER` over Booleans compiled to `AND`, `OR` and `NOT`, Boolean constants, and record construction with field projection.
+`BRANCH` and `any` over records stay in Phase 3.
+The Phase 1 PR rewrites §4.1 and this table to the widened fragment; §9 holds the census that sizes it.
 
 **Reported, in a fidelity report using `L4.Interchange.Fidelity`:**
 
@@ -573,12 +587,19 @@ The UUIDs were derived as R8 describes: `sha256("fee-waiver.l4\0fee waiver appli
 
 ### 4.8 The round-trip guarantee that is possible (R10)
 
-| claim | text                                                                                                                                                                                                                                    | tier (I3)           | when it can be made                                               |
-| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------- |
-| G1    | Every emitted file passes the JSON Schema and every rule of RUML Chapter 8 whose layer is `schema` or `semantic`, as written (`draft`) and with `status` set to `review`, since a draft is excused three rules (OP-07, NODE-07, OP-02). | executed round-trip | Phase 1, by the harness of §8, when a public validator is present |
-| G2    | For every input vector in the test population, with every input supplied, the root's status in `complete` mode equals L4's value.                                                                                                       | executed round-trip | Phase 1, with the differential of §8                              |
-| G3    | `export ∘ import ∘ export = export`, byte for byte, on every file the exporter emits.                                                                                                                                                   | executed round-trip | Phase 2, when the importer exists                                 |
-| G4    | The importer refuses what it cannot represent, by name, and never reads an unsupported thing as something else.                                                                                                                         | golden              | Phase 2                                                           |
+| claim | text                                                                                                                                                                                                                                                                                                     | tier (I3)           | when it can be made                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ |
+| G1    | Every emitted file validates against `schemas/ruml.schema.json` (JSON Schema 2020-12), as written (`draft`) and with `status` set to `review`, since a draft is excused three rules (OP-07, NODE-07, OP-02); and, on a run that printed both public parsers' names and versions, both parsers accept it. | executed round-trip | Phase 1, by the harness of §7 (`etc/validate-ruml.mjs`), when a JSON Schema validator is present |
+| G2    | For every input vector in the test population, with every input supplied, the root's status in `complete` mode equals L4's value.                                                                                                                                                                        | executed round-trip | Phase 1, with the differential of §8                                                             |
+| G3    | `export ∘ import ∘ export = export`, byte for byte, on every file the exporter emits.                                                                                                                                                                                                                    | executed round-trip | Phase 2, when the importer exists                                                                |
+| G4    | The importer refuses what it cannot represent, by name, and never reads an unsupported thing as something else.                                                                                                                                                                                          | golden              | Phase 2                                                                                          |
+
+**What G1 checks, and what it does not (reworded 2026-11-30 under ruling M5).**
+It checks the rules the schema encodes, which are the 83 of RUML Chapter 8 whose layer is `schema` (§2.2), and the semantic rules that the two public parsers enforce, which §2.7 reads as about eleven in `ruml-python` and about fifteen in `ruml-js`, seven in both.
+It does not check the semantic rules that neither parser enforces: NODE-08, NODE-10, FMT-05, FMT-12, DP-11, DP-12, TXT-09, every RUML-EXT rule and the cross-file TREE rules (§2.7), and any of the remaining semantic rules that §2.7 did not audit.
+It does not check the ten rules that bind the tool and not the file.
+A Phase 1 exporter would avoid some of them by construction, for example by deriving distinct node UUIDs and writing only `children` entries that name nodes (§4.5, proposed, not landed); that is a claim about the exporter and not a check, and a test of one of them would be a further claim that G1 does not make.
+Measured 2026-11-30 by the Phase 0 harness at the pinned commit **[E]**: its schema validator agrees with all 74 schema-layer tests of the suite, and with the 4 semantic accepts and 2 of the 12 semantic rejects, which is what the `layer` labels predict (§2.6).
 
 Not claimed, on purpose:
 
@@ -744,9 +765,25 @@ Putting a copy in our public repository would be a deposit of third-party text, 
 **Mechanism.**
 `etc/validate-ruml.mjs`, in the posture of `etc/validate-dmn.mjs`: it runs when Node is present and a copy of the suite can be had, and is otherwise silent, so it is never a required CI step (I4).
 It takes the suite from one of two places: a checkout named by `RUML_CONFORMANCE_DIR`, or a fresh `git clone` of `https://github.com/Law-as-Code-Institute/ruml` into a scratch directory.
-Either way the harness checks out the pinned commit `957ad4b730a91ba770fdad00de37269523f81452` and then compares `git rev-parse <commit>:tests` and `<commit>:schemas` with the two pinned tree ids, `1764e029f2b1d0a2f472e3a3e40fa49b04d54e04` and `6f26a89e83ffae34b80f8199b72345c143f233e8` **[E, computed 2026-11-26]**.
+Either way the harness extracts the pinned commit `957ad4b730a91ba770fdad00de37269523f81452` with `git archive`, which leaves a `RUML_CONFORMANCE_DIR` checkout as it was, and then compares `git rev-parse <commit>:tests` and `<commit>:schemas` with the two pinned tree ids, `1764e029f2b1d0a2f472e3a3e40fa49b04d54e04` and `6f26a89e83ffae34b80f8199b72345c143f233e8` **[E, computed 2026-11-26]**.
 A git tree id names its content, so a mismatch means the files are not the pinned ones, and the harness stops.
 Nothing else is committed: no manifest of file names or hashes is needed.
+
+**What the harness pins, what it does not, and what its children see (built 2026-11-30, `etc/validate-ruml.mjs`).**
+Pinned by hash in the script: the suite (a commit and two tree ids), the npm tarball of `@law-as-code/ruml-parser` (its npm integrity) and the wheel of `ruml-parser` (its sha256).
+A registry artefact that downloads and is not the pinned one fails the run (exit 1), whether or not the parser is optional; an npm or a Python that is absent, or a registry that cannot be reached, leaves the parser `NOT RUN` and the exit status alone.
+**The dependency closure of either parser is not pinned.**
+It resolves from the registry at run time, and the run records it in its scratch directory afterwards (`package-lock.json` for npm, a list of names and versions for Python); that record is a record of one run and not a lock, no lock file is committed, and the script says so wherever it prints a count.
+Committing a hashed pip requirements file and an npm package-lock that holds names and hashes only would pin the closure; that is for Meng to rule (§10, M5).
+Every child process gets a minimal environment (`PATH`, `HOME` and `TMPDIR` inside the scratch directory, `LANG`, and npm's cache, prefix and config paths inside it) and none of the caller's other variables, and pip runs with `--isolated --no-cache-dir` and npm with `--ignore-scripts`; the runners that import the third-party parsers print the names of the variables they saw.
+This removes the environment from the children and is not a sandbox: a child can still read files the user can read.
+A caller's proxy variables are not forwarded, so a run that needs a proxy to reach GitHub or a registry is `SKIPPED`.
+The schema layer needs an Ajv 8 with `ajv-formats` 3 or later.
+The copy that `npm ci` installs nested under `ajv-formats` in the repository's `node_modules` pairs ajv 8.20.0 with ajv-formats 2.1.1 (`package-lock.json`), and 2.1.1 accepts a date-time with no offset, which the suite's test `datetime-without-offset` rejects; measured 2026-11-30, with that `node_modules` the schema layer disagreed on that one test, so the harness does not use it and prints why.
+The validator in use is the one that arrives in the npm parser's closure: ajv 8.20.0 with ajv-formats 3.0.1 when measured, which the parser's own dependencies (`ajv ^8.18.0`, `ajv-formats ^3.0.1`) ask for.
+The repository's copy is still tried first, so that a later lock with ajv-formats 3 would be used without a network; the repository's top-level `ajv` is 6.x and has no draft 2020-12 build.
+With neither, for example on a machine with no route to the registry, the schema layer is `SKIPPED`, even after `npm ci`; nothing is added to `package.json`.
+Python for `ruml-parser` is the first of `RUML_PYTHON`, `python3.15`, `python3.14`, `python3.16` and `python3` that is 3.14 or later, runs `-I -m pip --version`, imports `pyexpat` and lets `pip download` start without crashing; each candidate passed over is printed with its reason (a Homebrew Python whose `platform` module returns nothing passes the first two probes and crashes pip).
 The ZIP at `ruml.org/spec-tests.zip` has no version in its address and is not used.
 
 **What it checks, per phase.**
@@ -754,6 +791,7 @@ The ZIP at `ruml.org/spec-tests.zip` has no version in its address and is not us
 - Phase 0.
   Every validation test whose `layer` is `schema` is run against the schema with a standard JSON Schema 2020-12 validator, and its `accept` or `reject` outcome must match, so the harness is calibrated before it judges our output.
   The pipeline of §4.7 already does this for one accept and one reject case **[E]**.
+  The harness also runs each public parser over the suite's validation fixtures and reports where a parser disagrees with a test's expectation or with the other parser; that is a finding and never a failure of the run (ruling M5).
 - Phase 1.
   The harness's own evaluator of RUML 3.6 and 5.0 (§8, item 2) runs all 103 evaluation tests, evaluating each leaf with JSONata 2.2.0 and each assertion as a JSONata query over the result, as `tests/schema/spec-test.schema.json` describes; all 103 must pass before the evaluator is allowed to judge an export.
   Then every file the exporter emits is validated against the schema, and by the public parsers when they are present.
@@ -798,6 +836,69 @@ Both ran with no network access to RUML after the clone.
 | 2     | `l4 import ruml` for the subset of §5: `L4.Ruml.{Parse,Jsonata,Lift}`, G3 and G4, the importer run against the suite's validation tests in its strict default (R13; a lenient mode, if one is ever built, is tested separately and never in place of those), `l4 import ruml --parse-only` as `l4 import blawx` has it          | about 3,500 lines, the size of the Blawx importer (3,457)                                                                                                              | G3 holds on every file the exporter emits; the suite's validation tests agree; an independent review                                           |
 | 3     | modular nodes both ways with computed data points for shared numeric definitions; `@ref` as `ruml:text-reference` with a URI and no embedded text; `.rumlc` containers; tree-include when RUML defines its inputs; missing-input differential when UNKNOWN-EVALUATION steps 4 to 7 land                                         | open                                                                                                                                                                   | each item has its own spec section and its own ruling                                                                                          |
 
+**Phase 0, built and measured on 2026-11-30 (`ruml/phase0`).**
+The harness `etc/validate-ruml.mjs` is built (ruling M4, M5) and so is the census `etc/ruml-census.mjs` (ruling M1); both are test-time tools that touch no product code, and the sizes in the Phase 0 row above were estimates (the harness is 677 lines and the census 394, after the repository's formatter).
+The harness, run on 2026-11-30 against a fresh clone at the pinned commit, matched both tree ids and found 22 descriptors, 193 tests and 90 validation tests, as the pins say **[E]**.
+Its schema validator (Ajv 8.20.0 with ajv-formats 3.0.1, draft 2020-12) agreed with all 74 schema-layer expectations, and a planted wrong expectation and a planted wrong file were each caught **[E]**.
+Both public parsers ran, each top-level artefact pinned by the integrity or sha256 of its registry download (the closures are not pinned, §7) and installed with no install scripts, and each printed its name and version and said that its package states no commit **[E]**.
+The census, run on commons at `c70407275af17f838626c7147b4dd49d82693b45` (ruled population: 36 `@export` decisions in 6 seat modules of `aufenthv-2004`, `bkv-1997` and `sazv-2015`), is a lexical read of the source and runs no L4 tool; its counts of what exports are upper bounds and its counts of what is refused are lower bounds **[E, `node etc/ruml-census.mjs <commons checkout>`]**:
+
+- 36 decisions: 20 are BOOLEAN (14 with inputs, 6 with none), and 16 are not.
+- Under §4.1 and §4.2 as written, 0 of the 14 export, which is the 0 that the hand count of 2026-11-29 gave.
+- Under the five widenings of ruling M1, taken in the order the ruling lists them, nothing exports until the last is added, and then 3 do (`bkv-seat.l4` 2 of its 5 and `bkv-ifg-seat.l4` 1 of 4); `atv-seat.l4` exports 0 of 5.
+- The ruling's own gate names `atv-seat.l4` and `bkv-seat.l4` exporting whole (10 decisions, 8 with inputs), and that needs two more things that the ruling does not list.
+  **M** is an input, or a field of one, tested for membership in a list: the membership leaf that §4.3 names and that §4.2 refuses as `LIST`.
+  **N** is `elem` of two constants, which is folded at export time.
+  With M added 5 decisions export, with N added 6, and with both 10 (`atv-seat.l4` 4 of its 5, `bkv-seat.l4` 4 of 5, `bkv-ifg-seat.l4` 2 of 4), which is the gate's 8 decisions with inputs in `atv-seat.l4` and `bkv-seat.l4`, and 2 more in `bkv-ifg-seat.l4`.
+- With all seven, leaving out helper inlining, or record construction with projection, leaves 0 exporting; leaving out the constant reading leaves 5; leaving out `IF` and `CONSIDER` over Booleans, or Boolean constants, leaves 4; leaving out M leaves 6 and leaving out N leaves 5.
+- The 6 input-free decisions are refused by name, the 16 non-Boolean decisions are not exported, and 4 Boolean decisions with inputs stay refused: `BRANCH` in two roots of `sazwt-seat.l4` and `any` over records in two of `saz-seat.l4`.
+- Refusal per root matters: no module has every root exporting, so the module-wide posture of `l4 export yscript` would write 0 of the 10.
+
+One reading was chosen to get these numbers, **decided by Claude 2026-11-30, pending Meng's review**: "Exporting `atv-seat.l4` and `bkv-seat.l4` whole (10 decisions, 8 with inputs)" in ruling M1's gate is read as 8 decisions written and 2 refused by name as input-free constant checks.
+The census keeps M and N as separate columns and does not choose between them: whether the ruling's list gains M, N or both is for Meng to read with the size below.
+
+**The [U] size of the normaliser, which ruling M1 says Phase 1 waits for, and Meng's read of it.**
+Every figure in this paragraph is **[U]**, judged, and none is measured; the census prints its basis.
+Two judgements are given, and the range between them is the answer.
+
+- **Without reuse, judged per rule: about 840 lines of Haskell for the normaliser** (836 in the census: 520 for the per-rule figures, which are helper inlining 150, a constant reading 60, `IF` and `CONSIDER` to `AND`, `OR` and `NOT` 120, Boolean constants 40, record construction and projection 90 and `elem` of constants 60, plus 316, the size of `L4/Yscript/Lower.hs`, as a second traversal with named refusals).
+  This is the low end of its own range, because it sizes neither the five case-of-case roots nor M's list constants separately (below).
+- **With reuse of existing passes, judged by a later read-only check of this tree: about 250 to 500 lines.**
+  One walker with a head-normalising step, built from `Transform.substParams`, `unfoldableDecide` and `pruneRecursive` (`jl4-core/src/L4/Transform.hs:691`, `:547`, `:623`) and from `GuardedRows.normaliseGuarded` and `literalBool` (`jl4-core/src/L4/Viz/GuardedRows.hs:60`, `:216`), with a bottom-up `transformOf (gplate @(Expr Resolved))` for the rest.
+  It sizes case-of-case at 25 to 40 lines and M at 10 to 20.
+  It finds that the without-reuse figure counts a second traversal (316 lines) and a helper-inlining rule (150 lines) that the base of about 2,000 for the fragment as written probably already contains, and that this base is at the generous end of the first-landing sizes of the comparable exporters in `jl4-core` (455 to 2,261 lines).
+- **The hash (ruling M6 condition 4): 0 to 150 lines, depending on the choice below.**
+- **Phase 1 as a whole is a range and not a point: about 2,300 lines of Haskell (reuse, no hash lines) to about 3,000 (no reuse, a hand-written hash)**, on that base of about 2,000, plus about 300 lines of tests and about 120 lines of JavaScript for the grid.
+
+Two things in the census the ruling's list does not name, and that no figure above sizes separately.
+**Five of the 10 exporting roots are `CONSIDER` on a scrutinee that is an `IF` returning a constructor** (`atv-seat.l4:80` and `:97`, `bkv-seat.l4:55` and `:82`, `bkv-ifg-seat.l4:228`).
+That is case-of-case, which is more than "`IF` and `CONSIDER` over Booleans".
+**M reads its list operand through a nullary helper whose body is a `LIST` constant** (`atv-law.l4:114`, read at `:136`), while §4.2 refuses `LIST`; four of the 10 roots, all in `atv-seat.l4`, depend on it.
+
+The basis is the distinct construct sites in the closures of the 10 exporting roots (helper calls with a non-input argument 36, constant readings 2, `IF` and `CONSIDER` over non-constants 6, Boolean constants 1, record construction and projection 96, `elem` of an input in a list 7, `elem` of constants 2), three modules measured on this tree (`L4/Yscript/Lower.hs` 316 lines, `L4/Viz/GuardedRows.hs` 346, `L4/Crypto/SHA1.hs` 149) and per-rule sizes that are judgements and not measurements.
+The differential cannot enumerate a full grid for every root: two of the 10 have 49 and 50 Boolean inputs, so it needs sampling or a cut to the inputs that can matter **[E, from the census]**.
+What does not shrink: tests that the rewrites preserve meaning (an `IF` compiled to `AND` and `OR` is classically equal and differs when an input is missing, and `l4 run` has no unknowns option, so that mode has no oracle), one fixture per named refusal, the page under `doc/`, and an independent review.
+
+**A proposed acceptance criterion for the Phase 1 PR (decided by Claude 2026-11-30, pending Meng's review).** It is proposed, not ruled.
+
+- At most 2,400 wc lines of Haskell in `jl4-core/src/L4/Ruml/*` plus `jl4/app/L4/Cli/Ruml.hs`, with the normaliser at most 450 of them; a reviewer checks it with `git diff --stat`.
+- At most 30 changed lines in existing files, excluding docs.
+- No new copy of substitute-by-Unique (`Dmn/Lower.hs:3124`, `Docassemble/Lower.hs:2169` and `Transform.hs:691` exist).
+- It calls `Transform.substParams`, `unfoldableDecide`, `pruneRecursive` and `GuardedRows.normaliseGuarded` and `literalBool`.
+- `CONSIDER` without `OTHERWISE` is refused unless exhaustive.
+- Every §4.2 row has a fixture.
+- Exceeding the budget needs a stated reason.
+
+**Open point for Meng: the hash (ruling M6 condition 4).**
+`jl4-core` has no hash dependency (`jl4-core.cabal`), and `cabal-wasm.project` builds `jl4-core`, so a hash in `jl4-core` must build for wasm32.
+Three options, none chosen:
+
+1. A hand-written SHA-256 in `jl4-core`: about 65 to 170 lines, the low end if the SHA-1 padding and block helpers in `L4/Crypto/SHA1.hs` (149 lines, exporting `sha1` and `sha1Lazy`) are exported and shared.
+2. A version-4-shaped UUID from the existing `sha1` (`L4/Crypto/UUID5.hs`, 138 lines, already builds a UUID from it): about 15 lines, which contradicts §4.5 as written.
+3. `crypton` in the CLI (`jl4/jl4.cabal` already lists it), which puts 0 hash lines in `jl4-core`; whether `crypton`, which has C code, builds for wasm32 was not checked.
+
+Phase 1 does not start until Meng has read this size (ruling M1).
+
 **Running cost after Phase 1.**
 One re-pin per RUML minor version: a new commit, two new tree ids, a read of the diff of the schemas and the suite, and a decision on whether the exporter's `$specVersion` moves.
 The importer must reject a higher minor than it implements (FMT-09) and so needs a code change per minor, which is small unless the minor changes semantics.
@@ -810,32 +911,104 @@ No RUML evaluator in the product, no dependency on `ruml-js` or `ruml-python`, n
 
 Each of these changes who is told something, what is published, or the language surface, so it is not a design choice of mine.
 
+Meng ruled on the list on 2026-11-30, on the RUML rulings page (https://claude.ai/artifact/LGe71G6EcSUqV8Vw32THV2, the one place this document gives its address), a private page that readers of this repository may not be able to open, so each ruling below is written out in full.
+A ruling binds the recommendation as it was printed on its card, with every condition, and the authority to carry it out.
+M1 to M6 are answered; M7 is marked conditionally and is pending.
+Each ruling is dated 2026-11-30, and each note is Meng's own words, verbatim.
+
 - **M1. Whether to build it, and where it ranks.**
   The recommendation is Phase 0 and Phase 1 only (a writer the size of the OpenFisca bridge), and to stop there until someone uses the file.
   The 2026-09-09 memo's reading was "revisit once RUML actually ships"; it has shipped, but its first public use outside the company is not yet visible.
+  - **ANSWERED 2026-11-30, M1: accept D, with its fragment defined by a census, and not the importer yet.**
+    Meng's note: none.
+    The RUML rulings page, card M1.
+    The measurement that drove it: 0 of the 14 Boolean German decisions with inputs export under §4.1 and §4.2 as written, which the census of §9 reproduced on 2026-11-30.
+    Phase 0 runs the census of the 36 German exports (`etc/ruml-census.mjs`), prints for each decision the first construct that blocks it, and gives a **[U]** size for the normaliser that would unblock them: inlining non-exported helpers, folding a constant reading, `IF` and `CONSIDER` over Booleans compiled to `AND`, `OR` and `NOT`, Boolean constants, and record construction with field projection.
+    Phase 1 does not start without that size and Meng's read of it (§9 holds the size).
+    Phase 1's gate: G1 at `draft` and at `review`; 0 disagreements in the differential, run on a grid built from each German decision's own inputs against the seat case files' statute-derived expectations; an independent review whose brief names the normaliser; and `atv-seat.l4` and `bkv-seat.l4` exporting whole (10 decisions, 8 with inputs).
+    Refusal is per root, so a refused sibling does not block a Boolean decision: a change to R3's yscript posture, decided by Claude 2026-11-29, pending Meng's review (§4.2).
+    Input-free constant checks are refused by name.
+    `BRANCH` and any over records stay in Phase 3.
+    Phase 2 (the importer) is not authorised now: decide again when Phase 1's gate has passed.
+    Reading of "whole", decided by Claude 2026-11-30, pending Meng's review: 8 decisions written and 2 refused by name as input-free constant checks (§9).
 - **M2. Whether a round trip keeps RUML's identity.**
   Options: a new `@ruml` annotation line (a language-surface change, with a lexer and a printer change), a sidecar file next to the `.l4`, or neither, and accept that an import-then-export changes every identifier and node UUID.
   Without one of the first two, a rulemap that other files reference by node UUID (RUML 4.15) cannot be maintained from L4.
+  - **ANSWERED 2026-11-30, M2: accept C (neither an annotation nor a sidecar), with three conditions.**
+    Meng's note: none.
+    The RUML rulings page, card M2.
+    (1) Before Phase 1 ships, R8 defines "module path" (normalised, `/`-separated, relative to the project root: see M6), and the doc page says that a file move, a decision rename or a re-encoding re-issues every UUID.
+    (2) Meng revisits M2 at the first export handed to anyone outside, or at Phase 2, whichever comes first.
+    (3) At Phase 2, the importer carries identity or says it does not: take B (a sidecar) if a test passes (import, rename one definition, re-export keeps that node's UUID or refuses by name), and A only if a sidecar fails that test; otherwise the importer marks the module "identity not carried" as an Advisory.
 - **M3. The name, and whether anyone outside is told.**
   The trademark permits "supports RUML" only where accurate (§2.1), and conformance is what makes it accurate.
   Whether L4 says "RUML export" in its docs and README, whether the two companies behind the format are told, whether the repository's two open issues are commented on, and whether the `NODE-07` finding of §2.8 is reported to them are outward actions; a draft of that report is kept and has not been sent.
   Through 2026-11-27 nothing had been sent to anyone outside these sessions in the course of this work.
   On 2026-11-28 a free workspace account was opened on Rulemapping's Builder, a copy of one published statute rulemap was imported into it and the example of §4.7 was uploaded to it, as the measurement of §2.8; no message was sent to any person.
+  - **ANSWERED 2026-11-30, M3: accept B, as reworded. HOLD: RUML ruling M3 = B, release on Meng's word.**
+    Meng's note: none.
+    The RUML rulings page, card M3.
+    Build Phase 1 on a local branch and push code, goldens and the harness only; the docs page and the README row stay in a local commit that is pushed with the merge, on Meng's word.
+    If a PR is opened it is a draft, and its body says "HOLD: RUML ruling M3 = B, release on Meng's word", because a draft PR is public.
+    The hold is recorded here so that a merge-queue check for "no ruling pending" fails for the Phase 1 work: until Meng releases it, nothing that adds `l4 export ruml`, its goldens, a page under `doc/exports/` or a README row naming RUML merges into `unstable`.
+    The release is a pending ruling of Meng's, and nothing in this document releases it.
+    **Open point for Meng.**
+    The ruling is written about the Phase 1 work, and it names the harness among what may be pushed ("push code, goldens and the harness only").
+    It does not say whether the pull request that carries this document, the harness and the census (Phase 0, which adds no `l4` command and no page under `doc/`) is itself held.
+    This record of M3's hold and of M7's pending state is in a file that the Phase 0 pull request changes.
+    A check for "no ruling pending" is not defined in this repository (a search of `.github`, `etc`, `specs` and `doc` found none outside this document), so whether that check would fail for this pull request is not something this document can say.
 - **M4. Whether third-party fixtures may be fetched, and whether any may be committed.**
   The recommendation is fetch-at-test-time, pinned by a commit id and two git tree ids, which are the only things committed (R11).
   Vendoring the suite, or quoting its fixtures in our goldens, is a first deposit of third-party text into a public repository and needs Meng's word.
   Whether a CI job may use the network for this, as opposed to a developer's machine, is also his.
+  - **ANSWERED 2026-11-30, M4: accept A for the harness PR, and B in its restricted form with the Phase 1 PR; never C without Meng's further word.**
+    Meng's note (verbatim): "Accept A for the harness PR, and B in its restricted form with the Phase 1 PR; never C without your further word."
+    The RUML rulings page, card M4.
+    The harness extracts the pinned commit with `git archive` into its own scratch directory, checks the two tree ids, prints `SKIPPED: <reason>` when the suite is absent or unfetchable, and exits 1 on a skip when `RUML_CHECK_REQUIRED=1`; `etc/validate-ruml.mjs` does so (§9).
+    The CI job that arrives with Phase 1 is non-required, filtered to the RUML paths, and skips on a clone failure: proposed, not landed, and no such job exists.
+    No copy of the suite is committed: option C is not taken, and not without Meng's further word.
+    Whether a fixture may be quoted in a golden is not part of the ruling; the question above treats it as a first deposit of third-party text that needs Meng's word, and until he rules, none is quoted (decided by Claude 2026-11-30, pending Meng's review).
 - **M5. Whether the parsers published with the format may be used at all, even to check our output.**
   The recommendation is yes, as pinned test-time validators.
   If the answer is no, G1 weakens to "valid against the JSON Schema", which a standard validator gives without their code.
+  - **ANSWERED 2026-11-30, M5: accept.**
+    Meng's note: none.
+    The RUML rulings page, card M5.
+    The ruling reads: "Use both parsers as pinned, test-time cross-checks, installed from the registry (pip install ruml-parser, npm install @law-as-code/ruml-parser) with --ignore-scripts and our own lock, never required by the build, never on the product path. The harness prints each parser's name, version and commit or "NOT RUN"; the Phase 1 gate counts only a run that printed both, on a machine with Python 3.14 and Node. G1 is reworded now, whatever you rule, to say what it checks and name the rest as unchecked."
+    G1 is reworded (§4.8, done 2026-11-30).
+    How the harness meets the ruling, **decided by Claude 2026-11-30, pending Meng's review**:
+    npm runs with `--ignore-scripts`; pip has no such flag, so it installs wheels only (`--only-binary=:all:`), which run no build code.
+    Each parser's top-level artefact is pinned by hash in the script (the npm integrity, the wheel's sha256), and a registry artefact that fails its pin fails the run.
+    **The closure is not pinned, and the harness has no lock.**
+    It resolves from the registry at run time and is recorded in the scratch directory after the run (§7); no lock file is committed.
+    "Our own lock" in the ruling is therefore not met in the sense of a committed lock, and this is an open point for Meng: either commit a hashed pip requirements file and an npm package-lock that holds names and hashes only, or leave the closure unpinned as it is.
+    The commit of each parser is printed as "not stated by the package", because neither package states one.
 - **M6. Deterministic UUIDs.**
   R8 derives node and document UUIDs from a hash, shaped as version 4.
   The format's text says "randomly generated" and its pattern accepts the derived form; reproducible output and stable node identity are the reason.
+  - **ANSWERED 2026-11-30, M6: accept deterministic derivation, with four conditions.**
+    Meng's note: none.
+    The RUML rulings page, card M6.
+    (1) The node key is the full chain of names from the root, and the exporter fails with a named error if two nodes in one file get the same UUID, with a golden for an inlined helper beside an unnamed sibling.
+    (2) "Module path" is defined (normalised, `/`-separated, relative to the project root) with a project namespace in the hash, and `--doc-version` is part of the document key.
+    (3) The doc page says the ids are derived and version-4-shaped, not random, and carries the reason for departing from RUML's SHOULD: reproducible output, and identity across re-exports.
+    (4) The size estimate for Phase 1 includes a SHA-256 dependency or a hand-written hash for `jl4-core` (§9 includes one).
+    §4.5 still describes the derivation as first written; the Phase 1 PR rewrites it to these four conditions (proposed, not landed).
 - **M7. Whether `l4 import ruml` should ever have a lenient mode (R13).**
   R13 proposes a strict importer, with an opt-in reading designed and not built until a file needs it: a file that is not a draft, has operators on its leaves and has leaves that decide.
   None has been seen, and on the one statute file we have the mode would change nothing, because §5.1 refuses that file's leaves anyway (§5.5).
   Adding it later adds a command-line flag a user will see and a second behaviour to document, so it is a product choice and not only a design one.
   The alternative is to build it with Phase 2, at the cost of a second mode to test for a case not yet observed.
+  - **PENDING 2026-11-30, M7: marked B, and the note makes the mark conditional on a Builder test; otherwise A with the three additions.**
+    Meng's note (verbatim): "Let's drive the Builder for a few minutes and try to generate content that we can test against. If we aren't able to do that, accept A with the three additions."
+    The RUML rulings page, card M7.
+    This card is not answered until that test reports, and R13 stands as written until then.
+    The card's recommendation reads, verbatim: "Accept A, with three additions. Strict only. The NODE-07 error lists every node and names the one-line fix (delete the operators, or mark the file draft); the doc page says a flag, if ever built, is preprocessing and not RUML parsing. A holds only while §5.1's refusal of decision-less leaves stands: a ruling to read statute outlines as structure reopens this card."
+    (The card goes on to state the premise that no deciding file has leaf operators and to propose a one-session Builder check; those two sentences are not repeated.)
+    **Open point for Meng: which three.**
+    The card's text does not say which of its sentences are the three additions, and this document does not choose.
+    The facts are these: after "Accept A, with three additions." the card has "Strict only.", then one sentence on the `NODE-07` error and the doc page, then one beginning "A holds only while"; and option A, as the card asks the question, is itself "strict only, a lenient mode built when a file needs it".
+    The fallback in Meng's note binds whichever three he means.
 
 ## 11. Risks and what is not decided
 
@@ -924,6 +1097,32 @@ Decided by Claude 2026-11-28, pending Meng's review.
   The header says that this wording is decided by Claude.
 - **What it did not change.**
   Every figure, hash, rule identifier and measurement; the marks **[E]** and **[U]**; the strict importer of R13; the refusal of §5.1; the open rulings M1 to M7.
+
+### The rulings of 2026-11-30
+
+Decided by Claude 2026-11-30, pending Meng's review, wherever a sentence below says so; the rulings themselves are Meng's (§10).
+
+- **Added.**
+  The ruling lines of §10 for M1 to M7; the `Amended 2026-11-30` paragraph of the header; the paragraph on what G1 checks and does not check (§4.8); the paragraph on Phase 0, built and measured (§9); the per-root refusal in §4.2, with a paragraph saying that the table there is the fragment as written and that the widening is proposed, not landed.
+- **Changed.**
+  The header no longer says that nothing described here is built, because the two Phase 0 scripts exist (the `git grep` of the header was re-run on this branch).
+  R3's row in §0 and the first paragraph of §4.2 say refusal is per root and no longer say the whole module at once.
+  G1 in §4.8 says what it checks (the schema, and the semantic rules the two parsers enforce) and no longer says "every rule of RUML Chapter 8 whose layer is `schema` or `semantic`", which no tool checks (§2.7); its "when it can be made" cell now names §7, where the harness is described, and not §8, which does not describe it.
+  The Phase 0 bullet of §7 says that the harness also runs each public parser over the suite's validation fixtures and reports a disagreement as a finding.
+- **Decided by Claude 2026-11-30, pending Meng's review.**
+  The reading of "whole" in M1's gate as 8 written and 2 refused by name; the way the harness meets "no install scripts and our own lock" (M5), which does not include a lock; the proposed acceptance criterion for the Phase 1 PR (§9).
+- **Not changed.**
+  §2.1 to §2.8, §3, §4.1, the refusal table of §4.2, §4.3, §4.4, §4.5 (M6's four conditions are for the Phase 1 PR to apply), §5, §6, §8 and §11; R1, R2 and R4 to R13; every figure, hash and measurement of the earlier amendments.
+  The §10 text that states each question and its recommendation is kept above each ruling, so a later reader can see what was asked.
+- **Review.**
+  An independent review of the first version of this change ran on 2026-11-30 and returned "sound with fixes"; this version applies them.
+  The harness's children get a minimal environment, a registry artefact that fails its pin fails the run, Python candidates are probed and skipped with a reason, the schema layer's dependence on an Ajv 8 is stated, and the word "lock" is no longer used for what is a record of one run (§7, M5).
+  M7's three additions are quoted as the card prints them and the open point of which three is named, and M4's sentence about goldens is separated from the ruling (§10).
+  The census names its five case-of-case roots and the M dependency, and prints a blocker for every refused root (§9).
+  The [U] size is a range with both its bases, with a proposed acceptance criterion and the hash options as open points (§9).
+  The rulings page address appears once, in §10.
+  A second review found that the repository's nested Ajv, which `npm ci` installs, is paired with ajv-formats 2.1.1 and fails one schema-layer test; the harness now requires ajv-formats 3 or later and says which copy it used (§7).
+  The review that follows this version replaces this paragraph with its findings, and should check the census against the source files and the harness against a fresh clone.
 
 ## Sources
 
