@@ -179,6 +179,7 @@ Measured on Camunda 8.7.6, with KIE 8.44 refusing each file: with an input `TBD`
 `D-NONFEELOUTPUT`, raw L4 in a table's output entry or in a record's computed field, costs the whole file in the same way, with two exceptions, one each way:
 when the only raw L4 in the file reads as a FEEL name, such as a rule whose output is a bare `TBD`, Camunda parses the file and runs the rest, answering for that decision what the caller supplies under that name, as above, while KIE refuses the file (measured on `jl4/tests-cli/fixtures/export-raw-l4-bare-name.l4`).
 When the only raw L4 in the file is a table's last-resort (default) output, KIE loads the file and answers null for that decision as though it had succeeded, while Camunda refuses the file.
+A rule that reads that decision, or calls it as a function, goes on with the null, so its answer can be wrong, and the Blocking note stands on the decision and not on that rule.
 Measured on `jl4/examples/dmn/rounding.l4` before its functions were lowered: eight such notes, and neither engine ran a single case.
 `--fail-on blocking` catches it before an engine does.
 
@@ -231,9 +232,17 @@ A case that a `CONSIDER` inside an `IF` lacks has a row of its own, with null, s
 
 **Numbers are not exact in DMN.** An L4 `NUMBER` is an exact fraction; a FEEL number keeps 34 significant digits.
 Usually the difference is far below anything a rule cares about, but a rounding function can turn it into a whole unit: `FLOOR (x DIVIDED BY 3 TIMES 3)` is 1 in L4 at x = 1, and 0 on both engines, because one third is stored as 0.333…3.
-The fidelity report does not flag this. If a rule rounds the result of a division, check the boundary cases on the engine you deploy to.
+A comparison can turn it into another answer in the same way: `x DIVIDED BY 3 TIMES 3 EQUALS x` is `TRUE` in L4 at x = 100, and false on both engines.
+The fidelity report does not flag this. If a rule rounds or compares the result of a division, check the boundary cases on the engine you deploy to.
 Camunda 8.7.6 also hands back a whole number from 2^63 (9,223,372,036,854,775,808) up as another number, because it holds whole numbers in 64 bits; KIE does not.
-The report has a Blocking `D-BIGWHOLE` note on a rule that gives a number and has such a number written in it; it cannot know that your inputs will be that large.
+The report has a Blocking `D-BIGWHOLE` note on a rule that gives a number and has such a number written in it.
+A rule that only reads that rule, or that puts such a number in a record or a list, has no note of its own, and the report cannot know that your inputs will be that large.
+
+**A date with a time.** An input that is a `DATETIME` has the type `Any` in the model, so nothing in the file says what to send.
+Send a date and time with its zone, such as Java's `ZonedDateTime` or FEEL's `date and time("2024-03-01T10:30:00@Asia/Singapore")`, and send all of them in one zone.
+Camunda 8.7.6 compares one instant that is written in two zones by the local time: it says that 10:30 in Singapore is later than 02:30 UTC and not equal to it, where L4 and KIE say that the two are the same moment.
+The report does not flag this.
+A text, such as `"2024-03-01T10:30:00+08:00"`, is compared as a text, which is right only while every one has the same form and the same offset.
 
 The recurring case for BPMN is the unitless deadline: L4 permits a `WITHIN` with no unit, and BPMN
 timers require one. `--deadline-unit days` assumes days and records a note saying it did; `refuse`

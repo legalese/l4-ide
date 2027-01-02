@@ -4087,6 +4087,12 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       -- the sum of two dates is no date and no number of days
       (dated "NUMBER" "served PLUS paid").feFragment `shouldBe` L4Verbatim
 
+    it "names a whole number that Camunda cannot hold, with or without a GIVETH" $ do
+      for_ ["GIVETH A NUMBER\n", ""] \giveth ->
+        blockingOn "decision_cap" (drgOf (giveth <> "cap MEANS 9223372036854775809\n"))
+          `shouldBe` ["D-BIGWHOLE"]
+      blockingOn "decision_cap" (drgOf "cap MEANS 9223372036854775807\n") `shouldBe` []
+
     it "keeps the brackets round a comparison that is compared" $ do
       let d = decisionNamed "s" (drgOf
                 "GIVEN x IS A NUMBER, y IS A NUMBER\n\

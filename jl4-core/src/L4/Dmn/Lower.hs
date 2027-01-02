@@ -3779,7 +3779,9 @@ dmnNote c sev el rng msg lostWhat =
 -- (spec §7): Camunda refuses to parse the whole file, and so does KIE to load
 -- it, with two exceptions, one each way. KIE loads a file whose only such
 -- text is a table's defaultOutputEntry and answers null for it, reported as
--- success. Camunda parses a file whose only such text reads as a FEEL name (a
+-- success; a rule that calls or reads that one goes on with the null, has no
+-- note of its own, and can answer wrongly ("no" for "yes", measured 2027-01-02).
+-- Camunda parses a file whose only such text reads as a FEEL name (a
 -- bare `TBD`, the prelude's refusal, which is not a closed constant and so is
 -- not copied), answers the other decisions, and for that one evaluates the
 -- text as a name, while KIE refuses the file (`Unknown variable 'TBD'`); that
@@ -3799,8 +3801,8 @@ nonFeelOutput el rng fe =
           \was emitted verbatim and NO DMN engine can evaluate it")
     "execution of every decision in the file: Camunda 8.7.6 refuses to parse the file, and \
     \KIE 8.44 to load it, with two exceptions: KIE loads a file whose only such text is a \
-    \table's defaultOutputEntry and SILENTLY answers null for that decision, reported as \
-    \success, and Camunda parses a file whose only such text reads as a FEEL name, such as \
+    \table's defaultOutputEntry and SILENTLY answers null for that rule, reported as \
+    \success, also to every rule that uses it, and Camunda parses a file whose only such text reads as a FEEL name, such as \
     \a bare `TBD`, and answers for that decision whatever the caller supplies under that \
     \name, null when it supplies nothing, while KIE still refuses the file"
 

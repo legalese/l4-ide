@@ -96,6 +96,8 @@ fine MEANS
 
   L4 takes the whole day of a sum, so a number of days that is not written out is `floor(n)` after `PLUS` and `ceiling(n)` after `MINUS`.
   The sum of two dates, and a number less a date, have no form (blocking).
+  Not reported: Camunda 8.7.6 compares two `DATETIME`s that are one instant in two zones by their local times, so `=`, `>=` and `<=` can be wrong there; KIE is right (measured 2027-01-02).
+  `a - b >= duration("PT0S")` is right on both, but it is null for a date and time that is sent as a text, which `a >= b` compares rightly in one zone, and JSON has no other form for one.
 
 - D15. `RULES EFFECTIVE DATE` is an input, and a chain from the newest date to the oldest is one `UNIQUE` table of ranges of dates.
   `TODAY` is an input too, with an advisory note, `D-TODAY`; in a file with no `TIMEZONE IS`, where L4 stops at it, each rule that reads it has a blocking one.
