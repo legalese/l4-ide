@@ -1,7 +1,8 @@
 -- A helper put in at two calls keeps the one name of a local it cannot put
 -- in (a recursive local, or one passed by name), although one copy reads `a`
 -- and the other `b`. Those are two conditions, so there is no finding. The
--- same call twice is one condition, and the rule is unsat.
+-- same call twice is one condition, and the rule can never be TRUE. That is not
+-- said: a condition that holds such a local is taken by itself in each place.
 IMPORT prelude
 
 GIVEN a IS A BOOLEAN

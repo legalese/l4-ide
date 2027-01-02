@@ -17,11 +17,10 @@
 -- * anything else, a call to another rule among them, is an atom.
 --
 -- __Atom identity.__ Two atoms are one proposition when their terms are the
--- same: every annotation cleared and every name compared by the binder it
--- refers to ('atomKey'). The ladder diagram's atomId hashes the printed label,
--- under which two different propositions can share an id, so these commands
--- key the term themselves and leave the diagram alone. A term that performs
--- I\/O (@FETCH@, @POST@) is never the same as another occurrence of itself.
+-- same: every annotation cleared and every name compared by what it refers to
+-- ('identityOf', which says when that is enough). The ladder diagram's atomId
+-- hashes the printed label, under which two different propositions can share an
+-- id, so these commands key the term themselves and leave the diagram alone.
 --
 -- Treating two occurrences of one proposition as two atoms only makes a formula
 -- more satisfiable, so a key that is too fine can hide a finding of
@@ -38,9 +37,7 @@ module L4.Analysis.Skeleton
   , lookFor
   , Atom (..)
   , AtomKey (..)
-  , SkelOptions (..)
   , skeletonOf
-  , scopeAtoms
   , atomKey
   , nodeCount
   , normalFormWithin
@@ -55,10 +52,10 @@ module L4.Analysis.Skeleton
   ) where
 
 import Base
-import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 import Optics (gplate, toListOf)
 
+import L4.Analysis.Identity (AtomKey (..), Reading, atomKey, identityOf)
 import L4.Annotation
 import L4.Desugar (carameliseExprByUnique)
 import L4.Lexer (PosToken (..), TokenType (..), TSymbols (..), TKeywords (..))
@@ -161,62 +158,38 @@ data Atom = Atom
   , label :: !Text
   }
 
--- | The identity of an atom ('atomKey').
-data AtomKey
-  = KTerm !(Expr Resolved)
-  | KOccurrence !Text !Int
-    -- ^ a term that performs I/O or reads the ledger: the drawing it is in,
-    -- and its occurrence
-  | KScoped !Text !AtomKey
-    -- ^ a term that means something only in one drawing ('scopeAtoms')
-  | KUnder ![LocalDecl Resolved] !AtomKey
-    -- ^ a term that reads a binding of a @WHERE@ left in place, keyed with
-    -- those bindings ('scopeUnder')
-  deriving stock (Eq, Ord, Show)
-
-data SkelOptions = SkelOptions
-  { normalForm :: !Bool
-    -- ^ put each side of the seam in conjunctive normal form first
-    -- ('Transform.simplify'), as @l4 verify@'s main pass does
-  , drawing    :: !Text
-    -- ^ names this drawing in the keys of atoms that are never the same as
-    -- another occurrence, so that two drawings of one rule cannot share one
-  , effectful  :: !(Expr Resolved -> Bool)
-    -- ^ does this term's value depend on when it is read (a ledger read, or a
-    -- call to a rule that makes one: 'L4.Viz.AtomKey.isEffectful')? Such a
-    -- leaf is its own atom at each occurrence, as I\/O is
-  }
-
--- | The skeleton of a BOOLEAN expression. Locals are expected to have been put
--- in already ('Transform.inlineLocalBindingsForDrawing'); a @WHERE@ that is
--- left is looked through, and a reference to one of its bindings is an atom,
--- keyed with the bindings it reads ('scopeUnder').
+-- | The skeleton of a BOOLEAN expression, and with 'True' each side of the seam
+-- in conjunctive normal form first ('Transform.simplify'), as @l4 verify@'s main
+-- pass reads it. Locals are expected to have been put in already
+-- ('Transform.inlineLocalBindingsForDrawing'), and the names in what came of it
+-- to have been told apart ('tellNamesApart'); a @WHERE@ that is left is looked
+-- through, and a reference to one of its bindings is an atom.
 --
 -- The type checker turns each operator into a call to a builtin function
 -- (@AND@ into @__AND__@), so the expression is caramelised first, as the ladder
 -- diagram does ('carameliseExprByUnique'): its operators are operators again, and
 -- a rule's own definition of one is still a call to that definition.
-skeletonOf :: SkelOptions -> Expr Resolved -> Node
-skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
+skeletonOf :: Bool -> Expr Resolved -> State Reading Node
+skeletonOf normalForm = top . carameliseExprByUnique
  where
-  top :: Expr Resolved -> State Int Node
+  top :: Expr Resolved -> State Reading Node
   top = \case
-    Where _ e ds -> scopeUnder ds <$> top e
+    Where _ e _ -> top e
     Implies _ p q -> plain <$> (SImplies <$> side p <*> side q)
     e -> side e
 
-  side e = go (if opts.normalForm then Transform.simplify e else e)
+  side e = go (if normalForm then Transform.simplify e else e)
 
   -- A node keeps the start of the first expression it was drawn from: through
   -- a WHERE the inner expression's, which is narrower.
-  go :: Expr Resolved -> State Int Node
+  go :: Expr Resolved -> State Reading Node
   go e = do
     n <- draw e
     pure case n.start of
       Just _ -> n
       Nothing -> n { start = writtenStart e, part = Whole <$> writtenPart e, look = writtenStart e <|> n.look }
 
-  draw :: Expr Resolved -> State Int Node
+  draw :: Expr Resolved -> State Reading Node
   draw e = case e of
     Not _ x -> plain . SNot <$> go x
     Implies _ p q -> do
@@ -225,7 +198,7 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
       pure (plain (SOr [negateNode p', q']))
     And {} -> plain . SAnd <$> traverse go (scanAnd e)
     Or {} -> plain . SOr <$> traverse go (scanOr e)
-    Where _ e' ds -> scopeUnder ds <$> go e'
+    Where _ e' _ -> go e'
     Inert _ _ ctx -> pure (plain (SConst (ctx /= InertCtxOr)))
     App _ r []
       | getUnique r == TC.trueUnique -> pure (plain (SConst True))
@@ -236,9 +209,7 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
       | otherwise -> atom e
 
   atom e = do
-    n <- state \i -> (i, i + 1)
-    let k | GR.hasEffectfulNode e || opts.effectful e = KOccurrence opts.drawing n
-          | otherwise = atomKey e
+    (n, k) <- identityOf e
     pure (plain (SAtom n (Atom k e (prettyLayout e))))
 
   -- Row i fires when its guard holds and no earlier guard did; the OTHERWISE,
@@ -320,70 +291,6 @@ scanOr :: Expr Resolved -> [Expr Resolved]
 scanOr = \case
   Or _ a b -> scanOr a <> scanOr b
   e -> [e]
-
--- | Key apart, under the given tag, every atom that mentions a name bound
--- inside this expression.
---
--- A name is keyed by its binder, which is sound within one expression: there a
--- local means one thing. It is not sound across two unfoldings of one rule. A
--- call @f a@ and a call @f b@ both unfold into the same local definitions of
--- @f@, and a local that cannot be put in place (a recursive one) keeps its one
--- name in both, although one copy reads @a@ and the other @b@. Keyed by that
--- name, the two would be one proposition, and @f a AND NOT f b@ would read as a
--- contradiction. So a reader of an unfolded call tags its atoms that mention
--- such a name with the call they came from. An atom keyed apart can only make
--- a formula more satisfiable.
-scopeAtoms :: Text -> Expr Resolved -> Node -> Node
-scopeAtoms tag x = go
- where
-  -- the names of the terms only: an annotation holds a type, and the type
-  -- checker records a declared type there as if it were bound there
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (clearAnno x) ]
-  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) (clearAnno a.expr))
-  go = everyNode \n -> n { skel = case n.skel of
-    SAtom i a | mentionsBound a -> SAtom i (Atom (KScoped tag a.key) a.expr a.label)
-    other -> other }
-
--- | Key, with the bindings of a @WHERE@ the skeleton looks through, every atom
--- that reads one of them.
---
--- A @WHERE@ is left in place only where its bindings cannot be put in: a
--- recursive local, one passed by name (to @all@, say), one that applies its
--- own parameter. When a helper with such a local is put in at two calls, @h a@
--- and @h b@, each copy keeps the local's one name, although one copy's
--- definition reads @a@ and the other's @b@. Keyed by the term alone, the two
--- would be one atom, and @h a AND NOT h b@ would read as a contradiction.
--- Keyed with the bindings, they are two; two occurrences under one @WHERE@
--- still share a key. An atom keyed apart can only make a formula more
--- satisfiable.
-scopeUnder :: [LocalDecl Resolved] -> Node -> Node
-scopeUnder [] = id
-scopeUnder ds = go
- where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (map clearAnno ds) ]
-  canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
-  go = everyNode \n -> n { skel = case n.skel of
-    SAtom i a | readsBound a.key -> SAtom i (Atom (KUnder canonicalDs a.key) a.expr a.label)
-    other -> other }
-  readsBound = any (\r -> Set.member (getUnique r) bound) . keyNames
-  keyNames = \case
-    KTerm e -> toListOf (gplate @Resolved) e
-    KOccurrence {} -> []
-    KScoped _ k -> keyNames k
-    KUnder ds' k -> toListOf (gplate @Resolved) ds' <> keyNames k
-
--- | The identity of an atom's term: every annotation cleared, and every name
--- replaced by the binder it refers to, so that the same proposition written
--- twice is one key, and two propositions that print alike but read different
--- names are two.
-atomKey :: Expr Resolved -> AtomKey
-atomKey = KTerm . over (gplate @Resolved) canonicalName . clearAnno
-
--- | A name as an atom's key holds it: the binder it refers to, with no text.
-canonicalName :: Resolved -> Resolved
-canonicalName r = case r of
-  OutOfScope {} -> r
-  _ -> Def (getUnique r) (MkName emptyAnno (NormalName ""))
 
 -- | How many nodes the skeleton has, counting no further than just past the
 -- budget, so that refusing an oversized rule costs no more than the budget.

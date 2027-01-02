@@ -1,0 +1,65 @@
+-- A call of a rule that calls itself is one condition, which is not opened: the
+-- same call twice is one, and a call with another input is another one. The
+-- conditions in the rule are those of one call of it, and none of them is a
+-- condition of the rule that calls it.
+GIVEN n IS A NUMBER
+      `the list` IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+n `is among` `the list` MEANS
+  CONSIDER `the list`
+  WHEN EMPTY THEN FALSE
+  WHEN first FOLLOWED BY rest THEN first EQUALS n OR n `is among` rest
+
+-- never TRUE
+GIVEN n IS A NUMBER
+      left IS A LIST OF NUMBER
+      right IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`in the left and not in it` n left right MEANS
+      n `is among` left
+  AND NOT n `is among` left
+
+GIVEN n IS A NUMBER
+      left IS A LIST OF NUMBER
+      right IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`in the left and not in the right` n left right MEANS
+      n `is among` left
+  AND NOT n `is among` right
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is even` n MEANS
+  IF n EQUALS 0
+  THEN TRUE
+  ELSE NOT `is even` (n - 1)
+
+-- the same test on the same input is in the rule that it calls
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is even and not 0` n MEANS
+      NOT n EQUALS 0
+  AND `is even` n
+
+-- in any one call the 2 is never reached
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`counts down` n MEANS
+  IF n < 1
+  THEN 0
+  ELSE IF n < 1
+       THEN 2
+       ELSE `counts down` (n - 1)
+
+-- the call with one less is another condition than the call it is in
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is odd` n MEANS
+  IF n < 1
+  THEN FALSE
+  ELSE NOT `is odd` (n - 1)
+
+#EVAL `in the left and not in the right` 1 (LIST 1, 2) (LIST 2, 3)
+#EVAL `is even and not 0` 2
+#EVAL `counts down` 3
+#EVAL `is odd` 3

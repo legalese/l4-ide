@@ -1,0 +1,15 @@
+-- Imported by record-read-again.l4: rules that read the record.
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`latest plus` n MEANS
+  CONSIDER (RECALL `x`)
+  WHEN NOTHING THEN NOTHING
+  WHEN JUST k THEN JUST (k + n)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`latest or` n MEANS
+  CONSIDER (RECALL `x`)
+  WHEN NOTHING THEN n
+  WHEN JUST k THEN k

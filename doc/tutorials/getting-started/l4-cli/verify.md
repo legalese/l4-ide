@@ -25,6 +25,20 @@ It compares numbers, dates and choices with the z3 solver, which comes with the 
 | `--effort N`           | how hard z3 tries on each combination of conditions (1); the report says where more may help |
 | `--no-coalesce-atoms`  | treats the same condition in two places as two conditions, which finds less                  |
 
+## When two conditions are one
+
+Most findings come from a condition that a rule reads in two places.
+`l4 verify` takes the two for one condition only where it is sure that both have the same value all through a run.
+It is sure of a condition that is built from the inputs of the rule and its section, fixed values, the usual operators, and rules that use nothing else.
+It is not sure of a condition that reads the record or the clock, or that uses something it does not follow, such as a local definition that calls itself.
+Nor is it sure of an input that is a function, or holds one, since a function may read the record.
+In a rule that writes to the record, or works a part out as if at another time, it is not sure of the inputs either.
+Everywhere else it takes an input to be a value: what it says does not cover a caller that passes, as an input, an expression which reads or writes the record when it is worked out.
+
+Such a condition is taken by itself in each place.
+That can hide a finding, and never makes a false one.
+The report says how many conditions of a rule this is, and `--json` gives the number as `takenAlone`.
+
 ## Exit status
 
 | Status | Meaning                                                                                                         |

@@ -1,0 +1,89 @@
+-- A local definition that calls itself is worked out again and again in one
+-- run, so a condition on its input is taken by itself. So is one on the input of
+-- a definition that it calls, which stays where it is too. In a definition that
+-- is put in place of its calls the conditions are compared, and the 2 is never
+-- reached.
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`in one that calls itself` a MEANS
+  down 3
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    down n MEANS
+      IF n < 1
+      THEN a
+      ELSE IF n < 1
+           THEN 2
+           ELSE down (n - 1)
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`in two that call each other` a MEANS
+  odd 3
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    odd n MEANS IF n < 1 THEN 1 ELSE even (n - 1)
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    even n MEANS
+      IF n < 1
+      THEN a
+      ELSE IF n < 1
+           THEN 2
+           ELSE odd (n - 1)
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`in a function within it` a MEANS
+  down 3
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    down n MEANS
+      IF n < 1
+      THEN a
+      ELSE apply (GIVEN k YIELD IF k < 1 THEN 1 ELSE IF k < 1 THEN 2 ELSE down (n - 1)) n
+    GIVEN f IS A FUNCTION FROM NUMBER TO NUMBER
+          i IS A NUMBER
+    GIVETH A NUMBER
+    apply f i MEANS f i
+
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`in one that does not` a MEANS
+  once 3
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    once n MEANS
+      IF n < 1
+      THEN a
+      ELSE IF n < 1
+           THEN 2
+           ELSE 3
+
+-- a definition that another one, which calls itself, makes use of
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`in one that it calls` a MEANS
+  down 3
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    down n MEANS IF n < 1 THEN a ELSE step n + down (n - 1)
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    step n MEANS
+      IF n < 1
+      THEN a
+      ELSE IF n < 1
+           THEN 2
+           ELSE 3
+
+#EVAL `in one that calls itself` 5
+#EVAL `in two that call each other` 5
+#EVAL `in a function within it` 5
+#EVAL `in one that does not` 5
+#EVAL `in one that it calls` 5
