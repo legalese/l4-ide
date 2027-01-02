@@ -242,7 +242,8 @@ buildOpts = do
                            "Compile every deployment stored in DIR the way a restart does, under \
                            \--compile-timeout and --max-compile-memory-mb, print one line for each, \
                            \and exit. Starts no server and writes nothing to DIR. Exit status: 0 if \
-                           \every deployment compiles, 1 if any does not, 2 for a usage or I/O error"
+                           \none failed, 1 if any does not compile or has a part that would stop \
+                           \working, 2 for a usage or I/O error"
                   )
               )
         <*> switch

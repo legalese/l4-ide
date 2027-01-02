@@ -87,6 +87,7 @@ library
     SearchPattern
     Shared
     Types
+    UndeclaredReach
     Version
     WebMCPPage
 

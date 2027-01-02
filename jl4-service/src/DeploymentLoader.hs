@@ -7,6 +7,7 @@ module DeploymentLoader (
   importsUnderHeadingsIn,
   loadAllAndRegister,
   checkDeployments,
+  CheckedDeployment (..),
   triggerCompilationIfPending,
   tryCompileWithTimeout,
   withCompileMemoryLimit,
@@ -15,16 +16,17 @@ module DeploymentLoader (
 
 import qualified BundleStore
 import BundleStore (BundleStore)
-import Compiler (compileStoredBundle)
+import Compiler (checkStoredBundle, compileStoredBundle)
 import Logging (Logger, logInfo, logWarn, logError, logDebug)
 import Options (Options (..))
 import qualified Shared
 import Types
+import UndeclaredReach (UndeclaredName)
 
 import Control.Concurrent (getNumCapabilities, newQSem, signalQSem, waitQSem)
 import Control.Concurrent.Async (async, mapConcurrently)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', readTVar, retry)
-import Control.DeepSeq (force)
+import Control.DeepSeq (NFData, force)
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Control.Exception (ErrorCall (..), SomeAsyncException, SomeException, bracket_, catch, displayException, evaluate, finally, fromException, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
@@ -224,8 +226,18 @@ failureMessage e = case fromException e of
   Just (ErrorCall err) -> Text.pack err
   Nothing -> Text.pack (displayException e)
 
+-- | What checking one stored deployment gave ('checkDeployments').
+data CheckedDeployment a = CheckedDeployment
+  { cdId :: !Text
+  , cdResult :: !(Either Text a)
+  -- ^ What was asked of the compiled deployment, or why it does not compile.
+  , cdUnders :: ![(FilePath, Maybe Int, Text)]
+  -- ^ The @IMPORT@s below a @§@ heading that its sources hold
+  -- ('importsUnderHeadingsIn').
+  }
+
 -- | Compile every deployment of a store, as a restart would, and say for each
--- whether it compiles: the number of functions it publishes, or why it does not.
+-- why it does not compile, or what the given question answers about it.
 --
 -- This is 'loadAllAndRegister' without what it keeps. Each deployment is read
 -- from the store and compiled by the same code, under the same
@@ -235,30 +247,55 @@ failureMessage e = case fromException e of
 -- message. Nothing is registered and nothing is written: not the backfilled
 -- version that a load persists, not the metadata cache. The store is only read.
 --
+-- The question is asked of a compiled deployment before the next one may take
+-- its place, and its answer is worked out whole there, so that the checked
+-- modules, which the undeclared names are read from, are not all kept at once.
+-- It is outside the limits, which are those of a restart, and a restart does not
+-- ask it. It is given the functions, the metadata that the compile made and the
+-- undeclared names.
+--
 -- Each deployment comes with the @IMPORT@s below a @§@ heading that its sources
 -- hold ('importsUnderHeadingsIn'): a restart compiles it without the error
 -- that a new deploy of it would be refused for, so it is @ok@ either way, and
 -- the report says which @IMPORT@s a rollout lets through.
-checkDeployments :: Logger -> Options -> BundleStore -> [Text] -> IO [(Text, Either Text Int, [(FilePath, Maybe Int, Text)])]
-checkDeployments logger options store =
-  boundedByCapabilities (\deployId -> (\ (result, unders) -> (deployId, result, unders)) <$> checkDeployment logger options store deployId)
+checkDeployments
+  :: NFData a
+  => Logger
+  -> Options
+  -> BundleStore
+  -> (Text -> (Map.Map Text ValidatedFunction, DeploymentMetadata, [UndeclaredName]) -> IO a)
+  -> [Text]
+  -> IO [CheckedDeployment a]
+checkDeployments logger options store question =
+  boundedByCapabilities (checkDeployment logger options store question)
 
 -- | 'checkDeployments', for one.
 --
--- The list is the one the compile logs, worked out inside its limits and
--- before it ('compileFromSourceListing'), so it is given when the compile then
--- fails, times out or raises an error, and is empty only when the limits cut
--- off the listing itself, or the sources cannot be read.
-checkDeployment :: Logger -> Options -> BundleStore -> Text -> IO (Either Text Int, [(FilePath, Maybe Int, Text)])
-checkDeployment logger options store deployId = do
+-- The list of @IMPORT@s is the one the compile logs, worked out inside its
+-- limits and before it ('compileFromSourceListing'), so it is given when the
+-- compile then fails, times out or raises an error, and is empty only when the
+-- limits cut off the listing itself, or the sources cannot be read.
+checkDeployment
+  :: NFData a
+  => Logger
+  -> Options
+  -> BundleStore
+  -> (Text -> (Map.Map Text ValidatedFunction, DeploymentMetadata, [UndeclaredName]) -> IO a)
+  -> Text
+  -> IO (CheckedDeployment a)
+checkDeployment logger options store question deployId = do
   loaded <- try (BundleStore.loadBundle store deployId)
   case loaded of
     Left e
       | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
-      | otherwise -> pure (Left (failureMessage e), [])
+      | otherwise -> pure (CheckedDeployment deployId (Left (failureMessage e)) [])
     Right (sources, _storedMeta) -> do
-      (outcome, unders) <- compileFromSourceListing logger (options.compileTimeout * 1_000_000) options.maxCompileMemoryMb deployId sources
-      pure (either (Left . failureMessage) (fmap (Map.size . fst)) outcome, unders)
+      (outcome, unders) <- compileFromSourceListing checkStoredBundle logger (options.compileTimeout * 1_000_000) options.maxCompileMemoryMb deployId sources
+      result <- case outcome of
+        Left e -> pure (Left (failureMessage e))
+        Right (Left why) -> pure (Left why)
+        Right (Right compiled) -> Right <$> (question deployId compiled >>= evaluate . force)
+      pure (CheckedDeployment deployId result unders)
 
 -- | If the deployment is in Pending state, compile it synchronously.
 -- Atomically transitions Pending → Compiling, then blocks until compilation
@@ -389,7 +426,7 @@ compileFromSource
   -> Map.Map FilePath Text
   -> IO (Either Text (Map.Map Text ValidatedFunction, DeploymentMetadata))
 compileFromSource logger timeoutMicros memLimitMb deployId sources = do
-  (outcome, _) <- compileFromSourceListing logger timeoutMicros memLimitMb deployId sources
+  (outcome, _) <- compileFromSourceListing compileStoredBundle logger timeoutMicros memLimitMb deployId sources
   either throwIO pure outcome
 
 -- | 'compileFromSource', also giving the @IMPORT@s below a @§@ heading that it
@@ -399,19 +436,21 @@ compileFromSource logger timeoutMicros memLimitMb deployId sources = do
 -- ('checkDeployment' reports it). An asynchronous exception is not the
 -- deployment's, and goes on.
 compileFromSourceListing
-  :: Logger
+  :: (Logger -> Text -> Map.Map FilePath Text -> IO (Either Text a))
+  -- ^ the compile: 'compileStoredBundle', or 'checkStoredBundle' for the check
+  -> Logger
   -> Int  -- ^ timeout in microseconds
   -> Int  -- ^ memory limit in MB
   -> Text
   -> Map.Map FilePath Text
-  -> IO (Either SomeException (Either Text (Map.Map Text ValidatedFunction, DeploymentMetadata)), [(FilePath, Maybe Int, Text)])
-compileFromSourceListing logger timeoutMicros memLimitMb deployId sources = do
+  -> IO (Either SomeException (Either Text a), [(FilePath, Maybe Int, Text)])
+compileFromSourceListing compile logger timeoutMicros memLimitMb deployId sources = do
   found <- newIORef []
   let limited = withCompileMemoryLimit memLimitMb do
         unders <- evaluate (force (importsUnderHeadingsIn sources))
         writeIORef found unders
         logImportsUnderHeadings logger deployId unders
-        compileStoredBundle logger deployId sources
+        compile logger deployId sources
   outcome <- try $ timeout timeoutMicros limited
     `catch` \AllocationLimitExceeded -> do
       logError logger "Compilation exceeded memory limit"
