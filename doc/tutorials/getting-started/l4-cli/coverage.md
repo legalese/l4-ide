@@ -14,7 +14,7 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 - **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
 - **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
-- **Check a limit or a deadline.** Where a condition turns on an amount, a date or a time, the report shows the two values between which it changes. Is the last day still in time? Is "more than" what the law says, or "at least"?
+- **Check a limit or a deadline.** Where a condition turns on an amount, a date or a time, the report shows the two values between which it changes. Is the last day still in time? Is "more than" what the law says, or "at least"? If there are values at which the answer changes too, the report shows those.
 
   ```text
   the edge of c1, at the notice = 15 January 2025

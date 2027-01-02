@@ -52,7 +52,7 @@ Hover text, the title of the answer's popover and the screen-reader label give t
 Under `NOT` the group sits inside the group with the small circle.
 The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note on what to say: the leaf keeps its label, its atom and its answers.
 A leaf without a `phrase` shows its label.
-The _Interview_'s question gives the phrase in the same way when the box it asks has one.
+The _Interview_'s question gives the phrase in the same way when the server sends one with the box it asks; `unstable`'s server does not.
 Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan has the call as it prints.
 
 A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.

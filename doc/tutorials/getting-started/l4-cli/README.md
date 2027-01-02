@@ -177,12 +177,12 @@ Some rules grow without end: a contract whose duties double every round, or a ru
 L4 stops them and says so.
 `--max-memory` raises or lowers these limits together, in proportion:
 
-| What grows                                                                                                        | Stops at, by default | With `--max-memory 2000` |
-| ----------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------ |
-| duties open at once in a contract                                                                                 | 10,000               | 40,000                   |
-| a rule that calls itself                                                                                          | 1,000,000 calls deep | 4,000,000 calls deep     |
-| [missing branches](../../../concepts/type-system/exhaustiveness.md#very-large-tables) listed for a `CONSIDER`     | 128                  | 512                      |
-| [missing clauses](../../../concepts/type-system/exhaustiveness.md#very-large-tables) of a rule written as clauses | 64                   | 256                      |
+| What grows                                                                                                        | Stops at, by default                                          | With `--max-memory 2000` |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------ |
+| duties open at once in a contract                                                                                 | 10,000                                                        | 40,000                   |
+| a rule that calls itself                                                                                          | 1,000,000 waiting steps, about 500,000 calls of a simple rule | 4,000,000 waiting steps  |
+| [missing branches](../../../concepts/type-system/exhaustiveness.md#very-large-tables) listed for a `CONSIDER`     | 128                                                           | 512                      |
+| [missing clauses](../../../concepts/type-system/exhaustiveness.md#very-large-tables) of a rule written as clauses | 64                                                            | 256                      |
 
 ```bash
 l4 run contract.l4 --max-memory 2000
