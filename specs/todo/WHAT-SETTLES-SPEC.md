@@ -41,10 +41,11 @@ The facts are finitely many, as the inputs of a rule are.
 3. **Independent inputs** (Lean, the main claim; property test against the planner's diagram): if the facts are the inputs, and what can occur is a condition on each input by itself, the one minimal set is the inputs in which two cases that differ in the rule can differ alone.
    For yes-or-no inputs they are the variables on which the reduced diagram branches.
    Several minimal sets come only from a constraint that joins inputs, or from a fact drawn from others.
-   So `--given` on an input keeps this law, and `--given` on a drawn fact, or `--assuming`, may not.
-4. **Trees** (property test; soundness in Lean): in a sound tree a branch sorts cases only by something that the facts asked so far settle, and at every leaf the facts asked settle the rule on the leaf's cases.
+   So `--given` on an input keeps this law, and `--given` on a drawn fact, or `--assuming`, can break it.
+4. **Trees** (Lean, property test): in a sound tree a branch sorts cases only by something that the facts asked so far settle on the cases at that branch, and at every leaf the facts asked settle the rule on the leaf's cases.
    Whoever answers the questions as a case does then ends at that case's leaf, with its outcome.
-   Such a tree exists with a worst case of at most the size of any settling set, and sorting answers more coarsely never shortens it.
+   Such a tree exists with a worst case of at most the size of any settling set, and no sound tree, however it sorts answers, is shorter than the shortest in which every answer is a branch of its own.
+   So a bound found with a branch for every answer holds for every order, and a bound found while sorting only by the rule's own conditions holds for orders of that kind alone: another order can be shorter.
 5. **Engines agree** (property test): two engines answer one question alike, and every two cases shown are such a pair to the evaluator.
 
 The laws are about functions and sets: Lean needs no model of the evaluator.
@@ -172,17 +173,19 @@ Names: `l4 settles`, since to a lawyer `settle` is to compromise a claim; `--dec
 
 ## 7. What may be claimed
 
-| Words                           | Evidence                                                                  |
-| ------------------------------- | ------------------------------------------------------------------------- |
-| "not settled", "not enough"     | two cases, each run by the evaluator                                      |
-| "enough in every case"          | every case worked out, or `unsat` under both readings; `rests_on` printed |
-| "nothing to spare"              | a pair for the set less each fact                                         |
-| "the smallest"                  | that one "enough", and law 2 over pairs the evaluator ran                 |
-| "no other set", "never matters" | the loop of §4 ran to its end                                             |
-| "fewest questions: n"           | the search below n ran to its end                                         |
+| Words                                                                              | Evidence                                                                  |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| "not settled", "not enough"                                                        | two cases, each run by the evaluator                                      |
+| "enough in every case"                                                             | every case worked out, or `unsat` under both readings; `rests_on` printed |
+| "nothing to spare"                                                                 | a pair for the set less each fact                                         |
+| "the smallest"                                                                     | that one "enough", and law 2 over pairs the evaluator ran                 |
+| "no other set", "never matters"                                                    | the loop of §4 ran to its end                                             |
+| "fewest questions: n"                                                              | the search below n ran to its end, with a branch for every answer         |
+| "fewest questions: n, among orders that sort answers by the rule's own conditions" | the search below n ran to its end, sorting by those conditions            |
 
 `unknown`, a time-out, or the limit of questions (400 for the sets, 4000 for an order) withdraws only what rests on it: "not worked out", with the reason.
-An order that is not proved shortest is printed as "one order that works: at most n questions; no order does with fewer than d".
+An order that is not proved shortest is printed as "one order that works: at most n questions; no order that sorts answers by the rule's own conditions does with fewer than d".
+The words "that sorts answers by the rule's own conditions" are left out only where every answer had a branch of its own.
 A tree of more than 40 lines is not printed whole: the first question is, and `--given` goes on from its answer.
 With `--assuming`, each "enough" is asked again without it, and a line that needs it says "this rests on …".
 Following AGENTS.md §3.3, the pull request says that laws 1 to 4 are proved of the sentence, and that an engine's faithfulness to the evaluator is tested and not proved.
