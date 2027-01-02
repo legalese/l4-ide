@@ -301,12 +301,16 @@ When the source text says "must", "may", "shall not", or mentions a deadline, us
 PARTY   actor
 MUST    action                 -- or MAY / SHANT / DO
 AFTER   opening [OF anchor]    -- optional: when the window OPENS — a NUMBER (duration) or a DATE; an early act is a nullity, reported
-WITHIN  deadline [OF anchor]   -- NUMBER (often derived from a DATE/TIME/DATETIME); anchor: THE JOIN | THE DEADLINE | THE ARMING | a NUMBER/DATE instant
+WITHIN  deadline [OF anchor]   -- a period (unstable: 30 days) or a NUMBER (often derived from a DATE/TIME/DATETIME); anchor: THE JOIN | THE DEADLINE | THE ARMING | a NUMBER/DATE instant
                                -- beside an AFTER, a bare WITHIN counts from the instant the window opened: AFTER 3 WITHIN 30 is [a+3, a+33]
                                -- (or BEFORE date: the absolute closing edge; WITHIN takes a duration, BEFORE a date)
 HENCE   nextState              -- optional; consequence on success
 LEST    penaltyState           -- optional; consequence on failure
 ```
+
+On an `unstable` target, `IMPORT periods` allows `WITHIN 30 days` (or `weeks`, `months`, `years`) on a `#TRACE` that starts at a `DATE`.
+`main` has neither (1.7.128, run 2 January 2027): there, on a trace that counts in numbers, the file can define the word itself, `n days MEANS n` under `GIVEN n IS A NUMBER` and `GIVETH A NUMBER`; it is only a name, and never right for months.
+See [references/regulative.md](references/regulative.md#within--deadlines).
 
 **Deontic polarity** — which branch fires for each modal:
 

@@ -1,0 +1,48 @@
+-- Companion file for "Deadlines from the words of a contract" in Common patterns.
+-- Run it with:
+--     l4 run common-patterns-deadlines.l4
+
+IMPORT daydate
+IMPORT periods
+IMPORT calendar
+
+DECLARE Trader IS ONE OF Seller, Buyer
+
+DECLARE Step IS ONE OF
+    `deliver the goods`
+    `give notice`
+    `pay the price`
+
+-- "The Buyer shall pay within two months of delivery."
+GIVETH A DEONTIC Trader Step
+`pay within two months of delivery` MEANS
+    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    HENCE
+        PARTY Buyer MUST `pay the price` WITHIN 2 months
+
+-- "The Buyer shall pay not later than 14 days after notice."
+GIVETH A DEONTIC Trader Step
+`pay not later than 14 days after notice` MEANS
+    PARTY Seller MUST `give notice` WITHIN 30 days
+    HENCE
+        PARTY Buyer MUST `pay the price` WITHIN 14 days
+
+-- "The Buyer shall pay within 3 business days of delivery."
+GIVETH A DEONTIC Trader Step
+`pay within 3 business days of delivery` MEANS
+    PARTY Seller MUST `deliver the goods` WITHIN 30 days
+    HENCE
+        PARTY Buyer MUST `pay the price`
+        WITHIN 0 OF (`add business days` `weekdays only` 3 (THE JOIN))
+
+-- Delivered on 10 June: payment is due by 10 August.
+#TRACE `pay within two months of delivery` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `deliver the goods` AT (YMD 2026 6 10)
+
+-- Notice on 10 June: payment is due by 24 June.
+#TRACE `pay not later than 14 days after notice` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `give notice` AT (YMD 2026 6 10)
+
+-- Delivered on Friday 5 June: payment is due by Wednesday 10 June.
+#TRACE `pay within 3 business days of delivery` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `deliver the goods` AT (YMD 2026 6 5)
