@@ -1,0 +1,175 @@
+{
+  "note": [
+    "Engine cases for silent-faults.l4 (#1619, #1620, #1621, #1628). Every",
+    "expected value is what `l4 run` prints for the #EVAL lines at the end of that",
+    "file, in order, with JL4_FIXED_NOW=2026-12-29T04:00:00Z."
+  ],
+  "cases": [
+    {
+      "name": "A. a guard that must hold, a deadline that is met, nothing to compare",
+      "context": {
+        "p": {
+          "age": 70,
+          "income": 500,
+          "costs": 450
+        },
+        "age_of_the_buyer": 30,
+        "ann": {
+          "age": 40,
+          "income": 200,
+          "costs": 20
+        },
+        "bob": {
+          "age": 17,
+          "income": 300,
+          "costs": 20
+        },
+        "people": [
+          {
+            "age": 40,
+            "income": 200,
+            "costs": 20
+          },
+          {
+            "age": 17,
+            "income": 300,
+            "costs": 20
+          }
+        ],
+        "minor": false,
+        "student": true,
+        "amount": 10,
+        "heads": 0,
+        "served": { "$date": "2024-04-01" },
+        "filed": { "$date": "2024-04-05" },
+        "score": null,
+        "expiry": { "$date": "2020-01-01" },
+        "TODAY": { "$date": "2026-12-29" }
+      },
+      "expect": {
+        "net_income": 50,
+        "may_buy": true,
+        "both_qualify": true,
+        "all_adults": false,
+        "fee": "pays",
+        "share": "none",
+        "remainder": "none",
+        "filing": "in time",
+        "days_late": -26,
+        "late_fee": 0,
+        "same_side": false,
+        "level": "below",
+        "licence": "expired"
+      }
+    },
+    {
+      "name": "B. the other side of each",
+      "context": {
+        "p": {
+          "age": 20,
+          "income": 90,
+          "costs": 10
+        },
+        "age_of_the_buyer": 5,
+        "ann": {
+          "age": 40,
+          "income": 200,
+          "costs": 20
+        },
+        "bob": {
+          "age": 41,
+          "income": 30,
+          "costs": 20
+        },
+        "people": [
+          {
+            "age": 40,
+            "income": 200,
+            "costs": 20
+          },
+          {
+            "age": 41,
+            "income": 30,
+            "costs": 20
+          }
+        ],
+        "minor": true,
+        "student": true,
+        "amount": 10,
+        "heads": 2,
+        "served": { "$date": "2024-01-31" },
+        "filed": { "$date": "2024-03-10" },
+        "score": 9,
+        "expiry": { "$date": "2099-01-01" },
+        "TODAY": { "$date": "2026-12-29" }
+      },
+      "expect": {
+        "net_income": 80,
+        "may_buy": false,
+        "both_qualify": false,
+        "all_adults": true,
+        "fee": "child",
+        "share": "large",
+        "remainder": "even",
+        "filing": "late",
+        "days_late": 10,
+        "late_fee": 390,
+        "same_side": true,
+        "level": "at least",
+        "licence": "valid"
+      }
+    },
+    {
+      "name": "C. the boundaries: 18 years, 14 days over a leap day, today",
+      "context": {
+        "p": {
+          "age": 33,
+          "income": 7,
+          "costs": 9
+        },
+        "age_of_the_buyer": 18,
+        "ann": {
+          "age": 40,
+          "income": 20,
+          "costs": 20
+        },
+        "bob": {
+          "age": 41,
+          "income": 30,
+          "costs": 20
+        },
+        "people": [
+          {
+            "age": 3,
+            "income": 0,
+            "costs": 0
+          }
+        ],
+        "minor": false,
+        "student": false,
+        "amount": 7,
+        "heads": 4,
+        "served": { "$date": "2024-02-20" },
+        "filed": { "$date": "2024-03-05" },
+        "score": 1,
+        "expiry": { "$date": "2026-12-29" },
+        "TODAY": { "$date": "2026-12-29" }
+      },
+      "expect": {
+        "net_income": -2,
+        "may_buy": true,
+        "both_qualify": false,
+        "all_adults": false,
+        "fee": "pays",
+        "share": "small",
+        "remainder": "uneven",
+        "filing": "in time",
+        "days_late": -15,
+        "late_fee": 0,
+        "same_side": false,
+        "level": "below",
+        "licence": "valid"
+      }
+    }
+  ]
+}

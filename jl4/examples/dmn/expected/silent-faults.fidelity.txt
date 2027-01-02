@@ -1,0 +1,91 @@
+fidelity report — DMN 1.3 (XML), camunda flavor
+  [D-MAYBE-NULL] lossy — input_score
+      the input `score` is declared `MAYBE OF NUMBER`, and DMN has no nullability marker -- tItemDefinition has no such flag -- so the emitted typeRef is the payload type's own. FEEL has one `null` and it means both "there is no value" and "the value could not be computed", so NOTHING and an undefined result can no longer be told apart in the artifact. ADOPTED 2026-07-31 (R8-d'): NOTHING now lowers to FEEL `null` on the VALUE channel, so the conflation this note reports is a price paid deliberately and not an accident of the encoding. What buys it is that the artifact becomes EXECUTABLE where it was previously L4 source no engine could compile. `null` is still refused as an input ENTRY -- DMN 1.3 grammar rule 34 makes it a literal and rule 33's `simple literal` does not include it -- so no cell in this model asks an engine to test against it
+      lost: the distinction between an absent value and an undefined one
+  [D-TODAY] advisory — input_today
+      `TODAY` is supplied as the DMN input `TODAY`, read by `licence`: a DMN model has no clock of its own in common between engines. Bind that input to the day of the question, or those decisions answer null
+      lost: the clock: L4 reads the day itself, and a caller of the model must supply it
+  [D-LITERALEXPR] advisory — bkm_adult  (main.l4:38:17-32)
+      `adult` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — decision_may_buy  (main.l4:42:36-60)
+      `may buy` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — bkm_qualifies  (main.l4:50:19-46)
+      `qualifies` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — decision_both_qualify  (main.l4:55:30-61)
+      `both qualify` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — decision_all_adults  (main.l4:59:27-69)
+      `all adults` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — decision_days_late  (main.l4:98:32-55)
+      `days late` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — decision_same_side  (main.l4:115:3-56)
+      `same side` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — bkm_net_income_as_a_function  (main.l4:46:22-48)
+      `net income (as a function)` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-PARAM-AS-INPUT] advisory — input_amount
+      the GIVEN parameter `amount` of three decisions (`share`, `remainder`, `same side`) became the one shared model input `input_amount`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
+  [D-PARAM-AS-INPUT] advisory — input_filed
+      the GIVEN parameter `filed` of three decisions (`filing`, `days late`, `late fee`) became the one shared model input `input_filed`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
+  [D-PARAM-AS-INPUT] advisory — input_heads
+      the GIVEN parameter `heads` of three decisions (`share`, `remainder`, `same side`) became the one shared model input `input_heads`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
+  [D-PARAM-AS-INPUT] advisory — input_served
+      the GIVEN parameter `served` of three decisions (`filing`, `days late`, `late fee`) became the one shared model input `input_served`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
+  [D-PARAM-AS-INPUT] advisory — input_p
+      the GIVEN parameter `p` of `net income` became the model input `input_p`, which each call that gives that same input reads; a call that gives `net income` another value uses the function beside it (see D-BKM), so no value is lost
+      lost: nothing for a caller of the model: the input is asked for once, and the function takes any other value
+  [D-PARTIAL] blocking — decision_remainder  (main.l4:85:11-37)
+      L4 stops in `remainder` where MODULO is given a number that is not whole, or the divisor `heads` is zero, and an engine then works on with the fraction, or answers null for it, which reads as false in every condition. Where MODULO is given a number that is not whole, the engine has an answer and not null, so no guard can catch it
+      lost: the stop: L4 gives no answer there, and the model's null can be taken for one
+  [D-BKM] advisory — bkm_net_income_as_a_function
+      `net income` can be asked for by name and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `qualifies`) uses the function `net income (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
+      lost: nothing for a caller of the model; the rule has two elements where L4 has one
+  [D-BKM] advisory — bkm_adult
+      `adult` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `may buy`, `all adults`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
+      lost: the rule as a decision: nobody can ask an engine for `adult` by name any more, only the rules that call it can use it; to ask for it, mark it @export, or write a rule that calls it for one case
+  [D-BKM] advisory — bkm_qualifies
+      `qualifies` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `both qualify`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
+      lost: the rule as a decision: nobody can ask an engine for `qualifies` by name any more, only the rules that call it can use it; to ask for it, mark it @export, or write a rule that calls it for one case
+  [D-BKM-CONSUMERS] advisory — definitions
+      3 function(s) of this model are businessKnowledgeModels. Both target flavors execute BKMs (KIE 8.44, Camunda 8; §13.3), but two known NON-target consumers cannot: @hbtgmbh/dmn-eval-js has no BKM support and falls through to the next rule on an unresolvable callee (a plausible wrong answer), and Camunda 7 answers null, silently
+      lost: nothing on the target engines; portability to BKM-less consumers, which fail silently rather than loudly
+  [D-ORDERDEPENDENT] advisory — decision_fee  (main.l4:67:6-15)
+      hit policy First is order-dependent: DMN 8.2.10 says of such tables that "the table is hard to validate manually and therefore has to be used with care"
+      lost: order-free reading; a rule cannot be checked without the rules above it
+  [D-NONFEEL] advisory — decision_share  (main.l4:77:11-43)
+      the input expression `if heads = 0 then null else amount / heads` is outside S-FEEL (which admits only arithmetic, simple values and comparisons)
+      lost: completeness, consistency and overlap checking, all of which DMN's analysis is defined over S-FEEL only
+  [D-ORDERDEPENDENT] advisory — decision_share  (main.l4:75:6-20)
+      hit policy First is order-dependent: DMN 8.2.10 says of such tables that "the table is hard to validate manually and therefore has to be used with care"
+      lost: order-free reading; a rule cannot be checked without the rules above it
+  [D-NONFEEL] advisory — decision_remainder  (main.l4:85:11-37)
+      the input expression `if heads = 0 then null else modulo(amount, heads)` is outside S-FEEL (which admits only arithmetic, simple values and comparisons)
+      lost: completeness, consistency and overlap checking, all of which DMN's analysis is defined over S-FEEL only
+  [D-ORDERDEPENDENT] advisory — decision_remainder  (main.l4:83:6-20)
+      hit policy First is order-dependent: DMN 8.2.10 says of such tables that "the table is hard to validate manually and therefore has to be used with care"
+      lost: order-free reading; a rule cannot be checked without the rules above it
+  [D-UNDECOMPOSABLE] advisory — decision_filing  (main.l4:93:6-34)
+      the guard `filed AT MOST (served PLUS 14)` has no constant endpoint, so it became its own boolean column rather than an input expression tested by a unary test
+      lost: interval gap and overlap analysis over this condition
+  [D-NONFEEL] advisory — decision_late_fee  (main.l4:105:6-37)
+      the input expression `(filed - served) / duration("P1D")` is outside S-FEEL (which admits only arithmetic, simple values and comparisons)
+      lost: completeness, consistency and overlap checking, all of which DMN's analysis is defined over S-FEEL only
+  [D-COMPUTEDOUTPUT] advisory — decision_late_fee  (main.l4:106:8-37)
+      the output entry `(filed - served) / duration("P1D") * 10` is an expression, not a constant; DMN 8.2.9 permits that, but every published decision-table analysis defines an output entry as a constant
+      lost: gap and overlap analysis of this table: DMN renders it, DMN's checkers do not check it
+  [D-UNDECOMPOSABLE] advisory — decision_level  (main.l4:120:6-33)
+      the guard `score AT LEAST (JUST OF 5)` has no constant endpoint, so it became its own boolean column rather than an input expression tested by a unary test
+      lost: interval gap and overlap analysis over this condition
+  [D-UNDECOMPOSABLE] advisory — decision_licence  (main.l4:125:6-28)
+      the guard `expiry LESS THAN TODAY` has no constant endpoint, so it became its own boolean column rather than an input expression tested by a unary test
+      lost: interval gap and overlap analysis over this condition

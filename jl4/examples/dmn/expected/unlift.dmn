@@ -122,26 +122,29 @@
     <informationRequirement id="decision_net_payout_ir1">
       <requiredInput href="#input_gross"/>
     </informationRequirement>
+    <knowledgeRequirement id="decision_net_payout_kr1">
+      <requiredKnowledge href="#bkm_net_payout_as_a_function"/>
+    </knowledgeRequirement>
     <literalExpression id="decision_net_payout_literal">
-      <text>gross * 0.9</text>
+      <text>net_payout_as_a_function(gross: gross)</text>
     </literalExpression>
   </decision>
   <decision id="decision_payout_a" name="payout_a" label="payout a">
     <variable id="decision_payout_a_var" name="payout_a" label="payout a" typeRef="number"/>
-    <informationRequirement id="decision_payout_a_ir1">
-      <requiredDecision href="#decision_net_payout"/>
-    </informationRequirement>
+    <knowledgeRequirement id="decision_payout_a_kr1">
+      <requiredKnowledge href="#bkm_net_payout_as_a_function"/>
+    </knowledgeRequirement>
     <literalExpression id="decision_payout_a_literal">
-      <text>net_payout</text>
+      <text>net_payout_as_a_function(gross: 100)</text>
     </literalExpression>
   </decision>
   <decision id="decision_payout_b" name="payout_b" label="payout b">
     <variable id="decision_payout_b_var" name="payout_b" label="payout b" typeRef="number"/>
-    <informationRequirement id="decision_payout_b_ir1">
-      <requiredDecision href="#decision_net_payout"/>
-    </informationRequirement>
+    <knowledgeRequirement id="decision_payout_b_kr1">
+      <requiredKnowledge href="#bkm_net_payout_as_a_function"/>
+    </knowledgeRequirement>
     <literalExpression id="decision_payout_b_literal">
-      <text>net_payout</text>
+      <text>net_payout_as_a_function(gross: 100)</text>
     </literalExpression>
   </decision>
   <businessKnowledgeModel id="bkm_scaled_amount" name="scaled_amount" label="scaled amount">
@@ -150,6 +153,15 @@
       <formalParameter id="bkm_scaled_amount_p1" name="amount" typeRef="number"/>
       <literalExpression id="bkm_scaled_amount_literal">
         <text>amount * 1.07</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_net_payout_as_a_function" name="net_payout_as_a_function" label="net payout (as a function)">
+    <variable id="bkm_net_payout_as_a_function_var" name="net_payout_as_a_function" label="net payout (as a function)" typeRef="number"/>
+    <encapsulatedLogic id="bkm_net_payout_as_a_function_logic">
+      <formalParameter id="bkm_net_payout_as_a_function_p1" name="gross" typeRef="number"/>
+      <literalExpression id="bkm_net_payout_as_a_function_literal">
+        <text>gross * 0.9</text>
       </literalExpression>
     </encapsulatedLogic>
   </businessKnowledgeModel>
@@ -209,20 +221,23 @@
       <dmndi:DMNShape id="decision_net_payout_shape" dmnElementRef="decision_net_payout">
         <dc:Bounds x="1600" y="380" width="180" height="80"/>
       </dmndi:DMNShape>
-      <dmndi:DMNShape id="decision_capped_benefit_shape" dmnElementRef="decision_capped_benefit">
-        <dc:Bounds x="60" y="220" width="180" height="80"/>
-      </dmndi:DMNShape>
       <dmndi:DMNShape id="decision_payout_a_shape" dmnElementRef="decision_payout_a">
-        <dc:Bounds x="280" y="220" width="180" height="80"/>
+        <dc:Bounds x="1820" y="380" width="180" height="80"/>
       </dmndi:DMNShape>
       <dmndi:DMNShape id="decision_payout_b_shape" dmnElementRef="decision_payout_b">
-        <dc:Bounds x="500" y="220" width="180" height="80"/>
+        <dc:Bounds x="2040" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_capped_benefit_shape" dmnElementRef="decision_capped_benefit">
+        <dc:Bounds x="60" y="220" width="180" height="80"/>
       </dmndi:DMNShape>
       <dmndi:DMNShape id="bkm_scaled_amount_shape" dmnElementRef="bkm_scaled_amount">
         <dc:Bounds x="60" y="60" width="180" height="80"/>
       </dmndi:DMNShape>
+      <dmndi:DMNShape id="bkm_net_payout_as_a_function_shape" dmnElementRef="bkm_net_payout_as_a_function">
+        <dc:Bounds x="280" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
       <dmndi:DMNShape id="service_phase_4_exhibit_un_lifting_tiering_and_the_population_filter_shape" dmnElementRef="service_phase_4_exhibit_un_lifting_tiering_and_the_population_filter">
-        <dc:Bounds x="40" y="200" width="1760" height="280"/>
+        <dc:Bounds x="40" y="200" width="2200" height="280"/>
       </dmndi:DMNShape>
       <dmndi:DMNEdge id="decision_basic_monthly_benefit_ir1_edge" dmnElementRef="decision_basic_monthly_benefit_ir1">
         <di:waypoint x="150" y="540"/>
@@ -256,14 +271,6 @@
         <di:waypoint x="810" y="540"/>
         <di:waypoint x="1690" y="460"/>
       </dmndi:DMNEdge>
-      <dmndi:DMNEdge id="decision_payout_a_ir1_edge" dmnElementRef="decision_payout_a_ir1">
-        <di:waypoint x="1690" y="380"/>
-        <di:waypoint x="370" y="300"/>
-      </dmndi:DMNEdge>
-      <dmndi:DMNEdge id="decision_payout_b_ir1_edge" dmnElementRef="decision_payout_b_ir1">
-        <di:waypoint x="1690" y="380"/>
-        <di:waypoint x="590" y="300"/>
-      </dmndi:DMNEdge>
       <dmndi:DMNEdge id="decision_low_estimate_kr1_edge" dmnElementRef="decision_low_estimate_kr1">
         <di:waypoint x="150" y="140"/>
         <di:waypoint x="590" y="380"/>
@@ -271,6 +278,18 @@
       <dmndi:DMNEdge id="decision_high_estimate_kr1_edge" dmnElementRef="decision_high_estimate_kr1">
         <di:waypoint x="150" y="140"/>
         <di:waypoint x="810" y="380"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_net_payout_kr1_edge" dmnElementRef="decision_net_payout_kr1">
+        <di:waypoint x="370" y="140"/>
+        <di:waypoint x="1690" y="380"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_payout_a_kr1_edge" dmnElementRef="decision_payout_a_kr1">
+        <di:waypoint x="370" y="140"/>
+        <di:waypoint x="1910" y="380"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_payout_b_kr1_edge" dmnElementRef="decision_payout_b_kr1">
+        <di:waypoint x="370" y="140"/>
+        <di:waypoint x="2130" y="380"/>
       </dmndi:DMNEdge>
     </dmndi:DMNDiagram>
   </dmndi:DMNDI>

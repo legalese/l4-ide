@@ -60,10 +60,8 @@ The older way to say the same thing was to write `` `grace period in the lease` 
 
 Write this shape, with the `GIVETH` line on the usual value and the `CONSIDER` in the rule itself.
 It is the shape that `l4 export dmn`, `l4 export docassemble` and `l4 export catala` accept (see [what has no replacement yet](#what-has-no-replacement-yet)).
-Do not move the fallback into a small rule of its own that takes an input as its argument, as in ``GIVEN stated IS A MAYBE NUMBER ... `grace period of` stated MEANS ...``.
-It runs the same in L4, but `l4 export dmn` discards the argument of such a helper, with an advisory note only (`D-PARAM-AS-INPUT`).
-The DMN model then reads an input named `stated` that no caller supplies, and never reads `grace period in the lease`.
-Any argument does this, not only the `MAYBE` input: an age helper `drinking age of` that took the citizenship gave the same note, and the decision read an input `country` that no caller supplies.
+You can also move the fallback into a small rule of its own that takes the input as its argument, as in ``GIVEN stated IS A MAYBE NUMBER ... `grace period of` stated MEANS ...``.
+It runs the same in L4, and `l4 export dmn` writes a function for such a helper, which the other rules call with their own value.
 
 ### What to expect
 

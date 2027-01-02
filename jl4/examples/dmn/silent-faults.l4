@@ -1,0 +1,173 @@
+-- The SAME-ANSWER exhibit for the DMN exporter: shapes for which the model
+-- once answered otherwise than `l4 run`, with no blocking note to say so
+-- (#1619, #1620, #1621 and #1628).
+--
+--   * `may buy`, `both qualify`, `all adults`: the value that a rule gives to
+--     another. `adult` and `qualifies` are called with two different values,
+--     so each is a function (businessKnowledgeModel) and no decision. A
+--     function stands beside `net income` too, because `qualifies` hands its
+--     input to it; the rule itself is still a decision, about the input `p`.
+--   * `fee`: an arm that nobody can reach has no row.
+--   * `share`, `remainder`: KIE evaluates every column of a table, so a column
+--     that divides carries the guard that L4 asks before it.
+--     (`remainder` keeps a blocking D-PARTIAL note: L4 refuses a MODULO of
+--     numbers that are not whole, and FEEL works it out.)
+--   * `filing`, `days late`, `late fee`: days are counted with a duration.
+--   * `same side`: a comparison of comparisons keeps its brackets.
+--   * `level`: a comparison with NOTHING is FALSE, also under NOT.
+--   * `licence`: TODAY is an input of the model.
+--
+-- Cases: silent-faults.cases.json. Every expected value is what `l4 run`
+-- prints for the #EVAL lines at the end of this file, with TODAY at
+-- 2026-12-29 (JL4_FIXED_NOW=2026-12-29T04:00:00Z).
+
+IMPORT prelude
+IMPORT daydate
+
+TIMEZONE IS "Asia/Singapore"
+
+DECLARE Person HAS
+  age    IS A NUMBER
+  income IS A NUMBER
+  costs  IS A NUMBER
+
+-- The value given to a call
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+adult age MEANS age AT LEAST 18
+
+GIVEN `age of the buyer` IS A NUMBER
+GIVETH A BOOLEAN
+`may buy` `age of the buyer` MEANS adult `age of the buyer`
+
+GIVEN p IS A Person
+GIVETH A NUMBER
+`net income` p MEANS p's income MINUS p's costs
+
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+qualifies p MEANS `net income` p AT LEAST 100
+
+GIVEN ann IS A Person
+      bob IS A Person
+GIVETH A BOOLEAN
+`both qualify` ann bob MEANS qualifies ann AND qualifies bob
+
+GIVEN people IS A LIST OF Person
+GIVETH A BOOLEAN
+`all adults` people MEANS all (GIVEN q YIELD adult (q's age)) people
+
+-- Rows and columns
+
+GIVEN minor   IS A BOOLEAN
+      student IS A BOOLEAN
+GIVETH A STRING
+fee minor student MEANS
+  IF NOT minor
+  THEN IF minor AND student THEN "exempt" ELSE "pays"
+  ELSE "child"
+
+GIVEN amount IS A NUMBER
+      heads  IS A NUMBER
+GIVETH A STRING
+share amount heads MEANS
+  IF heads EQUALS 0
+  THEN "none"
+  ELSE IF amount DIVIDED BY heads AT LEAST 5 THEN "large" ELSE "small"
+
+GIVEN amount IS A NUMBER
+      heads  IS A NUMBER
+GIVETH A STRING
+remainder amount heads MEANS
+  IF heads EQUALS 0
+  THEN "none"
+  ELSE IF amount MODULO heads EQUALS 0 THEN "even" ELSE "uneven"
+
+-- Days
+
+GIVEN served IS A DATE
+      filed  IS A DATE
+GIVETH A STRING
+filing served filed MEANS
+  IF filed AT MOST served PLUS 14 THEN "in time" ELSE "late"
+
+GIVEN served IS A DATE
+      filed  IS A DATE
+GIVETH A NUMBER
+`days late` served filed MEANS Day filed MINUS Day due
+  WHERE due MEANS `add months` served 1
+
+GIVEN served IS A DATE
+      filed  IS A DATE
+GIVETH A NUMBER
+`late fee` served filed MEANS
+  IF filed MINUS served GREATER THAN 30
+  THEN (filed MINUS served) TIMES 10
+  ELSE 0
+
+-- Comparisons
+
+GIVEN amount IS A NUMBER
+      heads  IS A NUMBER
+GIVETH A BOOLEAN
+`same side` amount heads MEANS
+  (amount GREATER THAN 9) EQUALS (heads GREATER THAN 1)
+
+GIVEN score IS A MAYBE NUMBER
+GIVETH A STRING
+level score MEANS
+  IF NOT (score AT LEAST JUST 5) THEN "below" ELSE "at least"
+
+GIVEN expiry IS A DATE
+GIVETH A STRING
+licence expiry MEANS
+  IF expiry LESS THAN TODAY THEN "expired" ELSE "valid"
+
+-- Case A
+
+#EVAL `net income` (Person 70 500 450)
+#EVAL `may buy` 30
+#EVAL `both qualify` (Person 40 200 20) (Person 17 300 20)
+#EVAL `all adults` (LIST (Person 40 200 20), (Person 17 300 20))
+#EVAL fee FALSE TRUE
+#EVAL share 10 0
+#EVAL remainder 10 0
+#EVAL filing (YMD 2024 4 1) (YMD 2024 4 5)
+#EVAL `days late` (YMD 2024 4 1) (YMD 2024 4 5)
+#EVAL `late fee` (YMD 2024 4 1) (YMD 2024 4 5)
+#EVAL `same side` 10 0
+#EVAL level NOTHING
+#EVAL licence (YMD 2020 1 1)
+
+-- Case B
+
+#EVAL `net income` (Person 20 90 10)
+#EVAL `may buy` 5
+#EVAL `both qualify` (Person 40 200 20) (Person 41 30 20)
+#EVAL `all adults` (LIST (Person 40 200 20), (Person 41 30 20))
+#EVAL fee TRUE TRUE
+#EVAL share 10 2
+#EVAL remainder 10 2
+#EVAL filing (YMD 2024 1 31) (YMD 2024 3 10)
+#EVAL `days late` (YMD 2024 1 31) (YMD 2024 3 10)
+#EVAL `late fee` (YMD 2024 1 31) (YMD 2024 3 10)
+#EVAL `same side` 10 2
+#EVAL level (JUST 9)
+#EVAL licence (YMD 2099 1 1)
+
+-- Case C
+
+#EVAL `net income` (Person 33 7 9)
+#EVAL `may buy` 18
+#EVAL `both qualify` (Person 40 20 20) (Person 41 30 20)
+#EVAL `all adults` (LIST (Person 3 0 0))
+#EVAL fee FALSE FALSE
+#EVAL share 7 4
+#EVAL remainder 7 4
+#EVAL filing (YMD 2024 2 20) (YMD 2024 3 5)
+#EVAL `days late` (YMD 2024 2 20) (YMD 2024 3 5)
+#EVAL `late fee` (YMD 2024 2 20) (YMD 2024 3 5)
+#EVAL `same side` 7 4
+#EVAL level (JUST 1)
+#EVAL licence (YMD 2026 12 29)

@@ -18,5 +18,5 @@ fidelity report — DMN 1.3 (XML), camunda flavor
       `fee with levy` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
       lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
   [D-PARAM-AS-INPUT] advisory — input_g
-      the GIVEN parameter `g` of two decisions (`allowance for`, `leader age`) became the one shared model input `input_g`; those decisions can no longer be applied twice to different subjects within this model, and the argument expressions at their call sites are discarded
-      lost: per-call-site argument binding: L4 applied these decisions to expressions; the DMN model reads one global value
+      the GIVEN parameter `g` of two decisions (`allowance for`, `leader age`) became the one shared model input `input_g`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value

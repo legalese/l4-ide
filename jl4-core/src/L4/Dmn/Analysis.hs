@@ -21,12 +21,18 @@ module L4.Dmn.Analysis
     -- * DMN-SAFE (§2.4.1, re-exported from "L4.Safety")
   , SafetyInput (..)
   , SafetyIssue (..)
-  , analyzeSafety
+  , PatternExprs (..)
+  , analyzeSafetyWith
     -- * The population filter (§2.5.6, §2.5.7)
   , PopulationInput (..)
   , PopulationVerdict (..)
   , DropReason (..)
   , classifyPopulation
+    -- * Where a body can stop
+  , StopFacts
+  , noStopFacts
+  , stopFactsOf
+  , stopSites
     -- * Shared helpers (re-exported from "L4.Safety")
   , decideParams
   , nonexhaustiveDecides
@@ -35,16 +41,20 @@ module L4.Dmn.Analysis
 
 import Base
 import qualified Data.Map.Strict as Map
+import Data.Ratio (denominator)
 import qualified Data.Set as Set
+import Optics (gplate, toListOf)
 
+import L4.Annotation (emptyAnno)
 import L4.Dmn.IR (DropReason (..))
 import L4.Safety
   ( CallGraph (..), CallSite (..), SafetyInput (..), SafetyIssue (..)
   , Strictness (..), Tier (..)
-  , analyzeSafety, buildCallGraph, decideBodyA, decideNameA, decideParams
-  , decideResolvedA, nonexhaustiveDecides, refuseMessageText, tierOf, universeExpr
+  , PatternExprs (..), analyzeSafetyWith, buildCallGraph, decideBodyA, decideNameA, decideParams
+  , decideResolvedA, nonexhaustiveDecides, patternExprs, refuseMessageText, tierOf, universeExpr
   )
 import L4.Syntax
+import qualified L4.TypeCheck as TC
 
 ------------------------------------------------------------------------
 -- The population filter (§2.5.6, §2.5.7)
@@ -266,3 +276,128 @@ exprIsRegulative e =
     -- neither leg. It is blocked in 'L4.Dmn.Lower' instead, by name.
     , case c of Regulative {} -> True; Ended {} -> True; Event {} -> True; Breach {} -> True; _ -> False
     ]
+
+------------------------------------------------------------------------
+-- Where a body can stop
+------------------------------------------------------------------------
+
+-- | What 'stopSites' knows of the other decides of the module.
+data StopFacts = MkStopFacts
+  { sfConstants :: !(Map Unique Rational)   -- ^ the decides that are one number
+  , sfStopping  :: !(Set Unique)            -- ^ the decides that can stop
+  , sfPartial   :: !(Expr Resolved -> Bool) -- ^ a CONSIDER that lacks a case
+  }
+
+noStopFacts :: StopFacts
+noStopFacts = MkStopFacts {sfConstants = Map.empty, sfStopping = Set.empty, sfPartial = const False}
+
+-- | From the bodies, each with its locals inlined. A decide that calls one that
+-- can stop can stop too, and of the decides of one @together@ set, all can if
+-- one can.
+stopFactsOf :: (Expr Resolved -> Bool) -> [Set Unique] -> [(Unique, Expr Resolved)] -> StopFacts
+stopFactsOf partial together bodies =
+  grow noStopFacts
+    { sfConstants = Map.fromList [(u, r) | (u, Lit _ (NumericLit _ r)) <- bodies]
+    , sfPartial = partial
+    }
+ where
+  grow facts =
+    let alone = Set.fromList [u | (u, b) <- bodies, not (null (stopSites facts b))]
+        found = Set.unions (alone : [s | s <- together, not (Set.disjoint s alone)])
+    in if found == facts.sfStopping then facts else grow facts {sfStopping = found}
+
+-- | The places where evaluating an expression can stop although DMN has a form
+-- for it: a division whose divisor may be zero, a MODULO (which L4 refuses for
+-- a number that is not whole), a CONSIDER that lacks a case where the facts say
+-- so, and a call of a decide that holds one of these. What stands inside an
+-- obligation is not asked: the model has only its name.
+-- A place is left out where the conditions on the way to it rule the stop out,
+-- as in @IF n EQUALS 0 THEN 0 ELSE total DIVIDED BY n@.
+--
+-- "L4.Safety" asks a stricter question, whether a decide can be certified
+-- total, and asks it in strict positions only; that one decides what may become
+-- a function. This one decides what the report must say.
+stopSites :: StopFacts -> Expr Resolved -> [Expr Resolved]
+stopSites facts = go []
+ where
+  -- @known@: the conditions on the way here, each with whether it holds.
+  go :: [(Expr Resolved, Bool)] -> Expr Resolved -> [Expr Resolved]
+  go known e = case e of
+    DividedBy _ a b -> [e | not (nonzero known b)] <> go known a <> go known b
+    Modulo _ a b    -> [e | not (nonzero known b && whole a && whole b)] <> go known a <> go known b
+    And _ a b       -> go known a <> go ((a, True) : known) b
+    Or _ a b        -> go known a <> go ((a, False) : known) b
+    Implies _ a b   -> go known a <> go ((a, True) : known) b
+    IfThenElse _ c t f ->
+      go known c <> go ((c, True) : known) t <> go ((c, False) : known) f
+    MultiWayIf _ arms oth -> arm known arms
+     where
+      arm k []                         = go k oth
+      arm k (MkGuardedExpr _ g b : as) = go k g <> go ((g, True) : k) b <> arm ((g, False) : k) as
+    Regulative {} -> []
+    Consider _ scrut brs -> [e | facts.sfPartial e] <> go known scrut <> branch known brs
+     where
+      branch _ [] = []
+      branch k (MkBranch _ lhs b : bs) = inPattern k lhs <> case lhs of
+        When _ p | Just v <- patValue p ->
+          go ((Equals emptyAnno scrut v, True) : k) b <> branch ((Equals emptyAnno scrut v, False) : k) bs
+        _ -> go k b <> branch k bs
+      -- what an EXACTLY pattern compares with is worked out like a condition
+      inPattern k = \case
+        When _ p    -> concatMap (go k) (patternExprs p)
+        Otherwise _ -> []
+    App _ f as -> [e | Set.member (getUnique f) facts.sfStopping] <> concatMap (go known) as
+    Proj _ x f -> [e | Set.member (getUnique f) facts.sfStopping] <> go known x
+    _ -> concatMap (go known) (toListOf (gplate @(Expr Resolved)) e)
+
+  patValue = \case
+    PatLit _ l  -> Just (Lit emptyAnno l)
+    PatExpr _ x -> Just x
+    _           -> Nothing
+
+  number = \case
+    Lit _ (NumericLit _ r) -> Just r
+    App _ f []             -> Map.lookup (getUnique f) facts.sfConstants
+    _                      -> Nothing
+
+  nonzero known b = case number b of
+    Just r  -> r /= 0
+    Nothing -> any (uncurry (rulesOutZero b)) known || case b of
+      Times _ x y     -> nonzero known x && nonzero known y
+      DividedBy _ x y -> nonzero known x && nonzero known y
+      _               -> False
+
+  -- Does this condition, holding or failing, say that @b@ is not zero?
+  rulesOutZero b c holds = case c of
+    Not _ x              -> rulesOutZero b x (not holds)
+    And _ x y | holds    -> rulesOutZero b x True || rulesOutZero b y True
+              | otherwise -> rulesOutZero b x False && rulesOutZero b y False
+    Or _ x y | holds     -> rulesOutZero b x True && rulesOutZero b y True
+             | otherwise -> rulesOutZero b x False || rulesOutZero b y False
+    Equals _ x y         -> sides x y \k _ -> if holds then k /= 0 else k == 0
+    Gt  _ x y            -> compared x y (if holds then over0 else upTo)
+    Geq _ x y            -> compared x y (if holds then atLeast else under)
+    Lt  _ x y            -> compared x y (if holds then under else atLeast)
+    Leq _ x y            -> compared x y (if holds then upTo else over0)
+    _                    -> False
+   where
+    same x = clearAnno x == clearAnno b
+    sides x y f
+      | same x, Just k <- number y = f k False
+      | same y, Just k <- number x = f k True
+      | otherwise                  = False
+    -- the same comparison read from the other side when @b@ is on the right
+    compared x y (f, mirrored) = sides x y \k swapped -> (if swapped then mirrored else f) k
+    over0   = ((>= 0), (<= 0))   -- b > k    | k > b
+    atLeast = ((> 0),  (< 0))    -- b >= k   | k >= b
+    under   = ((<= 0), (>= 0))   -- b < k    | k < b
+    upTo    = ((< 0),  (> 0))    -- b <= k   | k <= b
+
+  whole = \case
+    Lit _ (NumericLit _ r) -> denominator r == 1
+    App _ f []  -> maybe False ((== 1) . denominator) (Map.lookup (getUnique f) facts.sfConstants)
+    App _ f [_] -> getUnique f `elem` [TC.floorUnique, TC.ceilingUnique, TC.roundUnique]
+    Plus _ a b  -> whole a && whole b
+    Minus _ a b -> whole a && whole b
+    Times _ a b -> whole a && whole b
+    _           -> False

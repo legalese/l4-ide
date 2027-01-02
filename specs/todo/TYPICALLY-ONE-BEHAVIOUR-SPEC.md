@@ -751,6 +751,7 @@ These ran on the re-build as it stood on `unstable` at `b5227f3e0`, before the r
 - The refusal's advice did not work as worded for an `ASSUME` read by an `AKA` or by a full name (a `GIVEN` of the old name captures neither), or by a computed field (which takes no `GIVEN`).
   Each advice in the new wording was applied to a probe and exported.
   Two limits measured while doing so are in the wording: `MEANS` in the imported file is copied for a fixed number, text or truth value, and not for a record or enum value of an imported type; and a function defined in the exported file and called with one shape of argument loses the argument (`D-PARAM-AS-INPUT`), a computed field's call included, so the advice puts making the result an input first.
+  (The second limit ended on 2027-01-01: such a function is a function in the model and gets its argument, #1619.)
 - The note for an imported `ASSUME`'s default that the model does not name now says "that ASSUME", since the model can name something else that way.
 - Found, and not built, because each is more `ASSUME` handling than N550 authorised; pending Meng's review:
   Catala lowers an imported `ASSUME` that takes inputs as a plain scalar `input` and drops the call's arguments, with no note and exit 0 (the same on `unstable`);

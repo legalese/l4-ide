@@ -26,5 +26,9 @@
 # move there; seven of them move to a LAUNDERED `false` (FEEL's null reads as
 # false at the first boolean consumer), which regcf-corpus.cases.json pins as
 # evidence and explicitly not as endorsement.
+#
+# 2027-01-02, #1619: the counts stay, and five pins changed their value. The five
+# `... case qualifies` rules are about the transaction each of them names and not
+# about the inputs of the model, so they answer as their #ASSERT lines do.
 KIE 8.44.0.Final VERDICT: 1 file(s), 23 case(s), 0 error(s), 0 warning(s), 1610/1610 decision(s) SUCCEEDED, 1610/1610 value(s) as expected, 345/345 service output value(s) as expected
 Camunda 8.7.6 (zeebe-dmn) VERDICT: 1 file(s), 23 case(s), 1 parsed, 0 error(s), 1610/1610 decision(s) evaluated, 1610/1610 value(s) as expected

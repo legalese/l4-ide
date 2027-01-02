@@ -79,6 +79,8 @@ Before a `CONSIDER` could be a rule of its own, such a file had one rule and exp
 file at parse time if it is, so that shape is emitted only for `kie`. Choose the flavour matching
 the engine you will actually run on.
 
+If that engine is Camunda 8, read [two limits of it](#camunda-8-large-whole-numbers-and-times-in-two-zones) first: a whole number from 2^63 up, and one moment written in two time zones, can give a wrong answer there with no note in the report.
+
 `dmn-md` is worth knowing about: it emits decision tables as markdown rather than XML, which is far
 easier to read in a diff or a pull request than DMN's XML.
 
@@ -123,6 +125,18 @@ Two names that come out the same get a number on the second, `amount_2`, with th
 A name changed only by the folding above, such as `two words`, gets no note, although a caller that sends `two words` reaches nothing in the same way (measured on both engines).
 The functions are reserved because FEEL looks a function's name up among the variables first: left as `floor`, the input hid the function, and KIE 8.44 failed each decision that called a function hidden this way (Camunda 8.7.6 did not), measured on `jl4/tests-cli/fixtures/export-shadowed-builtins.l4`.
 
+**A rule that calls another.** `adult`, with `GIVEN age IS A NUMBER`, is a decision of the model, which you can ask for by name, and it reads the input `age`.
+A rule that calls it with its own input of the same name, as in `adult age`, reads that decision and that input.
+A rule that gives it anything else, such as an input of another name, a field, a number written out, a sum, or each member of a list under `all` or `any`, uses a function of the model (a DMN business knowledge model) that stands beside the decision and is called `adult (as a function)`: ``adult `age of the buyer` `` is written `adult_as_a_function(age: age_of_the_buyer)`.
+The function holds the rule's logic, and the decision is one call of it, so the two cannot differ.
+A function whose L4 name begins with a lower-case `or` or `and`, such as `original price`, has a name that begins with a capital, `Original_price_as_a_function`, because Camunda 8.7.6 would read the `or` as an operator and refuse the whole file; its `label` keeps the L4 name.
+Every rule to which such a function hands its own inputs has a function beside it too.
+The exception is a rule that is called with two or more different sets of values, the caller's own input counting as one of them, as `adult age` and `adult bob`, or `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
+Mark the rule `@export` to make it a decision too, or write a rule that calls it for your case.
+The mark adds that decision, and the inputs that it needs, and leaves the rest of the model as it was, so no decision service of the model includes it: ask for it by its own name.
+If you export again and a caller used to send a numbered copy of an input, such as `txn_2`, look at the `D-PARAM-AS-INPUT` notes of the new report: a rule that can refuse now shares the input that it hands to another rule, only that one (`txn`) is read, and a value sent under the old name has no effect.
+A called rule that can refuse, or that has a `CONSIDER` without a case, cannot be a function yet: a call that gives it values is written as L4 text, with a Blocking note ([#1286](https://github.com/legalese/l4-ide/issues/1286)).
+
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.
 A constant defined in a module you `IMPORT` is copied into the model as a decision of its own when nothing can change its value: a `MEANS` with no `GIVEN` whose body uses only fixed values, L4's built-in operators, functions of the prelude and `daydate` libraries, and other such constants.
 Each copy carries an advisory `D-IMPORTED` note, because the model now holds the value rather than a link to it: if the imported file changes, export again.
@@ -134,7 +148,7 @@ To fix it, make the value an input of your file under a new name, and read that 
 A computed field of a record takes no `GIVEN` of its own, so for one use the section `GIVEN` or a new stored field of the record.
 If the value is a fixed number, text or truth value, you can instead replace the `ASSUME` in the imported file with a `MEANS`, which the export then copies.
 For an `ASSUME` that takes arguments, make the result of the call an input in the same way and read that in place of the call, or write the calculation there.
-Defining the function with `DECIDE` or `MEANS` in your file under a new name also exports; but where the fidelity report then shows `D-PARAM-AS-INPUT` for it, the model ignores the arguments you pass and reads the function's `GIVEN`s as inputs.
+Defining the function with `DECIDE` or `MEANS` in your file under a new name also exports: see [a rule that calls another](#what-they-consume) above.
 (An `ASSUME` that only a function or a constant of the imported file reads is not refused this way: the call or the constant is written as L4 text, as follows.
 Nor is one the model never names, such as one read only by a `WHERE` binding that nothing uses, even where another definition in your file has a name of its own spelled the same.)
 
@@ -169,6 +183,8 @@ Measured on Camunda 8.7.6, with KIE 8.44 refusing each file: with an input `TBD`
 `D-NONFEELOUTPUT`, raw L4 in a table's output entry or in a record's computed field, costs the whole file in the same way, with two exceptions, one each way:
 when the only raw L4 in the file reads as a FEEL name, such as a rule whose output is a bare `TBD`, Camunda parses the file and runs the rest, answering for that decision what the caller supplies under that name, as above, while KIE refuses the file (measured on `jl4/tests-cli/fixtures/export-raw-l4-bare-name.l4`).
 When the only raw L4 in the file is a table's last-resort (default) output, KIE loads the file and answers null for that decision as though it had succeeded, while Camunda refuses the file.
+A rule that reads that decision, or calls it as a function, goes on with the null, so its answer can be wrong: "no" where L4 says "yes", with no error.
+Each rule that uses one holding L4 text, directly or through other rules, therefore has a Blocking note of its own, `D-USES-NONFEEL`, which names that one.
 Measured on `jl4/examples/dmn/rounding.l4` before its functions were lowered: eight such notes, and neither engine ran a single case.
 `--fail-on blocking` catches it before an engine does.
 
@@ -197,9 +213,47 @@ In a decision table, a rule that tests a list against `EMPTY`, such as a `WHEN E
 Older versions of `l4` wrote `EMPTY` as the text `"EMPTY"`, which gave a wrong answer wherever it was read: no list equals `"EMPTY"`, so a test against it never held and an empty list fell to the wrong rule, and a decision that `MEANS EMPTY` answered the text.
 Measured on KIE 8.44 and Camunda 8.7.6 with `jl4/tests-cli/fixtures/export-empty-list-table.l4`: 2 of 4 answers right before the change, 4 of 4 after it, on each engine.
 
+**Days.** A date plus or minus a number of days, and the difference of two dates, need `IMPORT daydate` in L4; FEEL counts days with a duration, and the export writes one:
+
+| L4                                             | FEEL                                       |
+| ---------------------------------------------- | ------------------------------------------ |
+| `served PLUS 14`                               | `served + 14 * duration("P1D")`            |
+| `served PLUS n`, `served MINUS n`              | `floor(n)` or `ceiling(n)` of those days   |
+| `paid MINUS served`                            | `(paid - served) / duration("P1D")`        |
+| ``Day paid MINUS Day (`add months` served 1)`` | `(paid - (served + duration("P1M"))).days` |
+
+The sum of two dates, and a number less a date, are written as L4, with a Blocking note.
+
+**Today.** A rule that reads `TODAY` makes `TODAY` an input of the model, with an advisory `D-TODAY` note: send the day of the question with each case, or those decisions answer null.
+L4 itself stops at `TODAY` unless the file says `TIMEZONE IS`, and the report then has a Blocking note on each such rule.
+
+**Where L4 stops.** L4 gives no answer where a divisor is zero, where `MODULO` is given a number that is not whole, or where a `CONSIDER` has no branch for the value.
+An engine answers null there, and a rule that reads the null may go on to an answer, because null counts as false in a condition.
+So the rule, and each rule that reads it, has a `D-PARTIAL` note, which is Blocking unless every rule that reads it does so in an arm of a condition; a condition on the way, such as `IF n EQUALS 0 THEN 0 ELSE total DIVIDED BY n`, rules the stop out, and then there is no note.
+With `MODULO` an engine does not answer null for a number that is not whole: it works on with the fraction and gives an answer, which no condition can catch, so there the note is always Blocking.
+KIE works out every column of a table before it looks at the rows, so a column that divides carries what L4 asks first: `if n = 0 then null else total / n`.
+A case that a `CONSIDER` inside an `IF` lacks has a row of its own, with null, so the table does not go on to the next arm.
+
+**A rule that is left out.** A rule that evaluates under its own rule date is not in the model, and a rule that depends on it asks the caller for its value, as an input; each such rule has a Blocking `D-RULEDATE-UNBOUND` note.
+
 **Numbers are not exact in DMN.** An L4 `NUMBER` is an exact fraction; a FEEL number keeps 34 significant digits.
 Usually the difference is far below anything a rule cares about, but a rounding function can turn it into a whole unit: `FLOOR (x DIVIDED BY 3 TIMES 3)` is 1 in L4 at x = 1, and 0 on both engines, because one third is stored as 0.333…3.
-The fidelity report does not flag this. If a rule rounds the result of a division, check the boundary cases on the engine you deploy to.
+A comparison can turn it into another answer in the same way: `x DIVIDED BY 3 TIMES 3 EQUALS x` is `TRUE` in L4 at x = 100, and false on both engines.
+The fidelity report does not flag this. If a rule rounds or compares the result of a division, check the boundary cases on the engine you deploy to.
+
+### Camunda 8: large whole numbers, and times in two zones
+
+**A whole number from 2^63 up.** Camunda 8.7.6 hands back any whole number from 9,223,372,036,854,775,808 (2^63) up as another number, because it holds whole numbers in 64 bits; KIE does not.
+The report has a Blocking `D-BIGWHOLE` note on a rule that gives a number and has such a number written in it.
+A rule that only reads that rule, or that puts such a number in a record or a list, has no note of its own, and the report cannot know that your inputs will be that large.
+
+**A date with a time.** An input that is a `DATETIME` has the type `Any` in the model, so nothing in the file says what to send.
+Send a date and time with its zone, such as Java's `ZonedDateTime` or FEEL's `date and time("2024-03-01T10:30:00@Asia/Singapore")`, and send all of them in one zone.
+Camunda 8.7.6 compares one instant that is written in two zones by the local time: it says that 10:30 in Singapore is later than 02:30 UTC and not equal to it, where L4 and KIE say that the two are the same moment.
+The report does not flag this.
+A text, such as `"2024-03-01T10:30:00+08:00"`, is compared as a text, which is right only while every one has the same form and the same offset.
+
+### Deadlines and groups in BPMN
 
 The recurring case for BPMN is the unitless deadline: L4 permits a `WITHIN` with no unit, and BPMN
 timers require one. `--deadline-unit days` assumes days and records a note saying it did; `refuse`
@@ -511,7 +565,8 @@ domain is left exactly as L4 wrote it: only the table that can decline says that
 - Refusal is order-dependent under lazy `AND`/`OR` in L4 (`FALSE AND x` answers, `x AND FALSE`
   refuses) and FEEL's logic is not, so a refusal buried inside a boolean can move.
 - The **markdown carrier** (`export dmn-md`) cannot carry a refusal at all. dmnmd's cell grammar is a
-  number, an integer range, or a bare token, with no `null`, so a refusing table is **omitted**. A
+  number, an integer range, or a bare token, with no `null`, so a refusing table is **omitted** (as is
+  one with the text `"-"`, which dmnmd reads as the cell that matches anything). A
   bare `null` cell would be read back as the _string_ `"null"`, which is the one outcome worse than
   omitting the table. The omission is not silent: the markdown itself carries an
   `<!-- OMITTED: … -->` marker naming each dropped decision and why, and the fidelity report

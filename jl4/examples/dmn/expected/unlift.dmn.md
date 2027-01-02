@@ -20,6 +20,6 @@
 
 <!-- OMITTED: `net payout` — a formula (gross * 0.9), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
-<!-- OMITTED: `payout a` — a formula (net_payout), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+<!-- OMITTED: `payout a` — a formula (net_payout_as_a_function(gross: 100)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
-<!-- OMITTED: `payout b` — a formula (net_payout), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+<!-- OMITTED: `payout b` — a formula (net_payout_as_a_function(gross: 100)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->

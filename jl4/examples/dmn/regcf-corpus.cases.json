@@ -330,15 +330,20 @@
     "from-L4 derivation the other cases use, and cannot be otherwise: L4 cannot",
     "produce these values, because in L4 the floor arm STOPS evaluation instead of",
     "propagating a null. That difference between the two languages is the whole",
-    "subject of ruling D1."
+    "subject of ruling D1.",
+    "",
+    "Since #1619 the value that a rule gives to another reaches the model: a rule",
+    "that is called with the parts of a transaction has a function beside it, which",
+    "takes them, and still answers here for the global inputs. The five `... case",
+    "qualifies` rules are about the transaction each of them names and not about the",
+    "global inputs, so they answer as their #ASSERT lines in regcf.l4 do in every",
+    "case."
   ],
   "cases": [
     {
       "name": "the 2023 world (clean base-case globals)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -394,14 +399,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -417,18 +414,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -505,10 +494,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -556,9 +545,7 @@
     {
       "name": "W offering under the 2016 regime (relocates `W within the limit in 2016`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2016-09-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2016-09-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements audited by an independent public accountant",
@@ -614,14 +601,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -637,18 +616,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1000000,
         "income_or_net_worth_cut_point": 100000,
         "minimum_permitted_investment": 2000,
@@ -776,9 +747,7 @@
     {
       "name": "W offering under the 2021-January regime (relocates `W within the limit in 2021 January`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2021-01-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2021-01-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements audited by an independent public accountant",
@@ -834,14 +803,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -857,18 +818,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1070000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -996,9 +949,7 @@
     {
       "name": "W offering under the 2021-June regime (relocates `W within the limit in 2021 June`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2021-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2021-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements audited by an independent public accountant",
@@ -1054,14 +1005,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -1077,18 +1020,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -1165,10 +1100,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -1216,9 +1151,7 @@
     {
       "name": "the day before the 2017 adjustment (relocates `the cut point the day before the 2017 adjustment`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2017-04-11"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2017-04-11" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -1274,14 +1207,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -1297,18 +1222,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1000000,
         "income_or_net_worth_cut_point": 100000,
         "minimum_permitted_investment": 2000,
@@ -1436,9 +1353,7 @@
     {
       "name": "the day of the 2017 adjustment (relocates `the cut point on the day of the 2017 adjustment`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2017-04-12"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2017-04-12" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -1494,14 +1409,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -1517,18 +1424,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1070000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -1656,9 +1555,7 @@
     {
       "name": "I-3 investor under the 2022 rules (relocates `I-3 limit under the 2022 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2022-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2022-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -1714,14 +1611,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -1737,18 +1626,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -1825,10 +1706,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -1876,9 +1757,7 @@
     {
       "name": "I-3 investor under the 2023 rules (relocates `I-3 limit under the 2023 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -1934,14 +1813,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -1957,18 +1828,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -2044,7 +1907,7 @@
           "the_Form_C_includes_the_information_required_by_section_227_201": true,
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
-        "the_base_case_qualifies": false,
+        "the_base_case_qualifies": true,
         "the_delinquent_issuer_case_qualifies": false,
         "the_over_limit_investor_case_qualifies": false,
         "the_short_availability_case_qualifies": false,
@@ -2096,9 +1959,7 @@
     {
       "name": "I-4 investor under the 2022 rules (relocates `I-4 limit under the 2022 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2022-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2022-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -2154,14 +2015,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -2177,18 +2030,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -2264,7 +2109,7 @@
           "the_Form_C_includes_the_information_required_by_section_227_201": true,
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
-        "the_base_case_qualifies": false,
+        "the_base_case_qualifies": true,
         "the_delinquent_issuer_case_qualifies": false,
         "the_over_limit_investor_case_qualifies": false,
         "the_short_availability_case_qualifies": false,
@@ -2316,9 +2161,7 @@
     {
       "name": "the percentage case under the 2019 rules (relocates `the percentage case under the 2019 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2019-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2019-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -2374,14 +2217,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -2397,18 +2232,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1070000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -2536,9 +2363,7 @@
     {
       "name": "A investor under the 2021 rules (relocates `A is within the limit under the 2021 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2021-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2021-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -2594,14 +2419,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -2617,18 +2434,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -2705,10 +2514,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -2756,9 +2565,7 @@
     {
       "name": "A investor under the 2019 rules (relocates `A is within the limit under the 2019 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2019-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2019-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -2814,14 +2621,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -2837,18 +2636,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1070000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -2976,9 +2767,7 @@
     {
       "name": "F offering under the 2019 rules (relocates `F requirement under the 2019 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2019-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2019-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -3034,14 +2823,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -3057,18 +2838,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 1070000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -3196,9 +2969,7 @@
     {
       "name": "F offering under the 2023 rules (relocates `F requirement under the 2023 rules`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -3254,14 +3025,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -3277,18 +3040,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -3365,10 +3120,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -3416,9 +3171,7 @@
     {
       "name": "a small offering inside the COVID window (relocates `a small offering inside the COVID window`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2021-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2021-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements certified by the principal executive officer, with tax return information",
@@ -3474,14 +3227,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -3497,18 +3242,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -3585,10 +3322,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -3636,9 +3373,7 @@
     {
       "name": "a large offering inside the COVID window (relocates `a large offering inside the COVID window`)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2021-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2021-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -3694,14 +3429,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -3717,18 +3444,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 107000,
         "minimum_permitted_investment": 2200,
@@ -3804,7 +3523,7 @@
           "the_Form_C_includes_the_information_required_by_section_227_201": true,
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
-        "the_base_case_qualifies": false,
+        "the_base_case_qualifies": true,
         "the_delinquent_issuer_case_qualifies": false,
         "the_over_limit_investor_case_qualifies": false,
         "the_short_availability_case_qualifies": false,
@@ -3856,9 +3575,7 @@
     {
       "name": "total assets exactly at the (b)(3) ceiling, three annual reports filed",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -3914,14 +3631,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -3937,18 +3646,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -4025,10 +3726,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -4076,9 +3777,7 @@
     {
       "name": "total assets one dollar over the (b)(3) ceiling — the reporting duty renews",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -4134,14 +3833,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-07-06" },
@@ -4157,18 +3848,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -4245,10 +3928,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -4296,9 +3979,7 @@
     {
       "name": "a transfer on day 364 — inside the one-year restricted period, no exception",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -4354,14 +4035,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2022-05-31" },
@@ -4377,18 +4050,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -4465,10 +4130,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -4516,9 +4181,7 @@
     {
       "name": "a transfer on day 100 to an accredited investor — inside the period, exception applies",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -4574,14 +4237,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2021-09-09" },
@@ -4597,18 +4252,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -4685,10 +4332,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -4792,14 +4439,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2023-03-01" },
           "date_of_the_transfer": { "$date": "2024-02-29" },
@@ -4895,10 +4534,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -4946,9 +4585,7 @@
     {
       "name": "a transfer on day 100 in connection with the death of the purchaser — a stranger as transferee, excepted anyway (Rule 501(a)(4), last limb)",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2023-06-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2023-06-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": -1,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": "financial statements reviewed by an independent public accountant",
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -5004,14 +4641,6 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
           "date_the_securities_were_issued": { "$date": "2021-06-01" },
           "date_of_the_transfer": { "$date": "2021-09-09" },
@@ -5027,18 +4656,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": 5000000,
         "income_or_net_worth_cut_point": 124000,
         "minimum_permitted_investment": 2500,
@@ -5115,10 +4736,10 @@
           "the_financial_statements_supplied": "financial statements reviewed by an independent public accountant"
         },
         "the_base_case_qualifies": true,
-        "the_delinquent_issuer_case_qualifies": true,
-        "the_over_limit_investor_case_qualifies": true,
-        "the_short_availability_case_qualifies": true,
-        "the_under_assured_financials_case_qualifies": true,
+        "the_delinquent_issuer_case_qualifies": false,
+        "the_over_limit_investor_case_qualifies": false,
+        "the_short_availability_case_qualifies": false,
+        "the_under_assured_financials_case_qualifies": false,
         "W_offering": {
           "target_offering_amount": 3000000,
           "maximum_offering_amount_the_issuer_will_accept": 3000000,
@@ -5166,9 +4787,7 @@
     {
       "name": "BELOW COMMENCEMENT, with neither refusal supplied -- the region nothing else here reaches",
       "context": {
-        "RULES_EFFECTIVE_DATE": {
-          "$date": "2016-01-01"
-        },
+        "RULES_EFFECTIVE_DATE": { "$date": "2016-01-01" },
         "no_Regulation_Crowdfunding_figure_exists_before_commencement_on_2016_05_16": null,
         "the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here": null,
         "supplied": "financial statements reviewed by an independent public accountant",
@@ -5224,21 +4843,9 @@
           "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
           "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
         },
-        "status_2": {
-          "the_issuer_is_required_to_file_reports_under_section_13_a_or_section_15_d_of_the_Exchange_Act": false,
-          "annual_reports_filed_since_the_most_recent_sale_of_securities_pursuant_to_this_part": 3,
-          "holders_of_record": 500,
-          "total_assets": 20000000,
-          "the_issuer_or_another_party_has_repurchased_all_of_the_securities_issued_in_reliance_on_section_4_a_6": false,
-          "the_issuer_has_liquidated_or_dissolved_its_business_in_accordance_with_state_law": false
-        },
         "transfer": {
-          "date_the_securities_were_issued": {
-            "$date": "2021-06-01"
-          },
-          "date_of_the_transfer": {
-            "$date": "2022-07-06"
-          },
+          "date_the_securities_were_issued": { "$date": "2021-06-01" },
+          "date_of_the_transfer": { "$date": "2022-07-06" },
           "to_the_issuer_of_the_securities": false,
           "to_an_accredited_investor": false,
           "as_part_of_an_offering_registered_with_the_Commission": false,
@@ -5251,18 +4858,10 @@
         }
       },
       "expect": {
-        "Reg_CF_commenced": {
-          "$date": "2016-05-16"
-        },
-        "the_2017_inflation_adjustment": {
-          "$date": "2017-04-12"
-        },
-        "the_2021_amendments": {
-          "$date": "2021-03-15"
-        },
-        "the_2022_inflation_adjustment": {
-          "$date": "2022-09-20"
-        },
+        "Reg_CF_commenced": { "$date": "2016-05-16" },
+        "the_2017_inflation_adjustment": { "$date": "2017-04-12" },
+        "the_2021_amendments": { "$date": "2021-03-15" },
+        "the_2022_inflation_adjustment": { "$date": "2022-09-20" },
         "offering_maximum_in_a_12_month_period": null,
         "income_or_net_worth_cut_point": null,
         "minimum_permitted_investment": null,
@@ -5307,9 +4906,7 @@
         "ongoing_reporting_obligation_may_terminate": true,
         "ongoing_reporting_obligation": "file a Form C-TR termination of reporting",
         "transfer_is_within_the_one_year_restricted_period": false,
-        "the_first_anniversary_of_the_issuance": {
-          "$date": "2022-06-01"
-        },
+        "the_first_anniversary_of_the_issuance": { "$date": "2022-06-01" },
         "days_until_the_first_anniversary_of_the_issuance": 365,
         "a_4_a_family_or_trust_transferee_or_a_death_or_divorce_circumstance": false,
         "transfer_falls_within_an_exception_in_Rule_501_a": false,
