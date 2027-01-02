@@ -62,15 +62,15 @@ l4 coverage  tests-cli/fixtures/coverage-dates/three-dates.l4
                            a = 1 March 2024, b = 1 March 2000, c = 28 February 2000  gives FALSE
                            a = 31 December 2025, b = 28 February 2024, c = 1 January 0  gives FALSE
                            a = 1 March 2023, b = 1 March -1, c = 28 February -1  gives FALSE
-    the edge of c1, at a = 15 January 2025, c = 15 January 2025
-      b = 14 January 2025  F  gives FALSE
-      b = 15 January 2025  T  gives FALSE
-    the edge of c2, at a = 15 January 2025, b = 15 January 2025
-      c = 14 January 2025  F  gives FALSE
-      c = 15 January 2025  T  gives FALSE
-    the edge of c3, at a = 1 January 2000, b = 28 February 2024
-      c = 1 January 2000  F  gives FALSE
-      c = 2 January 2000  T  gives FALSE
+    the edge of c1, at a = 1 January 0, c = 28 February 2000
+      b = 31 December -1  F  gives FALSE
+      b = 1 January 0     T  gives TRUE
+    the edge of c2, at a = 29 February -4, b = 28 February 1900
+      c = 27 February 1900  F  gives FALSE
+      c = 28 February 1900  T  gives TRUE
+    the edge of c3, at a = 15 January 2025, b = 15 January 2025
+      c = 15 January 2025  F  gives FALSE
+      c = 16 January 2025  T  gives TRUE
 
   1 decision covered: 8 buckets, 7 witnessed, 1 impossible
   solver: Z3 version $Z3_VERSION

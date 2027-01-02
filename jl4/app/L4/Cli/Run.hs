@@ -21,7 +21,7 @@ import Control.Exception (SomeAsyncException (..), SomeException, fromException,
 import Control.Monad.IO.Class (liftIO)
 import Data.IORef (readIORef)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (isNothing)
+import Data.Maybe (fromMaybe, isJust, isNothing)
 import System.Timeout (timeout)
 import Base.Text (Text)
 import qualified Base.Text as Text
@@ -58,9 +58,12 @@ data RunOptions = RunOptions
   { runFiles     :: NonEmpty FilePath
   , runJsonOut   :: Bool
   , runTrace     :: TraceTextMode
-  , runMost      :: Int
+  , runMost      :: Maybe Int
+    -- ^ @--max-obligations@, 'Nothing' where not given
   , runFixedNow  :: FixedNowOpt
   , runLimits    :: EvalLimits
+  , runMemory    :: Int
+    -- ^ @--max-memory@
   }
 
 runOptionsParser :: Parser RunOptions
@@ -86,9 +89,10 @@ runOptionsOver files = RunOptions
         <> showDefaultWith renderTraceTextMode
         <> help "Show the trace of each #EVALTRACE directive in the text output: none | full (--json output carries no trace)"
         )
-  <*> obligationsOption
+  <*> obligationsOption "--max-memory"
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> maxMemoryOption
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -111,7 +115,7 @@ runEvalConfig opts = do
   -- the machine form hands the answer on to a program, which reads a cut list
   -- as the whole of it: it reads each list whole, and fails for a cut one
   -- (smucclaw/l4-ide#1005, 'reportRun')
-  let handedOn c = c { readWholeAnswer = opts.runJsonOut, maxObligations = opts.runMost }
+  let handedOn c = c { readWholeAnswer = opts.runJsonOut, maxObligations = fromMaybe c.maxObligations opts.runMost }
   pure $ handedOn $ case opts.runFiles of
     file :| [] -> traceOnlyFor file cfg
     _ -> cfg
@@ -120,11 +124,12 @@ runEvalConfig opts = do
 
 runCmd :: RunOptions -> IO ()
 runCmd opts = do
-  evalConfig <- withEvalLimits opts.runLimits =<< runEvalConfig opts
+  let limited = fmap (withMaxMemory opts.runMemory (isJust opts.runMost || isJust opts.runLimits.limitOpen)) . withEvalLimits opts.runLimits
+  evalConfig <- limited =<< runEvalConfig opts
   -- what a note on history events replays them under: the run's limits and
   -- clock, but no trace, and a stop of its own, so that the note can never
   -- stop the run
-  noteConfig <- withEvalLimits opts.runLimits =<< makeEvalConfig opts.runFixedNow
+  noteConfig <- limited =<< makeEvalConfig opts.runFixedNow
   let runFile = runFileWith noteConfig
   case opts.runFiles of
     file :| [] -> do

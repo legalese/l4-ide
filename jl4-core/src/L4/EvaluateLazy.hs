@@ -33,6 +33,8 @@ module L4.EvaluateLazy
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
 , execEvalExprInContextOfModuleWith
+, evalExprInEnvironment
+, moduleEnvironment
 , RootFills
 , Presumed (..)
 , PresumedOrigin (..)
@@ -117,7 +119,7 @@ import L4.Annotation
 import L4.Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (EntityInfo)
+import L4.TypeCheck.Types (EntityInfo, ListCaps)
 import L4.TemporalContext (EvalClause, TemporalContext, applyEvalClauses, initialTemporalContext, noReads)
 import L4.TracePolicy (TracePolicy)
 
@@ -299,7 +301,15 @@ data EvalConfig = EvalConfig
     -- (legalese/l4-ide#1485, smucclaw/l4-ide#1005).
   , maxObligations :: !Int
     -- ^ How many obligations of a contract may be in force at once:
-    -- 'maximumObligations', unless @--max-obligations@ says another.
+    -- 'maximumObligations', unless @--max-obligations@ or @--max-memory@ says
+    -- another.
+  , maxFrames :: !Int
+    -- ^ How deep calls may go: 'maximumFrameDepth', unless @--max-memory@ says
+    -- another. @JL4_MAX_FRAME_DEPTH@ wins over both.
+  , listCaps :: !ListCaps
+    -- ^ How many missing branches a warning lists: 'TypeCheck.usualListCaps',
+    -- unless @--max-memory@ says others. Read where a module is checked
+    -- ('LSP.L4.Rules').
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -339,7 +349,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False maximumObligations)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False maximumObligations maximumFrameDepth TypeCheck.usualListCaps)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -2322,7 +2332,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   afresh     <- newIORef Map.empty
   instantSupply <- newIORef 0
   presumed   <- newIORef emptyPresumedLog
-  maxFrameDepth <- readMaxFrameDepthEnv
+  maxFrameDepth <- fromMaybe evalConfig.maxFrames <$> readMaxFrameDepthEnv
   pure MkEvalState
     { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
@@ -2361,11 +2371,9 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
     }
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
--- replaces 'maximumFrameDepth'. Anything else leaves the default.
-readMaxFrameDepthEnv :: IO Int
-readMaxFrameDepthEnv = do
-  menv <- lookupEnv "JL4_MAX_FRAME_DEPTH"
-  pure $ fromMaybe maximumFrameDepth (menv >>= parseMaxFrameDepth)
+-- replaces the configuration's 'maxFrames'. Anything else leaves it.
+readMaxFrameDepthEnv :: IO (Maybe Int)
+readMaxFrameDepthEnv = (>>= parseMaxFrameDepth) <$> lookupEnv "JL4_MAX_FRAME_DEPTH"
 
 -- | The digits of 'parseWholeNumber'.
 parseMaxFrameDepth :: String -> Maybe Int
@@ -2820,6 +2828,55 @@ execEvalExprInContextOfModuleWith evalConfig entityInfo rootFills imported expr 
   where
     prependToModule :: TopDecl Resolved -> Module Resolved -> Module Resolved
     prependToModule newDecl = over moduleTopDecls (newDecl :)
+
+-- | Evaluate an expression to normal form in an environment that an earlier
+-- evaluation left behind, as the machine evaluates an expression it meets in
+-- that environment ('ForwardMachine'), and not as a directive of a module.
+-- It is given the module, and the environment its declarations are evaluated
+-- in ('moduleEnvironment'), and the module's @TIMEZONE IS@ declarations are
+-- applied first in that environment, as they are while the module is
+-- evaluated, so that @TODAY@ and @CURRENTTIME@ mean what they meant there.
+-- That is not the environment of the expression: an obligation of a rule from
+-- an imported file has the imported file's, which holds neither the zone's name
+-- nor the main file's names. What is built in (@TRUE@, say) is known in any of
+-- them.
+--
+-- The state is made as every entry point makes it, so the configuration and the
+-- limits are the module's own. It is a state with an empty ledger and an empty
+-- norm log, outside any run: an expression that reads either does not see here
+-- what the run that left the environment had. An exception of the evaluator, a
+-- refusal among them, comes back as its message, on one line.
+evalExprInEnvironment :: EvalConfig -> EntityInfo -> Module Resolved -> Environment -> Environment -> Expr Resolved -> IO (Either Text NF)
+evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) docEnv env expr = do
+  st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
+  let MkSection sann sresolved maka _ _ = section
+      timezones = MkModule ann moduleUri (MkSection sann sresolved maka Nothing (timezoneDecls section))
+  r <- runEval st0 $ tryEval do
+    resetBudget
+    builtIn <- initialEnvironment
+    _ <- evalModule docEnv timezones
+    runConfig (ForwardMachine (env <> builtIn) expr) >>= nf
+  pure (either (Left . Text.unwords . concatMap Text.words . prettyEvalException) Right r)
+  where
+    timezoneDecls (MkSection _ _ _ _ decls) = concatMap timezoneDecl decls
+    timezoneDecl = \ case
+      d@(Timezone _ _) -> [d]
+      Section _ sec    -> timezoneDecls sec
+      _                -> []
+
+-- | The environment a module's declarations are evaluated in: its own top-level
+-- bindings over its imports' and what is built in, for 'evalExprInEnvironment'.
+-- The imports' heap is copied ('freshImportsHeap'), so that what is worked out in
+-- it leaves no answer in the one the host keeps. Nothing is forced here.
+moduleEnvironment :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO Environment
+moduleEnvironment evalConfig entityInfo imports m@(MkModule _ moduleUri _) = do
+  st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
+  runEval st0 do
+    builtIn <- initialEnvironment
+    copied <- readImportsHeap imports >>= freshImportsHeap
+    let base = copied <> imports <> builtIn
+    (own, _) <- evalModule base (dischargeModuleWith evalConfig.presumeDefaults (filterDirectivesFromModule m))
+    pure (own <> base)
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved

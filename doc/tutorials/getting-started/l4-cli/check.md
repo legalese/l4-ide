@@ -63,10 +63,11 @@ l4 check rules/*.l4
 
 ## Options
 
-| Option             | What it does                                    |
-| ------------------ | ----------------------------------------------- |
-| `--json`           | prints `ok` and the messages as one JSON object |
-| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use        |
+| Option             | What it does                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `--json`           | prints `ok` and the messages as one JSON object                                                                    |
+| `--max-memory MB`  | raises or lowers together the limits on very large rules (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                                           |
 
 ## Exit status
 

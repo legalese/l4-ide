@@ -1669,7 +1669,7 @@ Where the sum is owed by itself and not as one side of an `ROR`, test the count 
 
 **Not** `(PARTY p MAY … WITHIN 20) ROR (PARTY p MUST … WITHIN 60)`.
 It is `FULFILLED` in all of those histories.
-`l4 check` warns of it (`lint/exit-by-ror`), but not where the permission has a duty in its `HENCE` or is used by its name, and it also warns where the answer to question 1 is "no" and the `ROR` is right.
+`l4 check` warns of it (`lint/exit-by-ror`), also where the permission has something in its `HENCE`, but not where it is used by its name or where such an `ROR` is under an `EXPIRES`, and it also warns where the answer to question 1 is "no" and the `ROR` is right.
 
 **Not** the `MAY` with its `WITHIN` taken off.
 The permission then stays open for ever, and the missed duty is dropped from the answer without a breach.

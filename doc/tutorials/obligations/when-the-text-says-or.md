@@ -352,6 +352,7 @@ GIVETH A DEONTIC Actor Action
 ```
 
 If Alice does nothing, the answer is `FULFILLED`, and this time it is the right one.
+`l4 check` warns here that her duty to sail falls away, because it cannot tell this clause from the one that opens this page; here that is what you mean, so leave the clause as it is.
 If she asks on day 10 and is not paid, the ferry company is in breach on day 20.
 If she asks, and then sails after all, sailing settles the clause, and the fare is no longer owed.
 
@@ -380,7 +381,7 @@ If one day is meant for the whole clause, `EXPIRES ON 14` over the `ROR` gives i
 
 ## What to Watch For
 
-- **L4 warns of the plainest case only.** It warns when it checks the clause that opens this page. Today it says nothing if the permission leads on to something else in a `HENCE`, or if you use it by its name, and if nobody acts the answer is `FULFILLED` all the same. Nor can it know when doing nothing is allowed, so it also warns of some clauses that are right. Ask the first question yourself, and always play the story in which nobody acts.
+- **L4 warns of the plain cases only.** It warns when it checks the clause that opens this page, and also if the permission leads on to something else in a `HENCE`. It says nothing if you use the permission by its name, though if nobody acts the answer is `FULFILLED` all the same, and nothing of a permission with a `HENCE` under an `EXPIRES`. Nor can it know when doing nothing is allowed, so it also warns of some clauses that are right, such as the ferry in Recipe 5. Ask the first question yourself, and always play the story in which nobody acts.
 - **Taking the date off the permission does not help.** It then stays open for ever, the missed repair is forgotten, and L4 never says "breach".
 - **A sum that may not exist belongs in the duty.** Say Alice must return the crates, or pay one delivery's share of $300, and there were no deliveries. In ``MUST Pay Alice `Ms Ng` (…)``, L4 works the sum out only when somebody pays. In an `IF` or a `WITHIN` it does so at once, and stops with an error even if she returns the crates. (If the sum is owed by itself, and not in an "or", an `IF` on the number of deliveries comes first, as in Recipe 3: no deliveries, nothing owed.)
 - **`l4 explore`**, which tries every path through a contract, does not follow one with an `UNTIL` or an `EXPIRES` in it yet, and `l4 export bpmn` cannot draw one.

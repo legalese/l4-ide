@@ -24,13 +24,14 @@ The number in the name counts every directive in the file, so `eval1` is the fir
 
 ## Options
 
-| Option                      | What it does                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `--format FORMAT`           | `svg`, `png`, or `dot`, the drawing as text, which needs no Graphviz (the default) |
-| `-o`, `--output-dir FOLDER` | writes one file for each `#EVALTRACE`; `svg` and `png` need it                     |
-| `--optimize`                | leaves out steps that only look up a rule, for a smaller picture                   |
-| `--no-deduplicate-bindings` | draws a value again each time it is used                                           |
-| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                           |
+| Option                      | What it does                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--format FORMAT`           | `svg`, `png`, or `dot`, the drawing as text, which needs no Graphviz (the default)                                 |
+| `-o`, `--output-dir FOLDER` | writes one file for each `#EVALTRACE`; `svg` and `png` need it                                                     |
+| `--optimize`                | leaves out steps that only look up a rule, for a smaller picture                                                   |
+| `--no-deduplicate-bindings` | draws a value again each time it is used                                                                           |
+| `--max-memory MB`           | raises or lowers together the limits on very large rules (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                                                           |
 
 It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
 

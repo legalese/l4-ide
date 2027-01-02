@@ -65,6 +65,7 @@ import qualified Base.Map as Map
 import qualified Data.Map.Strict as MapStrict
 
 import qualified L4.Decision.QueryPlan as QP
+import L4.Viz.MissingCases (missingCasesFrom)
 
 -- | Command line options
 data Options = Options
@@ -759,7 +760,9 @@ queryPlanCommand st fp argText = do
                   { _uri = fromNormalizedUri contextUri
                   , _version = 1
                   }
-          let vizCfg = LadderViz.mkVizConfig verDocId tc.module' tc.substitution False
+          let vizCfg =
+                LadderViz.withMissingCases (missingCasesFrom tc.infos) $
+                  LadderViz.mkVizConfig verDocId tc.module' tc.substitution False
           case LadderViz.doVisualize decide vizCfg of
             Left vizErr -> pure (LadderViz.prettyPrintVizError vizErr)
             Right (ladderInfo, vizState) -> do
@@ -816,8 +819,10 @@ renderQueryPlan qp =
         <> ")"
    in
     Text.unlines $
-      [ "determined: " <> detTxt
-      , nextAskTxt
+      [ "determined: " <> detTxt ]
+      <> [ "stops: " <> Text.intercalate "; " r.reasons | Just r <- [qp.refusal] ]
+      <>
+      [ nextAskTxt
       , "stillNeeded atoms: " <> Text.pack (show (length qp.stillNeeded))
       ]
         <> map atomLine (take 12 qp.stillNeeded)

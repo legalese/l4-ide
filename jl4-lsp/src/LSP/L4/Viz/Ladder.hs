@@ -17,6 +17,7 @@ module LSP.L4.Viz.Ladder (
   withReadBackByIdentity,
   withDependencies,
   withRefusingImports,
+  withMissingCases,
   stampMixfixCalls,
   expansionNodeBudget,
   VizState,
@@ -69,6 +70,7 @@ import L4.Syntax
 import L4.Print (prettyLayout, mixfixCanonicalByUnique)
 import qualified L4.Transform as Transform (simplify, inlineLetsForViz, writtenAsClauses, clauseGroupLadderBudget, holdsGeneratedNodes, letInliningNodeBudget, Unfoldable (..), unfoldableDecide, substParams, inlineLocalBindingsForDrawing, clausesReadThrough, positionalCall)
 import qualified L4.Viz.GuardedRows as GR
+import L4.Viz.MissingCases (MissingCases, guardedRows, labelled, noMissingCases)
 import L4.Viz.GuardedRows (GuardedRows (..))
 import LSP.L4.Viz.VizExpr
   ( ID (..), IRExpr,
@@ -121,6 +123,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , readBackByIdentity = False
     , dependencyDefs = DataMap.empty
     , refusingImports = DataMap.empty
+    , missingCases = noMissingCases
     , keyEnv = ConfigKeyEnv (withTypeExpander (TC.applyFinalSubstitution substitution moduleUri) (mkKeyEnv module'))
     }
 
@@ -133,10 +136,11 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
 -- 'keyEnv' is derived from those three, and an update would leave it describing
 -- the module the config used to draw.
 --
--- The new config has none of the old one's 'dependencyDefs' and 'refusingImports':
--- they are those of the check it was made for, and a newer check imports whatever
--- it imports. The caller puts the newer check's in again ('withDependencies',
--- 'withRefusingImports'); 'LSP.L4.Actions.updateVizConfig' does.
+-- The new config has none of the old one's 'dependencyDefs', 'refusingImports' and
+-- 'missingCases': they are those of the check it was made for, and a newer check
+-- imports whatever it imports and finds what it finds. The caller puts the newer
+-- check's in again ('withDependencies', 'withRefusingImports', 'withMissingCases');
+-- 'LSP.L4.Actions.updateVizConfig' does.
 retargetVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> VizConfig -> VizConfig
 retargetVizConfig lspVerDocId module' substitution old =
   (mkVizConfig lspVerDocId module' substitution old.shouldSimplify)
@@ -157,7 +161,7 @@ data VizConfig = MkVizConfig
   , memberPhrases  :: !Bool
   -- ^ Say what a call of the prelude's @elem@ asks as a phrase ('memberPhrase',
   -- 'V.UBoolVar' @phrase@). Off by default. The phrase is in the editor's
-  -- drawing only ('LSP.L4.Actions.visualise' turns it on); the ladder in the
+  -- drawing only ('LSP.L4.Actions.vizConfigOf' turns it on); the ladder in the
   -- service's query plan has the call as it prints.
   , readBackByIdentity :: !Bool
   -- ^ Read a call of an operator back as the built-in's node only if its callee IS the built-in
@@ -180,6 +184,11 @@ data VizConfig = MkVizConfig
   -- prelude's @TBD@ is one), so that a reference to one is marked as a leaf
   -- evaluation can only refuse at ('getRefusingAtoms'). Empty unless the caller
   -- set it ('withRefusingImports'): the service and the editor's ladder do,
+  -- @l4 coverage@ does not.
+  , missingCases   :: !MissingCases
+  -- ^ The cases the checker found missing from @module'@'s CONSIDERs, each drawn as a
+  -- leaf that refuses ("L4.Viz.MissingCases"). Empty unless the caller set it
+  -- ('withMissingCases'): the service, the editor's ladder and the REPL's plan do,
   -- @l4 coverage@ does not.
   , keyEnv         :: ConfigKeyEnv
   -- ^ What names a leaf's term (R3, "L4.Viz.AtomKey"), for @module'@. It walks
@@ -229,6 +238,13 @@ withDependencies modules cfg = cfg { dependencyDefs = DataMap.fromList
 -- 'Refusal.alwaysRefusingGiven' finds them. Replaces what the config had.
 withRefusingImports :: Refusal.AlwaysRefusing -> VizConfig -> VizConfig
 withRefusingImports refusing cfg = cfg { refusingImports = refusing }
+
+-- | The cases the checker found missing from the module's CONSIDERs ('missingCases'), as
+-- 'L4.Viz.MissingCases.missingCasesFrom' reads them from its findings. Without them a rule
+-- is FALSE in the drawing where evaluation stops for want of a branch. Replaces what the
+-- config had.
+withMissingCases :: MissingCases -> VizConfig -> VizConfig
+withMissingCases cases cfg = cfg { missingCases = cases }
 
 -- | Read operators back by the definition the checker resolved, not by spelling ('readBackByIdentity').
 withReadBackByIdentity :: VizConfig -> VizConfig
@@ -348,8 +364,9 @@ data VizState = MkVizState
   -- computes it.
   , refusingAtoms :: IntMap Text
   -- ^ Leaf id -> the reason it refuses with, for a leaf evaluation can only ever
-  -- refuse at: a @REFUSE@, or a bare reference to a definition that always
-  -- refuses. The query plan never asks one (R7), and the drawing names them
+  -- refuse at: a @REFUSE@, a bare reference to a definition that always
+  -- refuses, or the answer a CONSIDER has not got for a case it misses
+  -- ('missingCases'). The query plan never asks one (R7), and the drawing names them
   -- ('V.refusals'), so that no viewer does either.
   }
   deriving stock (Generic)
@@ -869,9 +886,10 @@ translateGo = go
 
         -- A refusal is drawn as an ordinary leaf, labelled with its own source
         -- (@REFUSE "…"@). Explicit above the wildcard because the wildcard
-        -- would first try 'normaliseGuarded' on it, and a refusal is not
-        -- ladder STRUCTURE — it is a terminal. (Mirrors "L4.Viz.Ladder".)
-        Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg))
+        -- would first try 'guardedRows' on it, and a refusal is not
+        -- ladder STRUCTURE — it is a terminal. The answer put in for a missing
+        -- case is one too, labelled with its sentence. (Mirrors "L4.Viz.Ladder".)
+        Refuse _ msg -> leafFromExpr e >>= refusingLeaf (Just (Refusal.refusalMessage msg)) . labelled e
 
         -- 'var'
         App _ resolved [] -> do
@@ -918,10 +936,12 @@ translateGo = go
         -- core visualiser via "L4.Viz.GuardedRows"; this module and
         -- "L4.Viz.Ladder" carry near-identical copies of 'translateExpr', so the
         -- expansion lives in neither. Every bail-out lands on 'leafFromExpr', i.e.
-        -- the pre-existing behaviour.
+        -- the pre-existing behaviour. A case that a CONSIDER misses is a row of
+        -- its own, if the caller gave them ('withMissingCases').
         _ -> do
           isBool <- hasBooleanType (getAnno e)
-          case GR.normaliseGuarded e of
+          cfg <- getVizCfg
+          case guardedRows cfg.missingCases e of
             Just rows
               | isBool
               , not (any (GR.hasEffectfulNode . fst) rows.grRows) ->

@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, missingCasesOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -21,6 +21,7 @@ import L4.TracePolicy (apiDefaultPolicy, TracePolicy(..))
 import qualified L4.TracePolicy as TracePolicy
 import L4.Names
 import L4.Parser.SrcSpan (SrcRange (..))
+import L4.Viz.MissingCases (MissingCases, missingCasesFrom, noMissingCases)
 import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
@@ -99,6 +100,11 @@ data CompiledModule = CompiledModule
                                                      -- ('refusingImportsOf'), the prelude's @TBD@ among them, with the
                                                      -- reason of each: the ladder marks a reference to one as a box that
                                                      -- is not a question. One map for the file, shared by its functions.
+  , compiledMissingCases :: !MissingCases            -- ^ The cases the checker found missing from the CONSIDERs of the
+                                                     -- entry module: the ladder draws each as a box that is not a
+                                                     -- question, where it would say FALSE and evaluation stops. Shared,
+                                                     -- as the one above is. Nothing is stored: a deployment is compiled
+                                                     -- again from its source when the service starts.
   }
   deriving (Generic)
 
@@ -150,12 +156,19 @@ data SharedModuleContext = SharedModuleContext
     --   context is not kept after compilation, and with it goes the index.
   , sharedRefusingImports :: !AlwaysRefusing
     -- ^ 'CompiledModule.compiledRefusingImports'.
+  , sharedMissingCases :: !MissingCases
+    -- ^ 'CompiledModule.compiledMissingCases'.
   }
 
 -- | The definitions of these modules, the ones a file imports, directly or not, that
 -- always refuse. Worked out in full, so that it does not keep the modules.
 refusingImportsOf :: [Module Resolved] -> AlwaysRefusing
 refusingImportsOf = force . alwaysRefusingGiven Map.empty
+
+-- | The cases the checker found missing from the CONSIDERs of the module it checked.
+-- Worked out in full, so that it does not keep the check's other findings.
+missingCasesOf :: Rules.TypeCheckResult -> MissingCases
+missingCasesOf tcRes = force (missingCasesFrom tcRes.infos)
 
 -- | Build shared context from an already-typechecked module.
 -- Call once per source file, then use 'buildCompiledFromShared' per function.
@@ -190,6 +203,9 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     , sharedUndeclared = Map.empty
     , sharedDeclineOf = planDecline (resolvedModule : dependencies)
     , sharedRefusingImports = refusingImportsOf dependencies
+    -- This path has not the check's warnings; the bundle-compile path in
+    -- Compiler.hs gives them.
+    , sharedMissingCases = noMissingCases
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -209,6 +225,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledUndeclared = shared.sharedUndeclared
     , compiledDecline = decline
     , compiledRefusingImports = shared.sharedRefusingImports
+    , compiledMissingCases = shared.sharedMissingCases
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -435,6 +452,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
     , compiledDecline = decline
     , compiledRefusingImports = refusingImportsOf (map (.module') (Rules.transitiveDependencies tcRes))
+    , compiledMissingCases = missingCasesOf tcRes
     }
  where
   evalErrorToText :: EvaluatorError -> Text

@@ -50,6 +50,7 @@
 --   'startsWith' says, for each form of expression, whether it is read.
 module L4.Lint.Endings
   ( EndingNotice (..)
+  , LeadsOn (..)
   , ActRole (..), Mind (..), LestAdvice (..)
   , Render (..)
   , endingNotices
@@ -67,6 +68,21 @@ import qualified Optics
 import L4.Annotation (HasSrcRange (..), emptyAnno)
 import L4.Parser.SrcSpan (SrcRange (..))
 import L4.Syntax
+
+-- | A permission beside a duty that has something in its @HENCE@.
+data LeadsOn = MkLeadsOn
+  { dutyAt    :: Maybe SrcRange
+    -- ^ the side of the @ROR@ that starts with a duty
+  , following :: Maybe Text
+    -- ^ what follows the permission, on one line. Nothing where it is more than one duty or
+    -- one name, or where one line would change it
+  , owed      :: Maybe Text
+    -- ^ the other side, likewise. Nothing also where there is more than one other side
+  , several   :: Bool
+    -- ^ there is more than one other side
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
 
 data EndingNotice
   = PerformanceUnpaid
@@ -139,6 +155,9 @@ data EndingNotice
       -- ^ the permission has a time, and lapses when it is over
     , lestAdvice :: LestAdvice
       -- ^ what the notice says of the duty written as the @LEST@ of the permission
+    , leadsOn :: Maybe LeadsOn
+      -- ^ said where the permission leads on to something in its @HENCE@. 'exit' and
+      -- 'heading' are then without that @HENCE@
     , ror     :: Maybe SrcRange
       -- ^ the whole @ROR@ that the permission is a side of
     , others  :: [Maybe SrcRange]
@@ -234,6 +253,9 @@ endingNotices render m = nubOrdOn key (map earliest raw)
 
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
+    -- every ROR that an EXPIRES can end, in its part or in a rule that the part names
+    underALastDay = Set.fromList
+      [ rangeOf x | Ended _ ends part _ <- everyExpr, or [ True | EndsOnDay {} <- ends ], x@ROr {} <- reached defs part ]
 
     ofExpr e = case endedPart e of
       Ended ann ends part next ->
@@ -581,17 +603,41 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     -- @c ROR (PARTY p MAY leave)@, with nothing after the permission, beside a
     -- side with a duty in it. A permission with a time is told of as well: it is
     -- fulfilled when the time is over, and that fulfils the @ROR@ whatever the
-    -- other side has done or is yet to do
+    -- other side has done or is yet to do.
+    -- A permission that leads on to something in its @HENCE@ lapses in the same way, and is
+    -- told of beside a side that starts with a duty. A duty that another side only leads to is
+    -- not enough there: a choice of permissions, each with what follows it, has nothing in it
+    -- that is owed when nobody acts. Nor is it told of under an @EXPIRES@: the last day can
+    -- come before the lapse, and a duty missed by then whose @LEST@ is still owed is kept as a
+    -- breach. (Decided by Claude 2027-01-02, pending Meng's review; legalese/l4-ide#1673.)
     exits whole sides =
       [ ExitByRor
           { site = rangeOf s, exit = permissionText s, heading = headingOf (asHeading pann p d), dated = isJust d.due
-          , lestAdvice = if isJust d.due then lestAdviceOf i d else NoLest
+          , lestAdvice = if isJust d.due && isNothing next then lestAdviceOf i d else NoLest
+          , leadsOn = (\ h -> MkLeadsOn
+              { dutyAt = join (listToMaybe duties), following = onOneLine h
+              , owed = case otherSides of { [o] -> onOneLine o; _ -> Nothing }
+              , several = length otherSides > 1 }) <$> next
           , ror = whole, others = [ rangeOf o | (j, o) <- indexed, j /= i ] }
-      | (i, s@(Regulative _ d)) <- indexed
-      , d.action.modal == DMay, isNothing d.lest, maybe True isFulfilledName d.hence
+      | (i, Regulative sann d) <- indexed
+      , d.action.modal == DMay, isNothing d.lest
       , Party pann p <- [d.subject]
-      , or [ any isDuty (reached defs o) | (j, o) <- indexed, j /= i ] ]
+      , let next = if maybe True isFulfilledName d.hence then Nothing else d.hence
+            s = Regulative sann (if isJust next then d {hence = Nothing} else d)
+            otherSides = [ o | (j, o) <- indexed, j /= i ]
+            duties = [ rangeOf o | o <- otherSides, any isDuty (starting o) ]
+      , if isJust next then not (null duties) && whole `Set.notMember` underALastDay else any (any isDuty . reached defs) otherSides ]
       where
+        -- one duty with nothing after it, or one name. A duty with a HENCE and a LEST is not
+        -- put on one line: a LEST there can be read as that of the duty inside the HENCE
+        onOneLine e
+          | simple e, joinable e, Text.length line <= 100 = Just line
+          | otherwise = Nothing
+          where line = oneLine e
+        simple = \ case
+          Regulative _ o | Party {} <- o.subject -> isNothing o.hence && isNothing o.lest && isNothing o.until && isNothing o.join
+          App {} -> True
+          _ -> False
         indexed = zip [0 :: Int ..] sides
         asHeading pann p d = Ended emptyAnno
           [EndsUpon emptyAnno [MkEndingAct {anno = emptyAnno, actor = OneParty pann p, action = d.action, opens = d.opens, due = d.due}] Nothing] (App emptyAnno fulfilled []) Nothing

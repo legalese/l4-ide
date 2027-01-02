@@ -694,7 +694,8 @@ A permission whose time runs out unused is fulfilled, so an `ROR` with such a si
 His answer: "ruling OR3b A, with warning changed as you said."
 His reason, from the discussion before it: "the inductive principle demands that we not look behind the veil of a subcontract, and treat them all the same, whether they unroll to a single deontic or to an enormous state machine graph of 300 steps."
 The warning (`lint/exit-by-ror`) goes by that principle too.
-Today it speaks for one written shape: a permission with no `LEST`, whose `HENCE` is absent or `FULFILLED`.
+When the card was answered it spoke for one written shape: a permission with no `LEST`, whose `HENCE` is absent or `FULFILLED`.
+From 2027-01-02 it also speaks where the `HENCE` holds something else, if another side starts with a duty and no `EXPIRES` stands over the `ROR` (decided by Claude 2027-01-02, pending Meng's review; legalese/l4-ide#1673).
 It is to ask each side of the `ROR` what that side answers when nobody acts, and to speak where the `ROR` is then not a breach though one of its sides alone would be, so it also covers a ban, a permission that brings a duty after it, and a side that is called by name.
 It stays a warning: no run and no check refuses because of it.
 _Confirmed 2026-12-30 ("Yes happy"),_ after he was told that the principle alone does not rule out options B and C, since an `ROR` could ask each side what it answers when nobody acts.
@@ -704,6 +705,7 @@ A note at `l4 run` that said how the dropped side would have ended was built and
 So `l4 run` is to say only what happened, beside the list that OR2 orders: for example, that the permission ran out unused on that day, and which duties of the other side were open then ("Ann's duty to pay by day 24 was still open").
 The prediction is to be made by `l4 check` alone (legalese/l4-ide#1673), by running each side on its own with nobody acting; where the answer turns on a fact that the file does not give, it is to say so or say nothing.
 His answer, to whether these two parts should replace the shelved note and whether the `l4 check` part should be priced: "Yes and yes".
+The `l4 check` part was counted before it was priced: it would have spoken of none of the 86 `ROR`s in the real encodings that were read (the count is on legalese/l4-ide#1673), so it is not built, and the written shape was widened instead, as above.
 As put to him, the `l4 run` part can go with OR2's list after `main` is merged into `unstable`, and nothing of the `l4 check` part is built before he has had the price.
 It follows, as the card said before the ruling, that where one side of an `ROR` has failed and left a remedy, the other is a permission and the term ends, the remedy goes; `l4` keeps it today, and step two of `UNTIL-SPEC.md` §1.8 changes that.
 Card OR3 was marked "modify" on 2026-12-30 with the note "It sounds like more research is needed — did you want to review our corpus before improving the choice between A and B?"; the review found the shape in 11 of 105 `ROR`s, all 11 in the contracts written for that study.

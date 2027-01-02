@@ -11,6 +11,7 @@ module L4.TypeCheck
   , doCheckProgramWithDependencies
   , initialCheckState
   , initialCheckEnv
+  , usualListCaps
   , isClausesBinding
   , isQuantifier
   -- the @IMPORT@s below a @§@ heading, which the checker rejects and a service
@@ -149,7 +150,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
-import L4.Lint.Endings (ActRole (..), EndingNotice (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
+import L4.Lint.Endings (ActRole (..), EndingNotice (..), LeadsOn (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -209,6 +210,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , inOwnSlots = False
     , moduleUri
     , sectionStack = []
+    , listCaps = usualListCaps
     , localBindings = Set.empty
     , inputAt = Map.empty
     , keptPlaceholders = Set.empty
@@ -3248,6 +3250,7 @@ checkClauseMatrix dec dHead =
         forM counted \ (cl, rpats) -> do
           gss <- sequence (zipWith desugarPat colScruts rpats)
           pure (concat gss, rowLeaf cl)
+      caps <- asks (.listCaps)
       let ctorSets = constructorsInScopeFromEntityInfo ei
           arity = constructorArity ei
           spellings = literalSpellings (concatMap snd counted)
@@ -3263,7 +3266,7 @@ checkClauseMatrix dec dHead =
                      | scrutR <- colScruts
                      ])
                 uncovered
-          (verdict, redundantAnyway) = literalTiers ctorSets leftOut Nothing render concatMap rows
+          (verdict, redundantAnyway) = literalTiers caps ctorSets leftOut Nothing render concatMap rows
           -- A redundant leaf is identified by its anno, which is its
           -- clause's head range ('rowLeaf').
           redundantIndices redundant =
@@ -6425,6 +6428,7 @@ checkConsider ec ann e branches t = do
         _ -> False
   rbranches <- traverse (checkBranch ec patternEc te t) branches
   ei <- asks (.entityInfo)
+  caps <- asks (.listCaps)
   let cl = constructorsInScopeFromEntityInfo ei
   -- We need to apply the current substitution to resolve any inference variables.
   resolvedTe <- applySubst te
@@ -6459,8 +6463,8 @@ checkConsider ec ann e branches t = do
         rows <- flattenPatTree pt
         -- A CONSIDER written by hand lists its first branches past the cap; one
         -- a group of clauses compiled to leaves a missing case to the group.
-        let overflow = maxOverflowSuggestions <$ guard (isNothing generated)
-        pure (literalTiers cl (ClauseCoversNothing `elem` verdicts) overflow render rankArm rows)
+        let overflow = caps.firstListed <$ guard (isNothing generated)
+        pure (literalTiers caps cl (ClauseCoversNothing `elem` verdicts) overflow render rankArm rows)
       (missing, onlyFirst, overCap, redundant) = case analysis of
         Just (Just (missingArms, more, redundantArms), _) -> (missingArms, more, False, redundantArms)
         Just (Nothing, redundantArms) -> ([], False, True, redundantArms)
@@ -7796,7 +7800,8 @@ columnVerdict ei ctorSets colTy mScrutR mentionsInput = \ case
 -- the same as one of 129. A clause group allows none, and stays silent past the
 -- cap.
 literalTiers
-  :: Map Unique [Resolved]
+  :: ListCaps
+  -> Map Unique [Resolved]
   -- ^ the constructor sets ('constructorsInScopeFromEntityInfo')
   -> Bool
   -- ^ whether a row was left out
@@ -7809,16 +7814,16 @@ literalTiers
   -- ^ a missing row's rank, from its patterns' ranks
   -> [([Guard Info Resolved], Branch Resolved)]
   -> (Maybe ([r], Bool, [Branch Resolved]), [Branch Resolved])
-literalTiers ctorSets leftOut overflow render rankRow rows = (verdict, redundantAnyway)
+literalTiers caps ctorSets leftOut overflow render rankRow rows = (verdict, redundantAnyway)
   where
-    -- 'Nothing' when the 'maxUncoveredNablas' cap trips.
+    -- 'Nothing' when the cap on uncovered sets trips.
     analyse = \ case
       -- No row matches anything: nothing is covered. (Zero rows must not
       -- reach 'foldr1'.)
       [] -> Just ([Consistent Set.empty], [])
       rs ->
         let tree = foldr1 PatOr [ foldr PatAnd (PatLeaf b) gs | (gs, b) <- rs ]
-        in flattenPatTree (concretizeInfo ctorSets tree) >>= analyzeGuardRows
+        in flattenPatTree (concretizeInfo ctorSets tree) >>= analyzeGuardRows caps.uncoveredSets
     exact = analyse rows
     -- Only rows with a number or a piece of text in them, or with a row
     -- left out, have a second tier: for any other, it would re-run the same
@@ -7830,8 +7835,13 @@ literalTiers ctorSets leftOut overflow render rankRow rows = (verdict, redundant
     ranked = List.sortOn (rankRow (missingPatternRanks ctorSets keyOrder))
     fit (uncovered, redundant) =
       let missingRows = render uncovered
-          overCap = length (take (maxMissingSuggestions + 1) missingRows) > maxMissingSuggestions
+          overCap = length (take (most + 1) missingRows) > most
       in if overCap then Nothing else Just (ranked missingRows, False, redundant)
+    -- A list that is cut and says so may be cut below the usual number, which
+    -- it is where @--max-memory@ asks for less; one that is withheld may not.
+    most
+      | hasSecondTier = caps.missingListed
+      | otherwise = maybe id min overflow caps.missingListed
     keyOrder = nubOrd [ k | (gs, _) <- rows, LitGuard _ k <- gs ]
     verdict = case guard (not leftOut) *> exact >>= fit of
       Just v -> Just v
@@ -9964,6 +9974,14 @@ maxMissingSuggestions = 64
 maxOverflowSuggestions :: Int
 maxOverflowSuggestions = 128
 
+-- | The three caps, unless @--max-memory@ sets others.
+usualListCaps :: ListCaps
+usualListCaps = MkListCaps
+  { uncoveredSets = maxUncoveredNablas
+  , missingListed = maxMissingSuggestions
+  , firstListed   = maxOverflowSuggestions
+  }
+
 -- | Sequential coverage analysis, one branch at a time — the classic
 -- residual-set ("Lower Your Guards") shape:
 --
@@ -10000,9 +10018,11 @@ maxOverflowSuggestions = 128
 -- bail to no-warning: fail-open (no warning is better than a wrong one or a
 -- hang).
 analyzeGuardRows
-  :: [([Guard [Resolved] Resolved], Branch Resolved)]
+  :: Int
+  -- ^ the most uncovered nablas
+  -> [([Guard [Resolved] Resolved], Branch Resolved)]
   -> Maybe ([Nabla Resolved], [Branch Resolved])
-analyzeGuardRows branches = do
+analyzeGuardRows most branches = do
   (uncovered, redundant) <- foldM analyzeBranch ([Consistent Set.empty], []) branches
   pure (uncovered, reverse redundant)
   where
@@ -10014,7 +10034,7 @@ analyzeGuardRows branches = do
             | otherwise = redundant
           uncovered' =
             nubNablas (concatMap (splitByGuards guards) uncovered)
-      in if length (take (maxUncoveredNablas + 1) uncovered') > maxUncoveredNablas
+      in if length (take (most + 1) uncovered') > most
            then Nothing
            else Just (uncovered', redundant')
 
@@ -13250,6 +13270,23 @@ prettyCheckWarning = \ case
           <> (case n.role of { EndsThePart -> "ends the part."; SetsTheLastDay -> "sets the last day."; TakesItBack -> "takes the notice back." })
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
+    ExitByRor {leadsOn = Just more} ->
+      [ "This permission is one side of an ROR. If nobody does anything, "
+          <> (if n.dated
+                then "the ROR is fulfilled by the end of the permission's time, and the duty on the other side" <> upToLine more.dutyAt <> " falls away, even if it was missed by then:"
+                else "the ROR is never broken, even when the duty on the other side" <> upToLine more.dutyAt <> " is missed, because the permission has no last day:")
+      , ""
+      , "  " <> n.exit
+      , ""
+      , meant
+      , if more.several
+          then "If it is not, write it so that this permission takes nothing away until it is used:"
+          else "If it is not, write it so that the duty stays until the permission is used:"
+      , ""
+      , "  " <> fromMaybe "UNTIL ... (the permission, with DOES in place of MAY)" n.heading
+      , "    HENCE " <> fromMaybe "... (what follows the permission now)" more.following
+      , "    " <> fromMaybe (if more.several then "... (all the other sides, with ROR between them)" else "... (the other side" <> upToLine more.dutyAt <> ")") more.owed
+      ] <> [ "", "The manual has a recipe for each kind of clause, under \"When the Text Says Or\"." ]
     ExitByRor {} | n.dated ->
       let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
       in
@@ -13259,6 +13296,8 @@ prettyCheckWarning = \ case
       , ""
       , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
       , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
+      , ""
+      , meant
       , ""
       ] <> (case n.lestAdvice of
               LestPrinted ls ->
@@ -13295,6 +13334,7 @@ prettyCheckWarning = \ case
               Nothing ->
                 [ "If it is meant to end the contract, write the permission as a heading over the other side, and indent the other side under it." ])
     where
+      meant = "If that is what you mean, because doing nothing is meant to be enough, leave it as it is."
       -- what the clause does not do by itself
       minding = \ case
         []    -> []

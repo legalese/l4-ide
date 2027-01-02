@@ -19,8 +19,8 @@
 --
 -- The rules have AND, OR, NOT, IMPLIES, plain words of the text, @REFUSE@, a named
 -- rule that always refuses, of the file and of an import (the prelude's @TBD@), TRUE
--- and FALSE, IF, BRANCH, CONSIDER, WHERE, and calls with inputs of a rule that cannot
--- refuse.
+-- and FALSE, IF, BRANCH, CONSIDER, some with a case missing, at which L4 stops with an
+-- error, WHERE, and calls with inputs of a rule that cannot refuse.
 --
 -- What they leave out, because the ladder does not say there what L4 says:
 --
@@ -32,8 +32,10 @@
 --   * a WHERE definition that refuses on some answers only: one box, which is asked
 --     about ('genRule');
 --   * a call with inputs of a rule that may refuse, or always does: one box, which is
---     asked about;
---   * a CONSIDER with a case missing, at which L4 stops with an error.
+--     asked about.
+--
+-- Here and in what the generator keeps apart, a CONSIDER with a case missing is one that
+-- may refuse: the reason is the sentence on its box ("L4.Viz.MissingCases").
 --
 -- What they leave out for no such reason, so that nothing here speaks for it:
 -- comparisons, but those the drawing makes of a CONSIDER; inputs that are not BOOLEAN,
@@ -64,7 +66,7 @@ import Data.Either (rights)
 import Data.Foldable (toList)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, isNothing, mapMaybe)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
@@ -90,6 +92,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import L4.Syntax
 import L4.TracePolicy (lspDefaultPolicy)
+import L4.Viz.MissingCases (noMissingCases)
 import qualified LSP.Core.Shake as Shake
 import LSP.L4.Oneshot (oneshotL4ActionAndErrors)
 import qualified LSP.L4.Rules as Rules
@@ -143,6 +146,21 @@ namedReason i = "named reason " <> Text.pack (show i)
 -- | What the prelude's @TBD@ refuses with.
 importedReason :: Text
 importedReason = "TBD: this rule has not been written yet"
+
+-- | What the ladder says of a CONSIDER over @kind@ that has branches for these only.
+missingReason :: [Int] -> Maybe Text
+missingReason covered = case [k | (i, k) <- zip [0 ..] kinds, i `notElem` covered] of
+  [] -> Nothing
+  ks -> Just ("L4 has no answer for this case: " <> Text.intercalate " or " ks)
+
+-- | Every sentence of that kind that the generator can come to.
+missingReasons :: [Text]
+missingReasons = mapMaybe missingReason [[0], [0, 1]]
+
+-- | What the evaluator is read as saying where it stops for want of a branch: it names
+-- the value, and not the CONSIDER.
+stopped :: Text
+stopped = "no branch"
 
 render :: E -> Text
 render = \case
@@ -248,7 +266,9 @@ model r a = go True
     Implies' x y -> go True x >>= \v -> if v then go True y else Right True
     If c t e -> go True c >>= \v -> go True (if v then t else e)
     Branch' rows o -> foldr (\(g, x) rest -> go True g >>= \v -> if v then go True x else rest) (go True o) rows
-    Kind arms o -> go True (fromMaybe (fromMaybe (Const False) o) (lookup a.kind arms))
+    Kind arms o -> case lookup a.kind arms of
+      Just x -> go True x
+      Nothing -> maybe (Left (fromMaybe "" (missingReason (map fst arms)))) (go True) o
     Flag i t f -> go True (if a.bools !! i then t else f)
 
 -- | What a leaf of the drawing is worth under the answers, by its label.
@@ -272,6 +292,7 @@ leafValue r a label =
       <> [(q ("`not modelled " <> Text.pack (show i) <> "`"), Nothing) | i <- [0, 1 :: Int], q <- [id, Text.filter (/= '`')]]
       <> [("REFUSE \"" <> reason i <> "\"", Nothing) | i <- [0 .. 9]]
       <> [("TBD", Nothing)]
+      <> [(m, Nothing) | m <- missingReasons]
   equals = [" EQUALS ", " = "]
   bare = Text.filter (`notElem` (" \n()`," :: String))
 
@@ -334,6 +355,7 @@ genE c depth
         , (2, Call <$> given <*> given)
         ]
           <> [(2, genKind) | c.ctxKind]
+          <> [(3, genMissing) | c.ctxKind, c.mayRefuse]
           <> [(1, pure CallKind) | c.ctxKind]
  where
   sub = genE c (depth - 1)
@@ -350,6 +372,11 @@ genE c depth
     arms <- forM (take n [0 .. 2]) (\k -> (,) k <$> sub)
     o <- if n == 3 then pure Nothing else Just <$> sub
     pure (Kind arms o)
+  -- One or two of the three kinds, and nothing for the rest.
+  genMissing = do
+    n <- (+ 1) <$> below 2
+    arms <- forM (take n [0 .. 2]) (\k -> (,) k <$> sub)
+    pure (Kind arms Nothing)
   -- Words may stand under a NOT only in a group: NOT takes a BOOLEAN.
   onlyWords = frequency [(1, pure And'), (1, pure Or')] <*> replicateM 2 (Words <$> below 10)
   -- Two to four parts, some of them words of the text, now and then all.
@@ -389,6 +416,7 @@ mentionsRefusal = any isRefusal . parts
     Named _ -> True
     Imported -> True
     Local' _ -> True  -- it may be one that always refuses
+    Kind arms o -> isNothing o && length arms < length kinds
     _ -> False
 
 genRules :: Int -> [Rule]
@@ -412,7 +440,11 @@ data Drawn = Drawn
 
 -- | The rules, in modules of fifty.
 drawn :: [Rule] -> IO [Drawn]
-drawn rules = rights . concat <$> mapM one (chunks rules)
+drawn = drawnWith id
+
+-- | The same, with the compiled module changed before it is drawn.
+drawnWith :: (CompiledModule -> CompiledModule) -> [Rule] -> IO [Drawn]
+drawnWith change rules = rights . concat <$> mapM one (chunks rules)
  where
   chunks [] = []
   chunks xs = let (a, b) = splitAt 50 xs in a : chunks b
@@ -429,14 +461,20 @@ drawn rules = rights . concat <$> mapM one (chunks rules)
           | d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- foldTopLevelDecides (: []) compiled.compiledModule ]
     zipWithSplit rs values \r vs -> do
       decide <- maybe (fail "no such rule") pure (Map.lookup r.ruleName decides)
-      built <- runExceptT (Service.buildDecisionQueryCacheFromCompiled 10000 r.ruleName compiled {compiledDecide = decide} source)
+      built <- runExceptT (Service.buildDecisionQueryCacheFromCompiled 10000 r.ruleName (change compiled) {compiledDecide = decide} source)
       -- 'Left' for a rule past the service's limit on the size of a drawing.
       pure $ flip fmap built \cached ->
         let fn = cached.ladderInfo.funDecl
         in Drawn
           { rule = r, cache = cached, ladder = fn
           , atoms = List.nub (leavesOf fn.body)
-          , said = zip (answerSets r) vs }
+          , said = [(a, which r a v) | (a, v) <- zip (answerSets r) vs] }
+  -- Where the evaluator stopped for want of a branch, the sentence of the CONSIDER it
+  -- stopped at, which is this test's own reading of the rule; that the evaluator did stop
+  -- there and not elsewhere is what the evaluator says.
+  which r a = \case
+    Left s | s == stopped, Left m <- model r a r.body, m `elem` missingReasons -> Left m
+    v -> v
   zipWithSplit [] _ _ = pure []
   zipWithSplit (r : rs) vs k = do
     let (mine, rest) = splitAt (length (answerSets r)) vs
@@ -461,6 +499,7 @@ evaluated source =
     _ -> case Text.strip (prettyEvalDirectiveResult res) of
       "TRUE" -> pure (Right True)
       "FALSE" -> pure (Right False)
+      other | "reached a CONSIDER that has no branch for it" `Text.isInfixOf` other -> pure (Left stopped)
       other -> fail ("neither TRUE, FALSE nor a refusal: " <> Text.unpack other)
   -- The reason is one of this module's own, so the one the text holds is it.
   reasonIn t =
@@ -591,6 +630,12 @@ spec = describe "what the service's ladder says is what L4 says" do
     let outcomes = [o | d <- ds, (_, o) <- d.said]
     (any (== Right True) outcomes, any (== Right False) outcomes, any (either (const True) (const False)) outcomes)
       `shouldBe` (True, True, True)
+    [m | m <- missingReasons, Left m `elem` outcomes] `shouldSatisfy` (not . null)
+
+  -- The same rules, drawn without what the checker found.
+  it "without the missing cases the query plan settles what L4 does not say" do
+    bare <- drawnWith (\compiled -> compiled {compiledMissingCases = noMissingCases}) rules
+    [() | d <- bare, _ <- take 1 (planFaults d)] `shouldSatisfy` (not . null)
 
   it "the query plan settles only what L4 says, and all of it on a full set of answers" do
     let faults = [f | d <- ds, f <- take 1 (planFaults d)]

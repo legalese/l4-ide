@@ -36,12 +36,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 0, y = 9, d = 15 January 2025  gives FALSE
                         x = 0, y = 11, d = 15 January 2025  gives FALSE
                         x = 1, y = 11, d = 15 January 2025  gives FALSE
-    the edge of c1, at y = 0, d = 15 January 2025
+    the edge of c1, at y = 0, d = 1 January 2000
       x = 0  F  gives FALSE
-      x = 1  T  gives FALSE
-    the edge of c2, at x = 0, y = 0
+      x = 1  T  gives TRUE
+    the edge of c2, at x = 1, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __MINUS__`  18:1  4 buckets: 4 witnessed, 0 impossible
     c1  x MINUS 1 GREATER THAN y  23:3
@@ -79,12 +79,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 0, y = 9, d = 15 January 2025  gives FALSE
                         x = 0, y = 11, d = 15 January 2025  gives FALSE
                         x = 1, y = 11, d = 15 January 2025  gives FALSE
-    the edge of c1, at y = 0, d = 15 January 2025
+    the edge of c1, at y = 0, d = 1 January 2000
       x = 0  F  gives FALSE
-      x = 1  T  gives FALSE
-    the edge of c2, at x = 0, y = 0
+      x = 1  T  gives TRUE
+    the edge of c2, at x = 1, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __TIMES__`  30:1  4 buckets: 4 witnessed, 0 impossible
     c1  x TIMES 2 GREATER THAN y  35:3
@@ -122,12 +122,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 1, y = 2000, d = 15 January 2025  gives FALSE
                         x = 3, y = 2000, d = 15 January 2025  gives FALSE
                         x = 0, y = 1999, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
-      y = 1  T  gives FALSE
+    the edge of c1, at x = 0, d = 1 January 2000
+      y = 1  T  gives TRUE
       y = 2  F  gives FALSE
-    the edge of c2, at x = 0, y = 2
+    the edge of c2, at x = 0, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __DIVIDE__`  42:1  4 buckets: 4 witnessed, 0 impossible
     c1  x DIVIDED BY 2 GREATER THAN y  47:3
@@ -165,12 +165,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 1, y = 3, d = 15 January 2025  gives FALSE
                         x = 0, y = 2000, d = 15 January 2025  gives FALSE
                         x = 2, y = 2000, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 2, d = 15 January 2025
-      y = 3  T  gives FALSE
+    the edge of c1, at x = 2, d = 1 January 2000
+      y = 3  T  gives TRUE
       y = 4  F  gives FALSE
-    the edge of c2, at x = 0, y = 0
+    the edge of c2, at x = 2, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __MODULO__`  54:1  4 buckets: 4 witnessed, 0 impossible
     c1  x MODULO 4 EQUALS y  59:3
@@ -204,12 +204,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 2001, y = 0, d = 15 January 2025  gives FALSE
                         x = 0, y = 4, d = 15 January 2025  gives FALSE
                         x = 4, y = 4, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
-      y = 0  T  gives FALSE
+    the edge of c1, at x = 0, d = 1 January 2000
+      y = 0  T  gives TRUE
       y = 1  F  gives FALSE
-    the edge of c2, at x = 4, y = 0
+    the edge of c2, at x = 0, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __LT__`  66:1  4 buckets: 4 witnessed, 0 impossible
     c1  x LESS THAN y  71:3
@@ -247,12 +247,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 1999, y = 1999, d = 15 January 2025  gives FALSE
                         x = 0, y = 2001, d = 15 January 2025  gives FALSE
                         x = 2000, y = 2001, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
-      y = -1  T  gives FALSE
+    the edge of c1, at x = 0, d = 1 January 2000
+      y = -1  T  gives TRUE
       y = 0   F  gives FALSE
-    the edge of c2, at x = 0, y = 0
+    the edge of c2, at x = 2000, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __LEQ__`  78:1  4 buckets: 4 witnessed, 0 impossible
     c1  x AT MOST y  83:3
@@ -290,12 +290,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 1999, y = 1999, d = 15 January 2025  gives FALSE
                         x = 0, y = 2001, d = 15 January 2025  gives FALSE
                         x = 2000, y = 2001, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
-      y = -1  T  gives FALSE
+    the edge of c1, at x = 0, d = 1 January 2000
+      y = -1  T  gives TRUE
       y = 0   F  gives FALSE
-    the edge of c2, at x = 0, y = 0
+    the edge of c2, at x = 2000, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __GT__`  90:1  4 buckets: 4 witnessed, 0 impossible
     c1  x GREATER THAN y  95:3
@@ -333,12 +333,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 2001, y = 2000, d = 15 January 2025  gives FALSE
                         x = 2000, y = 1999, d = 15 January 2025  gives FALSE
                         x = 1999, y = 1999, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
+    the edge of c1, at x = 0, d = 1 January 2000
       y = 0  F  gives FALSE
-      y = 1  T  gives FALSE
-    the edge of c2, at x = 0, y = 0
+      y = 1  T  gives TRUE
+    the edge of c2, at x = 0, y = 2000
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __GEQ__`  102:1  4 buckets: 4 witnessed, 0 impossible
     c1  x AT LEAST y  107:3
@@ -376,12 +376,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 2001, y = 2000, d = 15 January 2025  gives FALSE
                         x = 2000, y = 1999, d = 15 January 2025  gives FALSE
                         x = 1999, y = 1999, d = 15 January 2025  gives FALSE
-    the edge of c1, at x = 0, d = 15 January 2025
+    the edge of c1, at x = 0, d = 1 January 2000
       y = 0  F  gives FALSE
-      y = 1  T  gives FALSE
-    the edge of c2, at x = 0, y = 0
+      y = 1  T  gives TRUE
+    the edge of c2, at x = 0, y = 2000
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __EQUALS__`  114:1  4 buckets: 4 witnessed, 0 impossible
     c1  x EQUALS y  119:3
@@ -419,12 +419,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 1999, y = 2001, d = 28 February 1900  gives FALSE
                         x = 0, y = 2000, d = 29 February 0  gives FALSE
                         x = 1999, y = 2000, d = 29 February 0  gives FALSE
-    the edge of c1, at x = 0, d = 28 February 1900
-      y = 0  T  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = 0  T  gives TRUE
       y = 1  F  gives FALSE
-    the edge of c2, at x = 0, y = 2000
+    the edge of c2, at x = 0, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __CONS__`  126:1  4 buckets: 4 witnessed, 0 impossible
     c1  (x FOLLOWED BY y) GREATER THAN 5  131:3
@@ -462,12 +462,12 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 0, y = 0, d = 29 February 2024  gives FALSE
                         x = 5, y = 0, d = 29 February 2024  gives FALSE
                         x = 4, y = 0, d = 29 February 2024  gives FALSE
-    the edge of c1, at x = 6, d = 15 January 2025
+    the edge of c1, at x = 6, d = 1 January 2000
       y = -1  F  gives FALSE
-      y = 0   T  gives FALSE
-    the edge of c2, at x = 0, y = 0
+      y = 0   T  gives TRUE
+    the edge of c2, at x = 6, y = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
   `a local __AND__`  138:1  2 buckets: 2 witnessed, 0 impossible
     not read by any condition below (tried at the same values as any input of the same kind, so the answers below may vary with them): y
@@ -577,11 +577,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
                         x = 3, d = 29 February 2024  gives FALSE
                         x = 4, d = 29 February 2024  gives FALSE
                         x = 2000, d = 29 February 2024  gives FALSE
-    the edge of c1, at x = 3
+    the edge of c1, at x = 0
       d = 31 December 1999  F  gives FALSE
-      d = 1 January 2000    T  gives FALSE
-    the edge of c2, at d = 15 January 2025
-      x = 2  T  gives FALSE
+      d = 1 January 2000    T  gives TRUE
+    the edge of c2, at d = 1 January 2000
+      x = 2  T  gives TRUE
       x = 3  F  gives FALSE
 
   15 decisions covered: 54 buckets, 54 witnessed

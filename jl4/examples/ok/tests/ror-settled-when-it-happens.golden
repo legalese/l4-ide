@@ -1,6 +1,19 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+ror-settled-when-it-happens.l4:14:9-83:
+  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 15) falls away, even if it was missed by then:
+  
+    PARTY Alice MAY ship WITHIN 6
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  If it is not, write it so that the duty stays until the permission is used:
+  
+    UNTIL PARTY Alice DOES ship WITHIN 6
+      HENCE ... (what follows the permission now)
+      ... (the other side (line 15))
+  
+  The manual has a recipe for each kind of clause, under "When the Text Says Or".
 ror-settled-when-it-happens.l4:18:1-19:31:
   FULFILLED
   Official record:
@@ -25,6 +38,19 @@ ror-settled-when-it-happens.l4:39:1-40:31:
   FULFILLED
   Official record:
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-settled-when-it-happens.l4:45:9-105:
+  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 46) falls away, even if it was missed by then:
+  
+    PARTY Alice MAY ship WITHIN 6
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  If it is not, write it so that the duty stays until the permission is used:
+  
+    UNTIL PARTY Alice DOES ship WITHIN 6
+      HENCE ... (what follows the permission now)
+      ... (the other side (line 46))
+  
+  The manual has a recipe for each kind of clause, under "When the Text Says Or".
 ror-settled-when-it-happens.l4:49:1-50:31:
   FULFILLED
   Official record:
@@ -33,6 +59,19 @@ ror-settled-when-it-happens.l4:52:1-54:31:
   FULFILLED
   Official record:
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-settled-when-it-happens.l4:59:9-83:
+  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 60) falls away, even if it was missed by then:
+  
+    PARTY Alice MAY ship WITHIN 6
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  If it is not, write it so that the duty stays until the permission is used:
+  
+    UNTIL PARTY Alice DOES ship WITHIN 6
+      HENCE ... (what follows the permission now)
+      ... (the other side (line 60))
+  
+  The manual has a recipe for each kind of clause, under "When the Text Says Or".
 ror-settled-when-it-happens.l4:63:1-65:31:
   FULFILLED
   Official record:
@@ -51,6 +90,19 @@ ror-settled-when-it-happens.l4:88:1-89:28:
   Official record:
     COMMIT `x` IS TRUE   [party=Alice, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
+ror-settled-when-it-happens.l4:95:9-83:
+  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 96) falls away, even if it was missed by then:
+  
+    PARTY Alice MAY ship WITHIN 6
+  
+  If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
+  If it is not, write it so that the duty stays until the permission is used:
+  
+    UNTIL PARTY Alice DOES ship WITHIN 6
+      HENCE ... (what follows the permission now)
+      ... (the other side (line 96))
+  
+  The manual has a recipe for each kind of clause, under "When the Text Says Or".
 ror-settled-when-it-happens.l4:100:1-101:31:
   FULFILLED
   Official record:

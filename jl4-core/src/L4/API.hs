@@ -58,6 +58,7 @@ import L4.EvaluateLazy.Machine (prettyEvalException, prettyRefusal)
 import L4.TracePolicy (lspDefaultPolicy)
 import L4.EvaluateLazy.GraphVizOptions (defaultGraphVizOptions)
 import qualified L4.Viz.Ladder as Ladder
+import L4.Viz.MissingCases (missingCasesFrom)
 import qualified L4.StateGraph.Lens as SGLens
 import L4.FindDefinition (findDefinition)
 import L4.FindReferences (findReferences)
@@ -808,7 +809,7 @@ l4VisualizeByNameOf source uriText version functionName simplify =
             ]
         else
           -- Use the URI from type checking result to ensure substitution lookup works correctly
-          case Ladder.visualizeByName result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
+          case Ladder.visualizeByNameWithCases (missingCasesFrom result.tcdErrors) result.tcdUri uriText version result.tcdModule result.tcdSubstitution simplify functionName of
             Left Ladder.InvalidProgramNoDecidesFound ->
               encodeJson $ Aeson.object
                 [ "error" .= ("Function '" <> functionName <> "' not found or not visualizable" :: Text)

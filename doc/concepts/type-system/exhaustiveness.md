@@ -135,6 +135,7 @@ A `CONSIDER` written by hand with no number or piece of text in its branches, wr
 Adding the listed branches may not be enough: the check follows at most 128 cases still uncovered and gives up without a warning past that, so it can go silent while cases are still missing.
 A `CONSIDER` with a number or text in a branch is told only what its branches without one leave open, and gets no warning when that list is too long as well.
 Both give up without a warning when the analysis grows past its size limit.
+`l4 check --max-memory 2000` allows four times as much of each: see [Very large rules](../../tutorials/getting-started/l4-cli/README.md#very-large-rules).
 
 ### Where the check applies
 
