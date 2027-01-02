@@ -4171,6 +4171,26 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           `shouldBe` ["D-BIGWHOLE"]
       blockingOn "decision_cap" (drgOf "cap MEANS 9223372036854775807\n") `shouldBe` []
 
+    -- L4 works out what an EXACTLY pattern compares with, so a stop there is a
+    -- stop of the rule; an engine compares with null and answers.
+    it "notes a stop inside an EXACTLY pattern, and in a rule that uses it" $ do
+      let hit pat = "GIVEN x IS A NUMBER, y IS A NUMBER\nGIVETH A BOOLEAN\nhit x y MEANS\n  CONSIDER x\n    WHEN EXACTLY "
+                      <> pat <> " THEN TRUE\n    OTHERWISE FALSE\n"
+          uses = "GIVEN x IS A NUMBER, y IS A NUMBER\nGIVETH A STRING\nasks x y MEANS IF hit x (y MINUS 3) THEN \"yes\" ELSE \"no\"\n"
+          on pat el = blockingOn el (drgOf (hit pat <> uses))
+      on "(y MODULO 3)" "decision_hit" `shouldSatisfy` elem "D-PARTIAL"
+      on "(10 DIVIDED BY y)" "decision_hit" `shouldSatisfy` elem "D-PARTIAL"
+      on "(10 DIVIDED BY y)" "decision_asks" `shouldSatisfy` elem "D-PARTIAL"
+      -- what has no stop is a function as before, and has no note
+      let fine = drgOf (hit "(y DIVIDED BY 3)" <> uses)
+      blockingOn "decision_hit" fine <> blockingOn "decision_asks" fine `shouldBe` []
+      map (.bkmName) (drgBkms fine) `shouldBe` ["hit (as a function)"]
+
+    -- The condition of an earlier arm rules the stop out of a later pattern.
+    it "says nothing of a pattern that an earlier arm guards" $ do
+      let src = "GIVEN y IS A NUMBER\nGIVETH A STRING\nfine y MEANS\n  IF y EQUALS 0 THEN \"zero\" ELSE\n    CONSIDER 5\n      WHEN EXACTLY (10 DIVIDED BY y) THEN \"two\"\n      OTHERWISE \"other\"\n"
+      [n.code | n <- (dmnReport (drgOf src)).notes, n.code == "D-PARTIAL"] `shouldBe` []
+
     -- KIE loads a file whose only L4 text is a table's default, answers null
     -- there and goes on, so every rule that uses that one can be wrong too.
     describe "a rule that uses one with no FEEL form" $ do

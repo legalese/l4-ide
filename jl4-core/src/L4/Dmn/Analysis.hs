@@ -21,7 +21,8 @@ module L4.Dmn.Analysis
     -- * DMN-SAFE (§2.4.1, re-exported from "L4.Safety")
   , SafetyInput (..)
   , SafetyIssue (..)
-  , analyzeSafety
+  , PatternExprs (..)
+  , analyzeSafetyWith
     -- * The population filter (§2.5.6, §2.5.7)
   , PopulationInput (..)
   , PopulationVerdict (..)
@@ -49,8 +50,8 @@ import L4.Dmn.IR (DropReason (..))
 import L4.Safety
   ( CallGraph (..), CallSite (..), SafetyInput (..), SafetyIssue (..)
   , Strictness (..), Tier (..)
-  , analyzeSafety, buildCallGraph, decideBodyA, decideNameA, decideParams
-  , decideResolvedA, nonexhaustiveDecides, refuseMessageText, tierOf, universeExpr
+  , PatternExprs (..), analyzeSafetyWith, buildCallGraph, decideBodyA, decideNameA, decideParams
+  , decideResolvedA, nonexhaustiveDecides, patternExprs, refuseMessageText, tierOf, universeExpr
   )
 import L4.Syntax
 import qualified L4.TypeCheck as TC
@@ -337,10 +338,14 @@ stopSites facts = go []
     Consider _ scrut brs -> [e | facts.sfPartial e] <> go known scrut <> branch known brs
      where
       branch _ [] = []
-      branch k (MkBranch _ lhs b : bs) = case lhs of
+      branch k (MkBranch _ lhs b : bs) = inPattern k lhs <> case lhs of
         When _ p | Just v <- patValue p ->
           go ((Equals emptyAnno scrut v, True) : k) b <> branch ((Equals emptyAnno scrut v, False) : k) bs
         _ -> go k b <> branch k bs
+      -- what an EXACTLY pattern compares with is worked out like a condition
+      inPattern k = \case
+        When _ p    -> concatMap (go k) (patternExprs p)
+        Otherwise _ -> []
     App _ f as -> [e | Set.member (getUnique f) facts.sfStopping] <> concatMap (go known) as
     Proj _ x f -> [e | Set.member (getUnique f) facts.sfStopping] <> go known x
     _ -> concatMap (go known) (toListOf (gplate @(Expr Resolved)) e)

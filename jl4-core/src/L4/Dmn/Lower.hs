@@ -4471,7 +4471,9 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
 
   safetyIssues :: Map Unique [A.SafetyIssue]
   safetyIssues =
-    A.analyzeSafety
+    -- An engine works out what an EXACTLY pattern compares with as it does any
+    -- condition, so a stop there is a stop of the rule.
+    A.analyzeSafetyWith A.AlsoInPatterns
       A.MkSafetyInput
         { A.siMissingRanges  =
             opts.dloMissingMatchRanges <> concatMap (.imMissingMatchRanges) opts.dloImportedModules

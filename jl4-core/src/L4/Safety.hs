@@ -50,6 +50,9 @@ module L4.Safety
   , SafetyInput (..)
   , SafetyIssue (..)
   , analyzeSafety
+  , analyzeSafetyWith
+  , PatternExprs (..)
+  , patternExprs
     -- * Shared helpers
   , decideParams
   , nonexhaustiveDecides
@@ -365,7 +368,30 @@ analyzeSafety
   -> CallGraph
   -> [Decide Resolved]
   -> Map Unique [SafetyIssue]   -- ^ a decide absent from the map is certified safe
-analyzeSafety inp cg decides =
+analyzeSafety = analyzeSafetyWith NotInPatterns
+
+-- | Whether the analysis also asks what an @EXACTLY@ pattern compares with,
+-- which can divide, take a @MODULO@ or refuse like any other expression.
+-- "L4.Prove.Engine" and 'analyzeSafety' do not ask it; "L4.Dmn.Lower" does.
+data PatternExprs = NotInPatterns | AlsoInPatterns
+  deriving stock (Eq, Show)
+
+-- | The expressions of a pattern, @EXACTLY@'s, in order.
+patternExprs :: Pattern Resolved -> [Expr Resolved]
+patternExprs = \case
+  PatExpr _ e   -> [e]
+  PatApp _ _ ps -> concatMap patternExprs ps
+  PatCons _ a b -> patternExprs a <> patternExprs b
+  PatVar {}     -> []
+  PatLit {}     -> []
+
+analyzeSafetyWith
+  :: PatternExprs
+  -> SafetyInput
+  -> CallGraph
+  -> [Decide Resolved]
+  -> Map Unique [SafetyIssue]   -- ^ a decide absent from the map is certified safe
+analyzeSafetyWith inPatterns inp cg decides =
   foldl' step Map.empty sccs   -- condensation order: callees before callers
  where
   byUnique = Map.fromList [(getUnique (decideResolvedA d), d) | d <- decides]
@@ -529,6 +555,12 @@ analyzeSafety inp cg decides =
     Consider _ scrut brs ->
       considerIssues s e brs
         <> walkIssues s scrut
+        <> concat
+             [ walkIssues s x
+             | inPatterns == AlsoInPatterns
+             , MkBranch _ (When _ p) _ <- brs
+             , x <- patternExprs p
+             ]
         <> concat [walkIssues LazyPos body | MkBranch _ _ body <- brs]
     Where _ body decls ->
       localGroupIssues e decls <> walkIssues s body <> concatMap (localIssuesOf s) decls

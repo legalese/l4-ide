@@ -3447,6 +3447,7 @@ A comparison of a `MAYBE` asks first whether there is a value, so `D-MAYBE-NULL`
 Three codes are new, each decided by Claude 2027-01-01, pending Meng's review: `D-TODAY` (`Advisory`, on the input), `D-BIGWHOLE` (`Blocking`, for Camunda, on a rule that gives a number and holds a whole number from 2^63 up), and `D-RULEDATE-UNBOUND` on each rule that depends on one left out (`Blocking`).
 A fourth, decided by Claude 2027-01-02, pending Meng's review: `D-USES-NONFEEL` (`Blocking`), on each decision or function that uses, directly or through others, one whose logic holds L4 text, and naming it.
 A function whose FEEL name would begin with `or` or `and` begins with a capital, `Original_price`, because Camunda 8.7.6 refuses a file that calls `original_price(...)` (decided by Claude 2027-01-02, pending Meng's review).
+What an `EXACTLY` pattern compares with is asked like any other expression whether it can stop, so `WHEN EXACTLY (10 DIVIDED BY y)` withdraws the certificate and raises `D-PARTIAL`.
 The notes of a function's table, which the report left out, are in it too.
 See D8 to D11 and D19 of [the page on what is built](../as-built/export-dmn.md).)
 
