@@ -1010,8 +1010,11 @@ handlers evalConfig slots proofs recorder =
           (mLoaded, version) <- runAction "l4/dutyTree" ide $
             (,) <$> Load.load safely nuri <*> FileStore.getVersionedTextDoc p.textDocument
           case mLoaded of
-            Just loaded -> either (Left . Failed) Right <$> DutyTree.dutyTree safely version loaded p
-            Nothing -> pure (Left (NotRead "drawn"))
+            Just loaded -> DutyTree.dutyTree safely version loaded p <&> \case
+              Left (DutyTree.Unread why) -> Left (ForNow why)
+              Left (DutyTree.Refused why) -> Left (Failed why)
+              Right tree -> Right tree
+            Nothing -> pure (Left (ForNow (notRead "drawn")))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.
@@ -1043,6 +1046,10 @@ data AnalysisFailure
     -- ^ the file cannot be read as L4 at all; what was not done
   | Failed Text
     -- ^ the analysis could not run, such as a solver that cannot be used
+  | ForNow Text
+    -- ^ the file may be half typed, and this says nothing of what it will be:
+    -- a view may leave what it showed before. The error's data is
+    -- @{"unread": true}@, which is how the view knows.
 
 -- | How many analyses may run at once (@jl4-lsp --max-analyses@). Each holds
 -- a slot from loading its file to its report; a request that finds none free
@@ -1070,7 +1077,7 @@ withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
 -- encoded, on the thread that sends every message to the client, holding up
 -- all of them, out of reach of a cancel, and holding no slot.
 analysisRequest
-  :: forall p cfg r (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, Aeson.ToJSON r, NFData r, MessageResult m ~ Aeson.Value)
+  :: forall p cfg r (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, Aeson.ToJSON r, NFData r, MessageResult m ~ Aeson.Value, ErrorData m ~ Aeson.Value)
   => AnalysisSlots
   -> (p -> Either Text cfg)
   -> Aeson.Value
@@ -1086,10 +1093,13 @@ analysisRequest slots toConfig params run = case Aeson.fromJSON params of
  where
   failure = \case
     BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
-    NotRead what ->
-      TResponseError (InL LSPErrorCodes_RequestFailed)
-        ("the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again") Nothing
+    NotRead what -> TResponseError (InL LSPErrorCodes_RequestFailed) (notRead what) Nothing
     Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
+    ForNow why -> TResponseError (InL LSPErrorCodes_RequestFailed) why (Just (Aeson.object ["unread" Aeson..= True]))
+
+-- | That a file cannot be read as L4 at all, and what was not done for it.
+notRead :: Text -> Text
+notRead what = "the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again"
 
 noDecisionNamed :: [Text] -> Text
 noDecisionNamed names = "no decision named " <> Text.intercalate ", " names

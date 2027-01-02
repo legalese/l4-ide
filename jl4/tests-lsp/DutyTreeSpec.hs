@@ -4,8 +4,8 @@
 -- the tree is the rule as written, and that the stages are the @#TRACE@.
 module DutyTreeSpec (spec) where
 
-import Data.Aeson (Value (..), object, toJSON, withObject, (.:), (.:?), (.=))
-import Data.Aeson.Types (parseMaybe)
+import Data.Aeson (Value (..), object, parseJSON, toJSON, withObject, (.:), (.:?), (.=))
+import Data.Aeson.Types (parseEither, parseMaybe)
 import Data.Foldable (forM_, toList)
 import Data.Maybe (isJust, listToMaybe, mapMaybe)
 import Data.Text (Text)
@@ -56,7 +56,13 @@ ask :: Server -> Int -> Text -> [(Key.Key, Value)] -> IO (Either Text Value)
 ask server = askOf server "lease"
 
 askOf :: Server -> String -> Int -> Text -> [(Key.Key, Value)] -> IO (Either Text Value)
-askOf server doc n method params = do
+askOf server doc n method params = either (Left . textOf . at ["message"]) Right <$> askWhole server doc n method params
+ where
+  textOf = \case String t -> t; v -> Text.pack (show v)
+
+-- | A request's result, or its whole error.
+askWhole :: Server -> String -> Int -> Text -> [(Key.Key, Value)] -> IO (Either Value Value)
+askWhole server doc n method params = do
   send server (object ["jsonrpc" .= ("2.0" :: Text), "id" .= n, "method" .= method
     , "params" .= object (("textDocument" .= object ["uri" .= docUri server doc]) : params)])
   said <- await server (isJust . parseMaybe answered)
@@ -65,7 +71,7 @@ askOf server doc n method params = do
   answered = withObject "message" \o -> do
     i <- o .: "id"
     if i /= n then fail "another's" else o .:? "error" >>= \case
-      Just e -> Left <$> e .: "message"
+      Just e -> pure (Left e)
       Nothing -> Right <$> o .: "result"
 
 -- | What is under a path of keys and places; 'Null' where there is nothing.
@@ -178,6 +184,25 @@ spec = describe "l4/dutyTree" do
     withServer \server -> do
       open server "lease" 1 lease
       ask server 2 "l4/dutyTree" ["rule" .= ("`the loan`" :: Text)] >>= (`shouldSatisfy` either (Text.isInfixOf "no longer has this rule") (const False))
+
+  -- While somebody types, the file often cannot be read: a view then leaves the
+  -- tree it has. A contract that is refused now must not stay drawn as it was.
+  it "says in the error's data that the file could not be read for now, and never with a refusal" do
+    withServer \server -> do
+      let sale = ["rule" .= ("`the sale`" :: Text)]
+          contract ls = Text.unlines (parties <> theSale ls)
+          failed doc text = do
+            open server doc 1 text
+            askWhole server doc 2 "l4/dutyTree" sale >>= \case
+              Left e -> pure (at ["message"] e, at ["data"] e)
+              Right _ -> fail (doc <> ": a tree")
+          forNow = object ["unread" .= True]
+          says part (message, more) = more == forNow && either (const False) (Text.isInfixOf part) (parseEither parseJSON message)
+      failed "unreadable" (contract ["PARTY Buyer MUST pay amount WITHIN ("]) >>= (`shouldSatisfy` says "cannot be read as L4")
+      failed "gone" (Text.unlines parties) >>= (`shouldSatisfy` says "no longer has this rule")
+      failed "wrong" (contract ["PARTY Buyer MUST pay nonsense WITHIN \"five\""]) >>= (`shouldBe` forNow) . snd
+      failed "refused" (contract ["EXPIRES AFTER 30", "  PARTY Buyer MUST pay amount WITHIN 5"])
+        >>= (`shouldBe` (String "The duty tree does not show this contract yet: it uses EXPIRES (line 9).", Null))
 
   -- The lens counts every #TRACE of the file, and so does the answer: one with
   -- an error used to be left out of the count, and the next one shown for it.

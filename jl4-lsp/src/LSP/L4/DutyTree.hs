@@ -21,6 +21,7 @@ module LSP.L4.DutyTree
   , dutyTree
     -- * What it answers
   , DutyTree (..)
+  , NotDrawn (..)
   , Clock (..)
   , Node (..)
   , Lane (..)
@@ -1152,16 +1153,22 @@ stagesOf program rig0 docEnv index tr = do
 -- Together
 ----------------------------------------------------------------------------
 
--- | The duty tree a request asks for. 'Left' when the file no longer has the
--- rule, or the @#TRACE@, or it has an error; and when the contract has a form
--- that the tree does not show, with the sentence that says which.
-dutyTree :: EvalConfig -> VersionedTextDocumentIdentifier -> Loaded -> DutyTreeParams -> IO (Either Text DutyTree)
+-- | Why there is no tree, in a sentence.
+data NotDrawn
+  = Unread Text
+    -- ^ the file no longer has the rule, or the @#TRACE@, or it has an error
+    -- there: it may be half typed, and nothing is said of the contract
+  | Refused Text
+    -- ^ the contract has a form that the tree does not show, and which
+
+-- | The duty tree a request asks for.
+dutyTree :: EvalConfig -> VersionedTextDocumentIdentifier -> Loaded -> DutyTreeParams -> IO (Either NotDrawn DutyTree)
 dutyTree evalConfig version loaded params = case (named, asked) of
   (Just r, _) -> answer (Just r) (tracesOfRule r)
   (Nothing, Just t) | isNothing params.rule -> case ruleOf (snd t) of
     Just r -> answer (Just r) (tracesOfRule r)
     Nothing -> answer Nothing [t]
-  _ -> pure (Left (fromMaybe "the file no longer has this rule" broken))
+  _ -> pure (Left (Unread (fromMaybe "the file no longer has this rule" broken)))
  where
   tc = loaded.checked
   program = rulesRead version tc
@@ -1196,7 +1203,7 @@ dutyTree evalConfig version loaded params = case (named, asked) of
   tracesOfRule r = [ t | t@(_, tr) <- numbered, fmap uniqueOf (ruleOf tr) == Just (uniqueOf r) ]
 
   answer mrule own = case unshownInRule program.reach mrule (snd <$> chosen) <|> (unshownInTrace program.reach . snd =<< chosen) of
-    Just sentence -> pure (Left sentence)
+    Just sentence -> pure (Left (Refused sentence))
     Nothing -> Right <$> drawn mrule own chosen
    where
     chosen = find ((== params.trace) . Just . fst) own
