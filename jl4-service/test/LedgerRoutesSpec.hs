@@ -553,7 +553,7 @@ lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#16
 
   it "lists the missed deadlines that went in before the store failed, and the same event goes in after them" do
     refusing <- newIORef True
-    let failingOn o = MkOpenedStore {store = failing o.store, backend = o.backend, nonDurable = o.nonDurable, instancesOf = o.instancesOf, close = o.close}
+    let failingOn o = MkOpenedStore {store = failing o.store, backend = o.backend, nonDurable = o.nonDurable, instancesOf = o.instancesOf, close = o.close, inHand = o.inHand}
         failing st = MkLedgerStore {readRows = st.readRows, appendRow = \ k n row -> readIORef refusing >>= \ case
           True | ActEvent _ _ <- row.event -> throwIO (LedgerStoreError "the disk is full")
           _ -> st.appendRow k n row}
@@ -596,7 +596,6 @@ lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#16
         tries `shouldSatisfy` (> 1)
         (listed, seqNo, countsAt) `shouldBe` (map Just [2 .. second], Just (second + 1), Just (Aeson.Number (fromIntegral second)))
 
-  -- at the 8th try, and the next at the 3rd, on a 4-core Linux machine, 2027-01-02
   it "goes on from where a limit stopped it: 59 missed deadlines in a file of 262 lines, under 2048 MB" do
     untilKept 2048 25 60 >>= (`through` 60)
 
@@ -676,6 +675,27 @@ limitSpec dinner = describe "the ledger's own allocation limit" do
         -- position is stopped by the same limit
         (codeP, _) <- position s "dinner" "evening"
         codeP `shouldSatisfy` (`elem` [404, 503])
+
+  -- under 4 MB not even the rows are replayed, so there is no missed deadline
+  -- to write, and another try would get no further
+  it "says that another try is of no use where not even one missed deadline fits, and takes the event once the limit is raised" do
+    withStoreDir "ledger-routes-no-room" \ dir -> do
+      clk <- newIORef 0
+      let rent = Map.fromList [("rent.l4", Text.unlines
+            [ "IMPORT prelude", "", "DECLARE Person IS ONE OF Ann, Bob", "DECLARE Act IS ONE OF pay, leave", ""
+            , "GIVETH A DEONTIC Person Act", "`rent` MEANS", "    PARTY Ann MUST pay WITHIN 1", "    HENCE `rent`", "    LEST `rent`" ])]
+          under mb = withServiceArgs ["--ledger-max-eval-memory-mb", show (mb :: Int)] dir clk [("rent", rent)]
+          post s path = request s "POST" ("/deployments/rent/instances" <> path) . Just . Aeson.object
+          leave s = at s 5 (post s "/i/events" ["party" Aeson..= ("Bob" :: Text), "action" Aeson..= ("leave" :: Text), "idempotencyKey" Aeson..= ("k" :: Text)])
+      under 8192 \ s -> fst <$> at s 0 (post s "" ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`rent`" :: Text)]) `shouldReturn` 201
+      under 4 \ s -> do
+        (code, r) <- leave s
+        (code, field "applied" r, field "retry" r, tickRows r) `shouldBe` (503, Just (Aeson.Bool False), Nothing, [])
+        str "because" r `shouldSatisfy` maybe False ("nothing was written. Another try gets no further under this limit" `Text.isInfixOf`)
+      -- the first tick is the second row, so the try before had written none
+      under 8192 \ s -> do
+        (code, r) <- leave s
+        (code, map fst (tickRows r), int "seq" r) `shouldBe` (200, map Just [2 .. 5], Just 6)
 
 -- | POST /deployments with this id and these files, as a zip.
 upload :: Service -> Text -> Map FilePath Text -> IO (Int, Aeson.Value)

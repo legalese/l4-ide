@@ -27,11 +27,15 @@
 --   app-wide limiter's own 503 is (D-O10), and a retry with the same
 --   idempotency key is always safe. A missed deadline may have been written
 --   all the same, as a tick row: where the request lost a race, where the
---   store failed between the ticks and the act, and where a limit stopped a
---   request that had more of them to write than it works out at once. The
+--   store failed between the ticks and the act, and where a limit stopped
+--   the request, which then writes those it had worked out. So each try that
+--   a limit stops leaves a row more, or its reply says that one alone does
+--   not fit, and has no @retry@. The
 --   reply lists them under @ticks@, as an applied one lists its own, and the
---   retry goes on from them. Only a service that stops in between lists
---   nothing.
+--   retry goes on from them, which can change two answers: a strict proposal
+--   is then a conflict, and an act that writes to the official record may
+--   count at the last of them and not at the clock. The reply says so in
+--   @retry@. Only a service that stops in between lists nothing.
 -- * __Said, and easy to miss__: a report that counts later than the time
 --   claimed for it, because another row was already there. It is applied
 --   like any other, and the reply's @late@, and the position's, say how the
@@ -92,7 +96,8 @@ import qualified Data.Aeson.Types as Aeson
 import Data.ByteString (ByteString)
 import Data.Char (isAlphaNum)
 import Data.Either (isRight)
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.Foldable (for_)
+import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sort)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -348,18 +353,22 @@ ledgerDeployment deployIdText version sources = do
 
 -- | The ledger over an opened store.
 ledgerOf :: LedgerService -> OpenedStore -> Ledger
-ledgerOf ldg o = ledgerOver ldg o.store
+ledgerOf ldg o = ledgerTelling o.inHand ldg o.store
 
 -- | The ledger over any store: the service's clock, configuration and
 -- limits with these rows. The MCP tool's preview runs it over a scratch
 -- copy of an instance's rows ("Ledger.Mcp").
 ledgerOver :: LedgerService -> LedgerStore -> Ledger
-ledgerOver ldg st = MkLedger
+ledgerOver = ledgerTelling (const (pure ()))
+
+ledgerTelling :: (Maybe InHand -> IO ()) -> LedgerService -> LedgerStore -> Ledger
+ledgerTelling inHand ldg st = MkLedger
   { store = st
   , clock = ldg.clock
   , evalConfig = ldg.evalConfig
   , timeBound = ldg.timeoutSec * 1_000_000
   , retryCap = ldg.retryCap
+  , inHand
   }
 
 -- | Open the store (outside the limits: opening is not evaluating), take a
@@ -391,9 +400,10 @@ runReply ldg act markOf = liftIO do
     Left why -> pure (MkLedgerReply 503 (notApplied why))
     Right o -> do
       ticked <- newIORef []
+      hand <- newIORef Nothing
       let watched = MkOpenedStore
             { store = noting ticked o.store, backend = o.backend, nonDurable = o.nonDurable
-            , instancesOf = o.instancesOf, close = o.close }
+            , instancesOf = o.instancesOf, close = o.close, inHand = writeIORef hand }
           -- a reply that stands in for the one the request was making
           stopped b = (\ ts -> b `withTicks` reverse ts) <$> readIORef ticked
       slot <- withLedgerSlot ldg do
@@ -401,15 +411,29 @@ runReply ldg act markOf = liftIO do
         case first' of
           Right ((code, b, Just q), _) -> (\ mark -> Right (code, withField b ("late" .= mark))) <$> markOf q
           Right ((code, b, Nothing), _) -> pure (Right (code, b))
-          Left (hit, _) -> pure (Left hit)
+          -- what was worked out is written, outside the limits, so that the
+          -- next try has less to do; where there was nothing, none is of use
+          Left (hit, _) -> do
+            held <- readIORef hand
+            _ <- trySync (for_ held (writeInHand watched.store))
+            wrote <- readIORef ticked
+            pure (Left (hit, null wrote && maybe False (null . (.ticksDue)) held))
       withStore o <$> case slot of
         Nothing -> pure (MkLedgerReply 503 (notApplied ("all " <> showT ldg.slotCount <> " of the ledger's evaluation slots are taken; ask again")))
-        Just (Left hit) -> MkLedgerReply 503 <$> stopped (notApplied (limitText ldg hit) `withField` ("retry" .= retryText))
+        Just (Left (hit, True)) -> pure (MkLedgerReply 503 (notApplied (limitText ldg hit <> noRoomText hit)))
+        Just (Left (hit, False)) -> MkLedgerReply 503 <$> stopped (notApplied (limitText ldg hit) `withField` ("retry" .= retryText))
         Just (Right (code, b)) -> pure (MkLedgerReply code b)
   where
     forced (r, q) = (r.status, r.body, q)
+    noRoomText :: LimitHit -> Text
+    noRoomText hit = " before it had worked out the event, or even one of the deadlines missed before it, so nothing was written. Another try gets no further under this limit, unless the service has just started, because its first requests also check the libraries that the contract uses"
+      -- the clock on the wall counts the work of others too
+      <> (case hit of
+            AllocationLimitHit -> ""
+            TimeLimitHit -> ", or was busy with other work")
+      <> "; whoever runs the service can raise the limit"
     retryText :: Text
-    retryText = "send it again with the same idempotency key: if the limit fell after the row was written, that reads it back; if before, it begins again, after any missed deadlines listed under ticks"
+    retryText = "send it again with the same idempotency key: if the limit fell after the row was written, that reads it back; if before, it begins again, after any missed deadlines listed under ticks. Where there are some, read the position first: a strict proposal can then be a conflict, and has to be decided again against the new head; and an act that leads to a COMMIT can count at the last of them and not now, which can change who is in breach"
     withTicks b = \ case
       [] -> b
       ts -> b `withField` ("ticks" .= map rowJson ts)

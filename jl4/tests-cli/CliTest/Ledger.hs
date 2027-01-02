@@ -108,7 +108,7 @@ twoOracles bin fixture steps final = do
   st <- newMemoryStore
   clockRef <- newIORef 64800
   cfg <- resolveEvalConfig Nothing apiDefaultPolicy
-  let l = MkLedger {store = st, clock = readIORef clockRef, evalConfig = cfg, timeBound = 120000000, retryCap = 8}
+  let l = MkLedger {store = st, clock = readIORef clockRef, evalConfig = cfg, timeBound = 120000000, retryCap = 8, inHand = const (pure ())}
       inst = MkInstance dep "history"
   created <- createInstance l inst "`the arrangement`"
   expectAppended created

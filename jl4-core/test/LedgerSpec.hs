@@ -16,6 +16,7 @@ module LedgerSpec (spec) where
 
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
+import Control.Exception (catch, finally)
 import Control.Monad (forM, forM_, when)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -24,6 +25,8 @@ import Data.Ratio ((%))
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import GHC.Conc (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import GHC.IO.Exception (AllocationLimitExceeded (..))
 import System.Directory (doesFileExist, getCurrentDirectory)
 import System.FilePath (takeDirectory, (</>))
 import Test.Hspec
@@ -35,7 +38,7 @@ import Test.QuickCheck.Random (mkQCGen)
 
 import Data.Either (isRight)
 import qualified Data.List as List
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isNothing, listToMaybe)
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
@@ -133,7 +136,7 @@ newEnv = do
   ref <- newIORef 0
   cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
   pure MkEnv
-    { ledgerOf = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8}
+    { ledgerOf = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8, inHand = const (pure ())}
     , clockRef = ref
     }
 
@@ -903,7 +906,7 @@ reportSpec deps = describe "an act reported after it was done (legalese/l4-ide#1
 -- | More missed deadlines than are worked out before some are written: one
 -- falls due in every second, and nobody meets any.
 manyDueSpec :: Deps -> Spec
-manyDueSpec deps = describe "an act with more missed deadlines before it than are worked out at once" do
+manyDueSpec deps = describe "an act with many missed deadlines before it" do
   let begin contract = do
         env <- newEnv
         let inst = MkInstance (deps.small contract) "i"
@@ -914,10 +917,10 @@ manyDueSpec deps = describe "an act with more missed deadlines before it than ar
       -- the ticks at 2, 3 and so on, and then the act
       upToAct lastTick = [ fromIntegral t | t <- [2 .. lastTick :: Int] ]
 
-  it "writes them all and then the act, and lists them all: no portion counts as a lost race" do
+  it "writes them all and then the act, and lists them all" do
     (env, inst) <- begin "`every second`"
     let patient = env.ledgerOf
-        hurried = MkLedger {store = patient.store, clock = patient.clock, evalConfig = patient.evalConfig, timeBound = patient.timeBound, retryCap = 0}
+        hurried = MkLedger {store = patient.store, clock = patient.clock, evalConfig = patient.evalConfig, timeBound = patient.timeBound, retryCap = 0, inHand = patient.inHand}
     r <- send env hurried inst 31 (bob (30, 31)) >>= appended
     (map (.at) r.ticks, r.row.seqNo, r.row.at) `shouldBe` (upToAct 30, 31, 30)
     rows <- rowsOf env inst
@@ -941,7 +944,7 @@ manyDueSpec deps = describe "an act with more missed deadlines before it than ar
     -- a row that came after the head it names
     _ <- send env env.ledgerOf inst 0 (report "0" (MkReport 0 0 "Cat" "leave")) >>= appended
     none (against 1 True (bob (31, 31))) `shouldReturn` ("conflict", 0, 2)
-    -- and its own ticks, a portion or more of them, are no conflict
+    -- and its own ticks are no conflict
     r <- send env env.ledgerOf inst 31 (against 2 True (bob (31, 31))) >>= appended
     (length r.ticks, r.row.at) `shouldBe` (30, 31)
 
@@ -951,7 +954,7 @@ manyDueSpec deps = describe "an act with more missed deadlines before it than ar
     left <- newIORef (11 :: Int)
     let whole = env.ledgerOf
         -- a store that fails after some more rows, as a limit would stop it
-        failing = MkLedger {store = MkLedgerStore {readRows = whole.store.readRows, appendRow = stopping}, clock = whole.clock, evalConfig = whole.evalConfig, timeBound = whole.timeBound, retryCap = whole.retryCap}
+        failing = MkLedger {store = MkLedgerStore {readRows = whole.store.readRows, appendRow = stopping}, clock = whole.clock, evalConfig = whole.evalConfig, timeBound = whole.timeBound, retryCap = whole.retryCap, inHand = whole.inHand}
         stopping k n r = readIORef left >>= \ case
           0 -> ioError (userError "stopped")
           m -> writeIORef left (m - 1) >> whole.store.appendRow k n r
@@ -968,15 +971,174 @@ manyDueSpec deps = describe "an act with more missed deadlines before it than ar
     (env, inst) <- begin "`every second`"
     let l = env.ledgerOf
         -- each reading of the clock is 5 later than the last
-        moving = MkLedger {store = l.store, clock = atomicModifyIORef' env.clockRef (\ t -> (t + 5, t)), evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap}
+        moving = MkLedger {store = l.store, clock = atomicModifyIORef' env.clockRef (\ t -> (t + 5, t)), evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = l.inHand}
     r <- send env moving inst 31 (bob (31, 31)) >>= appended
     (r.row.at, r.row.txTime, length r.ticks) `shouldBe` (31, 31, 30)
 
-  it "keeps to the clock for an act that writes to the official record at the time claimed, also when the first portion of ticks has passed that time" do
+  it "keeps to the clock for an act that writes to the official record at the time claimed, also with many ticks past that time" do
     (env, inst) <- begin "`every second with a record`"
     r <- send env env.ledgerOf inst 31 (report "k" (MkReport 2 31 "Bob" "pay 10")) >>= appended
     (r.row.at, map (.at) r.ticks) `shouldBe` (31, upToAct 31)
     markOf env inst `shouldReturn` ([], Nothing)
+
+  -- the deadline at 2 is missed before 2.5, and its tick is at 2.5 for an act
+  -- that counts there, and at 3 for one that counts later
+  it "writes the same ticks for an act that writes to the official record, whatever time is claimed for it" do
+    forM_ [(5 / 2, 5), (5 / 2, 31), (2, 5), (3, 31)] \ (done'', told'') -> do
+      (env, inst) <- begin "`every second with a record`"
+      r <- atClock env told'' (appendIf env.ledgerOf inst (report "k" (MkReport done'' told'' "Bob" "pay 10"))) >>= appended
+      (done'', r.row.at, map (.at) r.ticks) `shouldBe` (done'', told'', upToAct (truncate told''))
+
+  -- what jl4-service allows a request by default, and a contract whose file is
+  -- about a thousand lines. Worked out twice, the deadlines before the time
+  -- claimed took all of it, at every try
+  it "takes an act that writes to the official record and is reported late, in a long file, under the memory limit that is the service's default" do
+    env <- newEnv
+    let inst = MkInstance longFile "i"
+    _ <- atClock env 0 (createInstance env.ledgerOf inst "`rent and a receipt`") >>= appended
+    (stopped, r) <- sentUntilAnswered env inst 10 (MkReport 5 10 "Bob" "give")
+    stopped `shouldSatisfy` all (> 0)
+    (r.row.at, r.row.verdict) `shouldBe` (10, VAdvancing)
+    map (.at) <$> rowsOf env inst `shouldReturn` 0 : upToAct 10 <> [10]
+
+  -- and a contract with a long history, which has no room for all of them at
+  -- once: nothing was written, at every try
+  it "takes an act after a thousand rows with twenty more deadlines missed, under the same limit, and every try that it stops writes at least one of them" do
+    (env, inst) <- begin "`every second`"
+    forM_ [2 .. 1001] \ n ->
+      env.ledgerOf.store.appendRow (instanceKey inst) n MkRow
+        { seqNo = n, event = TickEvent, at = fromIntegral n, txTime = 1001, verdict = VAdvancing, decidedAgainst = Nothing
+        , idempotencyKey = Nothing, ruleVersion = "v1", claimedAt = Nothing } `shouldReturn` Right ()
+    (stopped, r) <- sentUntilAnswered env inst 10 (MkReport 1021 1022 "Bob" "leave")
+    stopped `shouldSatisfy` (\ xs -> not (null xs) && all (> 0) xs)
+    (r.row.seqNo, r.row.at, r.row.verdict) `shouldBe` (1022, 1021, VPassedOver "not this party's to do")
+    map (.at) . drop 1001 <$> rowsOf env inst `shouldReturn` map fromIntegral ([1002 .. 1021] <> [1021 :: Int])
+
+  it "says so, and writes nothing, where not even one missed deadline fits in the limit" do
+    (env, inst) <- begin "`every second`"
+    (either Just (const Nothing) <$> sent env inst 1 (MkReport 30 31 "Bob" "leave")) `shouldReturn` Just True
+    length <$> rowsOf env inst `shouldReturn` 1
+
+  it "does not say that another try gets no further once it has lost a race" do
+    (env, inst) <- begin "`every second`"
+    told <- newIORef []
+    raced <- newIORef False
+    let l = env.ledgerOf
+        -- somebody else's act goes in just before the first row does
+        appendRow k n r = do
+          late <- atomicModifyIORef' raced (True,)
+          when (not late) do
+            _ <- send env l inst 5 (report "o" (MkReport 1 5 "Cat" "leave")) >>= appended
+            writeIORef told []
+          l.store.appendRow k n r
+        racing = MkLedger {store = MkLedgerStore {readRows = l.store.readRows, appendRow}, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = \ h -> atomicModifyIORef' told \ hs -> (h : hs, ())}
+    _ <- send env racing inst 5 (report "k" (MkReport 5 5 "Bob" "leave")) >>= appended
+    -- a limit that falls in the first replay after the race finds this
+    (listToMaybe . reverse <$> readIORef told) `shouldReturn` Just Nothing
+
+  it "writes none of what it had in hand where another request was first" do
+    (env, inst) <- begin "`every second`"
+    hand <- newIORef Nothing
+    let l = env.ledgerOf
+        broken = MkLedger {store = MkLedgerStore {readRows = l.store.readRows, appendRow = \ _ _ _ -> ioError (userError "stopped")}, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = writeIORef hand}
+    atClock env 5 (appendIf broken inst (report "k" (MkReport 5 5 "Bob" "leave"))) `shouldThrow` anyIOException
+    held <- readIORef hand
+    maybe [] (map (.at) . (.ticksDue)) held `shouldBe` upToAct 5
+    -- an act of the first second, which has none of them before it
+    _ <- send env l inst 5 (report "o" (MkReport 1 5 "Cat" "leave")) >>= appended
+    rows <- rowsOf env inst
+    mapM (writeInHand l.store) held `shouldReturn` Just []
+    rowsOf env inst `shouldReturn` rows
+
+  modifyMaxSuccess (const 25) $ prop "sent again until it is answered, leaves a row more at every try that a limit stops, and ends with the rows that no limit gives" $
+    forAll ((,,) <$> chooseInt (1, 24) <*> choose (10 :: Double, 400) <*> elements [(c, a) | c <- ["`every second`", "`every second with a record`"], a <- ["leave", "buy"]]) \ (due, megabytes, (contract, a)) -> ioProperty do
+      let act = MkReport (fromIntegral due + 1 / 2) (fromIntegral due + 3) "Cat" a
+      (env, inst) <- begin contract
+      (env', inst') <- begin contract
+      whole <- atClock env' act.told (appendIf env'.ledgerOf inst' (report "k" act)) >>= appended
+      wanted <- summary <$> rowsOf env' inst'
+      let go stopped = do
+            had <- length <$> rowsOf env inst
+            answer <- sentUnder (round (megabytes * 1024 * 1024)) env inst act
+            rows <- rowsOf env inst
+            case answer of
+              Right r -> pure $ label (if stopped == (0 :: Int) then "answered at once" else "answered later")
+                $ counterexample (show stopped) (stopped <= due) .&&. summary rows === wanted .&&. (r.row.at, r.row.verdict) === (whole.row.at, whole.row.verdict)
+              Left True -> pure (label "not one fits" (counterexample "a try that said so wrote" (length rows === had)))
+              Left False | length rows > had -> go (stopped + 1)
+                         | otherwise -> pure (counterexample ("a try that was stopped left nothing: " <> show had) False)
+      go 0
+  where
+    sent env inst mb = sentUnder (mb * 1024 * 1024) env inst
+    -- the act, sent again with the same key until it is answered, each time
+    -- under the limit: how many rows each try that was stopped left behind,
+    -- and the answer
+    sentUntilAnswered :: HasCallStack => Env -> Instance -> Int -> Report -> IO ([Int], Result)
+    sentUntilAnswered env inst tries act = go tries []
+      where
+        go :: HasCallStack => Int -> [Int] -> IO ([Int], Result)
+        go 0 stopped = fail ("no answer, and the tries left this many rows: " <> show (reverse stopped))
+        go n stopped = do
+          had <- length <$> rowsOf env inst
+          sent env inst 8192 act >>= \ case
+            Right r -> (reverse stopped,) <$> appended r
+            Left _ -> do
+              now <- length <$> rowsOf env inst
+              go (n - 1) (now - had : stopped)
+
+-- | Send it under this limit in bytes, which is set as jl4-service sets it for
+-- a request to the ledger, on the thread that does the work; and where it falls,
+-- write what was in hand, as the service does. 'Left' then, and whether there
+-- was nothing in hand.
+sentUnder :: Int -> Env -> Instance -> Report -> IO (Either Bool Result)
+sentUnder limit env inst act = do
+  hand <- newIORef Nothing
+  let l = env.ledgerOf
+      listened = MkLedger {store = l.store, clock = l.clock, evalConfig = l.evalConfig, timeBound = l.timeBound, retryCap = l.retryCap, inHand = writeIORef hand}
+  answer <- atClock env act.told $
+    (setAllocationCounter (fromIntegral limit) *> enableAllocationLimit *> (Just <$> appendIf listened inst (report "k" act)))
+      `catch` (\ AllocationLimitExceeded -> pure Nothing)
+      `finally` disableAllocationLimit
+  held <- readIORef hand
+  when (isNothing answer) (mapM_ (writeInHand l.store) held)
+  pure (maybe (Left (maybe False (null . (.ticksDue)) held)) Right answer)
+
+-- | Rent that falls due in every second, and beside it a notice that is
+-- written to the official record, in a file of about a thousand lines.
+longFile :: Deployment
+longFile = MkDeployment
+  { deploymentId = "long-file", deploymentVersion = "v1", deploymentImports = [], versionedCells = []
+  , deploymentSource = Text.unlines (top <> concatMap rule [1 .. 110 :: Int]) }
+  where
+    top =
+      [ "IMPORT prelude"
+      , "DECLARE Person IS ONE OF Ann, Bob"
+      , "DECLARE Act IS ONE OF rent, give"
+      , ""
+      , "GIVETH A DEONTIC Person Act"
+      , "`rent every second` MEANS"
+      , "    PARTY Ann MUST rent WITHIN 1"
+      , "    HENCE `rent every second`"
+      , "    LEST `rent every second`"
+      , ""
+      , "GIVETH A DEONTIC Person Act"
+      , "`rent and a receipt` MEANS"
+      , "    `rent every second`"
+      , "    RAND (PARTY Bob MUST give WITHIN 100000"
+      , "          HENCE COMMIT `notice given` IS TRUE"
+      , "                HENCE FULFILLED)"
+      , "" ]
+    rule n =
+      [ "GIVEN `the sum " <> i <> "` IS A NUMBER"
+      , "      `the rate " <> i <> "` IS A NUMBER"
+      , "      `it applies " <> i <> "` IS A BOOLEAN"
+      , "GIVETH A NUMBER"
+      , "`charge number " <> i <> "` MEANS"
+      , "    IF `it applies " <> i <> "` AND `the sum " <> i <> "` > " <> i
+      , "    THEN `the sum " <> i <> "` TIMES `the rate " <> i <> "` PLUS " <> i
+      , "    ELSE `the sum " <> i <> "` MINUS `the rate " <> i <> "`"
+      , "" ]
+      where i = Text.pack (show n)
 
 -- | What 'lateMark' says of the history that did not happen: each thing that
 -- a proof of its sentence would need, as a small contract.

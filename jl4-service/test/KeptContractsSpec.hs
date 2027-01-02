@@ -368,5 +368,5 @@ withListed lists act = withStoreDir "kept-meanwhile" \ dir -> do
           ls               -> (ls, concat ls)
     modifyMVar_ ldg.opened \ _ -> pure (Just MkOpenedStore
       { store = MkLedgerStore {readRows = \ _ -> pure [], appendRow = \ _ _ _ -> fail "nothing is appended here"}
-      , backend = "script", nonDurable = Nothing, instancesOf = const next, close = pure () })
+      , backend = "script", nonDurable = Nothing, instancesOf = const next, close = pure (), inHand = const (pure ()) })
     serving env (act dir)

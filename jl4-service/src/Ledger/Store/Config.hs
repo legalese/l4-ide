@@ -35,6 +35,7 @@ import qualified Data.Text as Text
 import System.FilePath ((</>))
 
 import L4.Ledger.Row (InstanceKey (..))
+import L4.Ledger.Append (InHand)
 import L4.Ledger.Store (LedgerStore (..), newMemoryStore)
 import Ledger.Store.Postgres (openPostgresStore, postgresBuilt)
 import Ledger.Store.Sqlite (ledgerFileName, openSqliteLedger)
@@ -111,6 +112,9 @@ data OpenedStore = MkOpenedStore
     -- third operation of the store: an append never asks it. The service
     -- asks it before deleting or overwriting a deployment (R-O5)
   , close       :: !(IO ())
+  , inHand      :: !(Maybe InHand -> IO ())
+    -- ^ told what an append has worked out and not written ('L4.Ledger.Append.inHand'):
+    -- nothing listens to an opened store's own; each request puts in one that does
   }
 
 -- | The sentence the in-memory store's replies carry.
@@ -121,10 +125,10 @@ openLedgerStore :: ResolvedStore -> IO (Either Text OpenedStore)
 openLedgerStore = \ case
   SqliteAt dir -> do
     (s, names, close') <- openSqliteLedger dir
-    pure (Right MkOpenedStore {store = s, backend = "sqlite", nonDurable = Nothing, instancesOf = names, close = close'})
+    pure (Right MkOpenedStore {store = s, backend = "sqlite", nonDurable = Nothing, instancesOf = names, close = close', inHand = const (pure ())})
   PostgresAt url -> openPostgresStore url >>= \ case
     Left why -> pure (Left why)
-    Right (s, names, close') -> pure (Right MkOpenedStore {store = s, backend = "postgres", nonDurable = Nothing, instancesOf = names, close = close'})
+    Right (s, names, close') -> pure (Right MkOpenedStore {store = s, backend = "postgres", nonDurable = Nothing, instancesOf = names, close = close', inHand = const (pure ())})
   MemoryForTests -> do
     s <- newMemoryStore
     -- the in-memory store cannot list what it holds, so the keys it has
@@ -137,4 +141,4 @@ openLedgerStore = \ case
               Left current -> pure (Left current)
           }
         names d = (\ ks -> [ k.instanceName | k <- Set.toAscList ks, k.deployment == d ]) <$> readIORef held
-    pure (Right MkOpenedStore {store = s', backend = "memory", nonDurable = Just nonDurableWarning, instancesOf = names, close = pure ()})
+    pure (Right MkOpenedStore {store = s', backend = "memory", nonDurable = Just nonDurableWarning, instancesOf = names, close = pure (), inHand = const (pure ())})

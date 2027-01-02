@@ -388,11 +388,13 @@ The text above each ruling is the proposal as it stood when marked, re-skinned a
 
 - On this branch WPO0 to WPO6 are built, with the companion's WP0 to WP6 beside them, and no line of the rest of it describes the tree in the present tense except §1.
 - A `Refused`, `Conflict` or `Unknown` reply writes nothing, except where its call lost a race after it had written ticks (as built since 2027-01-02, legalese/l4-ide#1631).
-  `appendIf` works out the due ticks in hand (`dueRows` in `jl4-core/src/L4/Ledger/Append.hs`) and appends them just before the act's own row.
+  `appendIf` works out the due ticks in hand (`missedBefore` in `jl4-core/src/L4/Ledger/Append.hs`) and appends them just before the act's own row.
   A call that has appended some and then loses the race for the next row starts again from the read; those ticks are rows by then, and the reply lists them under `ticks`, whatever it comes to.
   The ticks and the act are separate appends, so ticks also stay without their act where the store fails or the process ends between them.
-  At most 8 are in hand at once (`ticksInHand`): where more are due, the act is first tried after one tick at its time, and refused there if it has to be; then the 8 are appended and the step begins again from the read.
-  So a limit that stops a request half-way leaves ticks behind, and the next request goes on from them; a 503 for a limit or a failing store lists those its request wrote.
+  A limit that stops the call from outside would lose them, and a contract with enough missed deadlines would stop at the same place at every try; so the call says what it has in hand (`inHand`), and the service writes that once the limit has fallen (`writeInHand`).
+  While a missed deadline is still to be written, each request that a limit stops therefore leaves at least one row more than there was, and lists what it wrote under `ticks`, or its reply says that not even one fits, and has no `retry`.
+  Once none is, or after a lost race, a stopped request may have written nothing, and its reply has `retry`.
+  The next request does not know that the last one had found the act to count at the clock because it writes to the official record, so the act can then count at the last of those ticks; the reply's `retry` says to read the position first.
   A strict proposal is held to the rows that were there when it was read, so the ticks that go in with it are no conflict.
   Before, every due tick was appended before the act was looked at, and a refusal left them behind.
   Tested: a refusal over HTTP and in the library, the MCP preview of a refused act, a strict proposal with a due tick of its own, an `unknown` past a deadline, and a call that lost a race to append and ran again.

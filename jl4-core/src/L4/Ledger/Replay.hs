@@ -32,6 +32,7 @@ module L4.Ledger.Replay
   , Replayed (..)
   , EventOutcome (..)
   , replay
+  , replayUnlessDue
   , replayOpening
   , positionAt
   , standingAt
@@ -174,7 +175,17 @@ data Checked = MkChecked
 -- evaluator did with it; see the module header. The whole of it runs under
 -- the time bound (microseconds), and past it is 'Undecided'.
 replay :: EvalConfig -> Int -> Deployment -> [Row] -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
-replay cfg bound dep rows mextra = replayChecked (checkWith saysItsDay cfg dep (map rowEventAt rows) mextra) bound mextra
+replay cfg bound dep rows mextra = replayChecked (const True) (checkTried cfg dep rows mextra) bound mextra
+
+-- | 'replay' with an event, unless a deadline that the rows leave was missed
+-- before it: then the event is checked and not run, 'outcome' is 'Nothing', and
+-- the whole costs what the rows alone do.
+replayUnlessDue :: EvalConfig -> Int -> Deployment -> [Row] -> (RowEvent, Rational) -> IO (Either Failure Replayed)
+replayUnlessDue cfg bound dep rows extra = replayChecked (all (\ (d, _) -> d >= snd extra)) (checkTried cfg dep rows (Just extra)) bound (Just extra)
+
+-- | 'check' of the rows and the event being tried, which has to say its day.
+checkTried :: EvalConfig -> Deployment -> [Row] -> Maybe (RowEvent, Rational) -> Either Failure (IO (Either Failure Checked))
+checkTried cfg dep rows mextra = checkWith saysItsDay cfg dep (map rowEventAt rows) mextra
   where
     -- asked of the event being tried alone, so that a row an earlier build kept
     -- is still replayed
@@ -190,14 +201,15 @@ replay cfg bound dep rows mextra = replayChecked (checkWith saysItsDay cfg dep (
 -- made of such a contract is replayed by 'replay', so its position, and every
 -- event before the part that the clock cannot run, are answered as they were.
 replayOpening :: EvalConfig -> Int -> Deployment -> Row -> IO (Either Failure Replayed)
-replayOpening cfg bound dep opening = replayChecked (checkWith runsOnThisClock cfg dep [rowEventAt opening] Nothing) bound Nothing
+replayOpening cfg bound dep opening = replayChecked (const True) (checkWith runsOnThisClock cfg dep [rowEventAt opening] Nothing) bound Nothing
   where
     runsOnThisClock src r tr = maybe (Right ()) (Left . Malformed) (calendarRefusal src r tr.trContract)
 
 -- | The body of 'replay' and of 'replayOpening', which differ in what they ask
--- of the checked module.
-replayChecked :: Either Failure (IO (Either Failure Checked)) -> Int -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
-replayChecked checked bound mextra =
+-- of the checked module. The first argument says whether to run the event, from
+-- the deadlines that the rows leave.
+replayChecked :: ([(Rational, Rational)] -> Bool) -> Either Failure (IO (Either Failure Checked)) -> Int -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
+replayChecked wanted checked bound mextra =
   bounded bound case checked of
     Left f -> pure (Left f)
     Right mk -> mk >>= \ case
@@ -219,7 +231,7 @@ replayChecked checked bound mextra =
         case rowVerdictOf headVerdict of
           Left why -> pure (Left (Undecided why))
           Right headRowVerdict -> do
-            mout <- for mextra \ (ev, t) -> position c.rigFull c.fullTrace >>= \ case
+            mout <- for (if wanted deadlines then mextra else Nothing) \ (ev, t) -> position c.rigFull c.fullTrace >>= \ case
               Nothing -> pure (Left (Undecided "the replay with the event produced no result"))
               Just after -> do
                 deadlinesAfter <- case ev of

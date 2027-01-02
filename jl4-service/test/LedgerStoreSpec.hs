@@ -254,7 +254,7 @@ newLedger st = do
   ref <- newIORef 0
   cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 10 25) (secondsToDiffTime 0))) apiDefaultPolicy
   pure MkEnv
-    { ledger = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8}
+    { ledger = MkLedger {store = st, clock = readIORef ref, evalConfig = cfg, timeBound = 120000000, retryCap = 8, inHand = const (pure ())}
     , clockRef = ref
     }
 
