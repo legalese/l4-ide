@@ -470,6 +470,84 @@ See [PARTY, MUST, MAY, SHANT](../../reference/regulative/PARTY.md), [Deadlines a
 
 ---
 
+## Deadlines from the words of a contract
+
+A contract names the unit of its deadlines, and so can the rule.
+`IMPORT periods` gives you `days`, `weeks`, `months` and `years`, and `IMPORT calendar` counts business days.
+This block stands on its own, and is also in [common-patterns-deadlines.l4](common-patterns-deadlines.l4).
+(These libraries are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.)
+
+```l4
+IMPORT daydate
+IMPORT periods
+IMPORT calendar
+
+DECLARE Trader IS ONE OF Seller, Buyer
+
+DECLARE Step IS ONE OF
+    `deliver the goods`
+    `give notice`
+    `pay the price`
+
+-- "The Buyer shall pay within two months of delivery."
+GIVETH A DEONTIC Trader Step
+`pay within two months of delivery` MEANS
+    PARTY Seller MUST `deliver the goods`
+    HENCE
+        PARTY Buyer MUST `pay the price` WITHIN 2 months
+
+-- "The Buyer shall pay not later than 14 days after notice."
+GIVETH A DEONTIC Trader Step
+`pay not later than 14 days after notice` MEANS
+    PARTY Seller MAY `give notice`
+    HENCE
+        PARTY Buyer MUST `pay the price` WITHIN 14 days
+
+-- "The Buyer shall pay within 3 business days of delivery."
+GIVETH A DEONTIC Trader Step
+`pay within 3 business days of delivery` MEANS
+    PARTY Seller MUST `deliver the goods`
+    HENCE
+        PARTY Buyer MUST `pay the price`
+        WITHIN 0 OF (`add business days` `weekdays only` 3 (THE JOIN))
+
+-- Delivered on 10 June: payment is due by 10 August.
+#TRACE `pay within two months of delivery` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `deliver the goods` AT (YMD 2026 6 10)
+
+-- Notice on 10 June: payment is due by 24 June.
+#TRACE `pay not later than 14 days after notice` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `give notice` AT (YMD 2026 6 10)
+
+-- Delivered on Friday 5 June: payment is due by Wednesday 10 June.
+#TRACE `pay within 3 business days of delivery` AT (YMD 2026 6 1) WITH
+    PARTY Seller DOES `deliver the goods` AT (YMD 2026 6 5)
+```
+
+The three answers are:
+
+```text
+PARTY Buyer MUST `pay the price` BEFORE 2026-08-10, Monday HENCE FULFILLED
+PARTY Buyer MUST `pay the price` BEFORE 2026-06-24, Wednesday HENCE FULFILLED
+PARTY Buyer MUST `pay the price` BEFORE 2026-06-10, Wednesday HENCE FULFILLED
+```
+
+Read `BEFORE 2026-08-10` as "by 10 August": a payment on that day is in time.
+Each quoted sentence binds only the Buyer, so the delivery has no deadline here and the notice is a `MAY`: a Seller who sends no notice is not in breach, and a late delivery or notice does not free the Buyer.
+
+- **"Within two months of delivery"** and **"not later than 14 days after notice"** are the same shape: the payment sits under `HENCE`, so its time is counted from the delivery or the notice.
+  The day of the delivery or notice is not counted, and the last day is, so a payment on that day is in time.
+- **"Within 3 business days"** is not a period of `days`.
+  `THE JOIN` is the day of the delivery.
+  `add business days` counts three business days on from it and gives a date.
+  `WITHIN 0 OF` that date means "by that date", with nothing added.
+  `weekdays only` skips Saturdays and Sundays and knows no public holidays; [calendar](../../reference/libraries/calendar.md) shows how to list them.
+- Start the `#TRACE` at a date, as these three do.
+
+See [Calendar periods](../../reference/regulative/periods.md) and [Traces on the calendar](../../reference/regulative/dated-traces.md).
+
+---
+
 ## Mirroring a statute
 
 To keep a rule readable side by side with the statute, `...` joins conditions with AND and `..` with OR, without repeating the keyword, and a quoted string inside the condition holds the statute's connecting words without changing the result:

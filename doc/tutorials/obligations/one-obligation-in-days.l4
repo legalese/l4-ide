@@ -1,0 +1,50 @@
+-- Companion file for "Say Days" in the tutorial "One Obligation".
+-- It needs an l4 that has the `periods` library. Run it with:
+--     l4 run one-obligation-in-days.l4
+
+IMPORT daydate
+IMPORT periods
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`
+
+DECLARE Action IS ONE OF
+    Pay     HAS payer     IS AN Actor
+                payee     IS AN Actor
+                amount    IS A NUMBER
+
+GIVETH A DEONTIC Actor Action
+`the rent is due, in days` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 7 days
+    HENCE  FULFILLED
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid within seven days"
+
+-- Alice pays on 6 June: in time.
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 6)
+
+-- Alice pays on 10 June: too late.
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 10)
+
+-- Nothing has happened yet.
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+
+
+-- "By the seventh day of the month": name the date.
+GIVETH A DEONTIC Actor Action
+`the rent is due by the seventh` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    BEFORE (YMD 2026 6 7)
+    HENCE  FULFILLED
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid by the seventh day"
+
+-- 7 June: in time.
+#TRACE `the rent is due by the seventh` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 7)
+
+-- 8 June: too late.
+#TRACE `the rent is due by the seventh` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 8)

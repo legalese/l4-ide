@@ -1,0 +1,28 @@
+-- Companion file for "Say Days" in the tutorial "One Obligation":
+-- a word of your own for hours, on a trace that starts at a number.
+-- It needs no IMPORT. Run it with:
+--     l4 run one-obligation-in-hours.l4
+
+DECLARE Actor IS ONE OF Alice
+
+DECLARE Action IS ONE OF `return the keys`
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n hours MEANS n
+
+GIVETH A DEONTIC Actor Action
+`the keys are returned` MEANS
+    PARTY  Alice
+    MUST   `return the keys`
+    WITHIN 72 hours
+    HENCE  FULFILLED
+    LEST   BREACH BY Alice BECAUSE "the keys were not returned in time"
+
+-- The clock counts hours. Hour 72: in time.
+#TRACE `the keys are returned` AT 0 WITH
+    PARTY Alice DOES `return the keys` AT 72
+
+-- Hour 73: too late.
+#TRACE `the keys are returned` AT 0 WITH
+    PARTY Alice DOES `return the keys` AT 73
