@@ -6,6 +6,8 @@
   Without a #TRACE the reader decides (`decide.ts`), as on the decision graph: a click on a duty
   asks whether the party did it, one on an IF whether it holds, and one on a rule that starts
   again goes round. Y / N / U, the arrow keys and ⌘Z / Ctrl+Z are the decision graph's too.
+  Where what follows from that is not known (`known.ts`) only the boxes of an IF can be answered,
+  and a sentence under the bar says why.
 -->
 <script module lang="ts">
   import type { DutyTree } from 'jl4-client-rpc'
@@ -58,6 +60,7 @@
     type Answers,
     type Places,
   } from './decide.js'
+  import { notKnown } from './known.js'
   import { layoutDuties, paint, type Item } from './duty-layout.js'
   import {
     dutiesOf,
@@ -113,6 +116,11 @@
   /** A #TRACE says what happened; without one, the reader does. */
   const deciding = $derived(tree.run === null)
   const places = $derived(placesOf(tree.root))
+  /** Why it is not known what follows from an answer to a duty: they then take none. */
+  const unknown = $derived(
+    deciding && places.known !== 'known' ? places.known.why : undefined
+  )
+  const asksDuties = $derived(deciding && unknown === undefined)
   let answers: Answers = $state.raw(NONE)
   let past: readonly Answers[] = $state.raw([])
   /** What was answered last. */
@@ -125,7 +133,7 @@
 
   /** Where the contract stands: as decided, or at the point picked on the timeline. */
   const standing = $derived.by(() => {
-    if (decided) return decided
+    if (decided) return { as: decided.as, by: null, because: null }
     const s = model.stages[stage]
     return s && { as: s.standing, by: s.by, because: s.because }
   })
@@ -412,7 +420,7 @@
   type Box = { readonly name: string } & Place
   function boxesOf(i: Item): Box[] {
     const { id, x, y, w, h } = i
-    if (i.k === 'card') return [{ name: `${id}`, x, y, w, h }]
+    if (i.k === 'card') return asksDuties ? [{ name: `${id}`, x, y, w, h }] : []
     const g = i.k === 'test' && guardAt(i)
     if (i.k !== 'test' || !g) return []
     const name = (box: number) => `${id}/${i.lane}/${box}`
@@ -622,7 +630,7 @@
     const d = duties.get(id)
     if (e.metaKey || e.ctrlKey) {
       if (d && d.line !== null) onreveal?.(d.line, d.file ?? uri)
-    } else if (deciding) ask(`${id}`)
+    } else if (asksDuties) ask(`${id}`)
   }
   const said = (id: number) => {
     const s = saidOf(id)
@@ -737,6 +745,9 @@
       />
     </div>
   </div>
+  {#if unknown !== undefined}
+    <p class="unknown" role="note">{notKnown(unknown)}</p>
+  {/if}
   <div class="canvas" bind:clientWidth={width} bind:clientHeight={height}>
     {#if scene && measure && width && height}
       <SvelteFlow
@@ -805,13 +816,15 @@
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
                     <div
                       class="hold"
-                      class:deciding
-                      role={deciding ? 'button' : 'presentation'}
-                      tabindex={deciding ? 0 : undefined}
-                      aria-label={deciding
+                      class:deciding={asksDuties}
+                      role={asksDuties ? 'button' : 'presentation'}
+                      tabindex={asksDuties ? 0 : undefined}
+                      aria-label={asksDuties
                         ? `${i.card.label}, ${said(i.id)}`
                         : undefined}
-                      aria-expanded={deciding ? asked === `${i.id}` : undefined}
+                      aria-expanded={asksDuties
+                        ? asked === `${i.id}`
+                        : undefined}
                       data-box={i.id}
                       onclick={(e) => onduty(e, i.id)}
                     >
@@ -976,6 +989,16 @@
     --yes-ink: light-dark(#12673f, #6fe0a6);
     --no-ink: light-dark(#a82c1a, #ff9d8a);
     --case-ink: light-dark(#2450a8, #a5c2ff);
+  }
+  .unknown {
+    flex: none;
+    margin: 0;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--vscode-panel-border, var(--eline));
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--emut);
+    overflow-wrap: anywhere;
   }
   .canvas {
     position: relative;

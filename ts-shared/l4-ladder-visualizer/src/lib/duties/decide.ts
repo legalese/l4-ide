@@ -3,10 +3,14 @@
  * they did not, and of the boxes of an IF or a CONSIDER whether each holds, and the tree shows
  * where that leads. No clock and no events: a `#TRACE` has those, and is the evaluator's.
  *
- * What follows is L4's: a MUST, a MAY or a DO that is done goes on with its HENCE and one that
- * is not with its LEST, a MUST NOT the other way round; without them it is FULFILLED, or a
- * BREACH by the party unless it was a MAY. A RAND is breached as soon as one part is, and
- * fulfilled when all are; a ROR is fulfilled as soon as one part is, and breached when all are.
+ * That is said only of a contract of which it is known (`known.ts`): one in which one duty is
+ * open at a time. What follows is then L4's: a MUST, a MAY or a DO that is done goes on with its
+ * HENCE and one that is not with its LEST, a MUST NOT the other way round; without them it is
+ * FULFILLED, or a BREACH unless it was a MAY. Who is in breach is not said: the tree has the
+ * party as the rule writes it (`the tenant`), and `l4 run` names who that is.
+ *
+ * Of any other contract only the boxes can be answered, and nothing is said of its duties or of
+ * where it stands.
  *
  * A rule that starts again is where the contract then is. Going round it forgets the answers
  * in it.
@@ -28,6 +32,7 @@ import {
   type NodeOf,
   type Picture,
 } from './duty-model.js'
+import { knownByHand, type Known } from './known.js'
 
 type Duty = NodeOf<'duty'>
 export type Side = 'hence' | 'lest'
@@ -60,6 +65,8 @@ export const sideOf = (d: Duty, did: boolean): Side =>
 /** Without a WITHIN there is no time by which it was not done. */
 export const canPass = (d: Duty) => d.within !== null
 
+const canBe = (d: Duty, side: Side) => side === sideOf(d, true) || canPass(d)
+
 interface Place {
   /** Where it is in the tree, also after an edit elsewhere in it. */
   readonly key: string
@@ -73,6 +80,8 @@ export interface Places {
   readonly root: DutyNode
   readonly nodes: ReadonlyMap<number, DutyNode>
   readonly at: ReadonlyMap<number, Place>
+  /** Whether what follows from an answer to a duty is known; if not, duties have no answers. */
+  readonly known: Known
 }
 
 export function placesOf(root: DutyNode): Places {
@@ -102,7 +111,7 @@ export function placesOf(root: DutyNode): Places {
     }
   }
   go(root, { key: '', way: [], calls: [] })
-  return { root, nodes, at }
+  return { root, nodes, at, known: knownByHand(root) }
 }
 
 /** `a`, to be changed. */
@@ -113,7 +122,8 @@ const copied = (a: Answers) => ({
 })
 
 /** `a` with this answer to a duty (a side) or to cases (a lane), or without one (`null`). What
- *  has to have happened for the contract to be there is then the answer to what leads to it. */
+ *  has to have happened for the contract to be there is then the answer to what leads to it. A
+ *  duty takes no answer where what follows from it is not known. */
 export function answer(
   t: Places,
   a: Answers,
@@ -124,7 +134,7 @@ export function answer(
   const { sides, lanes, boxes } = out
   const set = (id: number, to: Side | number): void => {
     if (typeof to !== 'number') {
-      sides.set(id, to)
+      if (t.known === 'known') sides.set(id, to)
       return
     }
     const n = t.nodes.get(id)
@@ -208,41 +218,55 @@ export function goRound(t: Places, a: Answers, id: number): Answers {
   return out
 }
 
-/** The answers after an edit: those to what still stands where it stood, and says the same. */
+/** The answers after an edit: those to what still stands where it stood, says the same, and can
+ *  still be answered so. */
 export function carried(from: Places, a: Answers, to: Places): Answers {
   if (isNone(a) || from === to) return a
   const says = (n: DutyNode | undefined) =>
     n?.kind === 'duty'
       ? `${n.party} ${n.modal} ${n.action}`
       : n?.kind === 'cases'
-        ? n.lanes.map((l) => `${l.keyword} ${l.condition}`).join('\n')
+        ? [n.of, ...n.lanes.map((l) => `${l.keyword} ${l.condition}`)].join(
+            '\n'
+          )
         : undefined
   const now = new Map([...to.at].map(([id, p]) => [p.key, id]))
-  const move = <T>(m: ReadonlyMap<number, T>): Map<number, T> => {
+  /** `still`: the answer as it can be given to the node that is there now, if it can. */
+  const move = <T>(
+    m: ReadonlyMap<number, T>,
+    still: (n: DutyNode, v: T) => T | undefined
+  ): Map<number, T> => {
     const out = new Map<number, T>()
     for (const [id, v] of m) {
-      const next = now.get(from.at.get(id)?.key ?? '-')
+      const next = to.nodes.get(now.get(from.at.get(id)?.key ?? '-') ?? -1)
       const was = says(from.nodes.get(id))
-      if (
-        next !== undefined &&
-        was !== undefined &&
-        says(to.nodes.get(next)) === was
-      )
-        out.set(next, v)
+      if (!next || was === undefined || says(next) !== was) continue
+      const kept = still(next, v)
+      if (kept !== undefined) out.set(next.id, kept)
     }
     return out
   }
-  return { sides: move(a.sides), lanes: move(a.lanes), boxes: move(a.boxes) }
+  return {
+    sides: move(a.sides, (n, side) =>
+      to.known === 'known' && n.kind === 'duty' && canBe(n, side)
+        ? side
+        : undefined
+    ),
+    lanes: move(a.lanes, (_, lane) => lane),
+    boxes: move(a.boxes, (n, boxes) => {
+      if (n.kind !== 'cases') return undefined
+      const has = new Set(
+        guardsOf(n).flatMap((g) => [...(g?.says.values() ?? [])])
+      )
+      const kept = new Map([...boxes].filter(([b]) => has.has(b)))
+      return kept.size ? kept : undefined
+    }),
+  }
 }
 
-/** Where a contract, or a part of one, stands. */
-export interface Standing {
+export interface Decided {
+  /** Where the contract stands: `open` also when that is not known. */
   readonly as: 'open' | 'fulfilled' | 'breached'
-  readonly by?: string | null
-  readonly because?: string | null
-}
-
-export interface Decided extends Standing {
   readonly picture: Picture
   /** The calls that start a rule again, where the contract now is. */
   readonly again: ReadonlySet<number>
@@ -250,25 +274,38 @@ export interface Decided extends Standing {
 
 /** What the answers lead to. `last`: what was answered last, to say what the picture is about. */
 export function decide(t: Places, a: Answers, last?: number): Decided {
+  const known = t.known === 'known'
+  const due = new Map<number, null>()
   const marks = new Map<number, Mark>()
   const lanes = new Map<number, number>()
   const boxes = new Map<number, Boxes>()
   const again = new Set<number>()
 
-  /** Where it stands, and the duties owed in it: none once it is settled. */
-  type At = Standing & { readonly owed: readonly number[] }
-  const settled = (s: Standing): At => ({ ...s, owed: [] })
-  const open = (owed: readonly number[]): At => ({ as: 'open', owed })
+  /** The case that is taken, and what is then known of the boxes. */
+  const taken = (n: NodeOf<'cases'>): DutyNode | undefined => {
+    const lane = laneIn(a, n)
+    const said = a.boxes.get(n.id)
+    const body = lane === undefined ? undefined : n.lanes[lane]?.body
+    if (body) {
+      lanes.set(n.id, lane!)
+      boxes.set(n.id, withLane(n, lane!, said) ?? new Map())
+    } else if (said) boxes.set(n.id, said)
+    return body
+  }
 
-  const go = (n: DutyNode): At => {
+  /** Goes the way that the answers say, and says where the contract then stands. */
+  const go = (n: DutyNode): Decided['as'] => {
     switch (n.kind) {
       case 'fulfilled':
-        return settled({ as: 'fulfilled' })
+        return 'fulfilled'
       case 'breach':
-        return settled({ as: 'breached', by: n.by, because: n.because })
+        return 'breached'
       case 'duty': {
         const side = a.sides.get(n.id)
-        if (!side) return open([n.id])
+        if (!side) {
+          due.set(n.id, null)
+          return 'open'
+        }
         const next = n[side]
         const well = side === 'hence' || n.modal === 'MAY'
         marks.set(n.id, {
@@ -278,48 +315,35 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
           to: next || well ? side : 'breach',
         })
         if (next) return go(next)
-        return settled(
-          well ? { as: 'fulfilled' } : { as: 'breached', by: n.party }
-        )
-      }
-      case 'all': {
-        const parts = n.parts.map(go)
-        const lost = parts.find((p) => p.as === 'breached')
-        if (lost) return settled(lost)
-        return parts.every((p) => p.as === 'fulfilled')
-          ? settled({ as: 'fulfilled' })
-          : open(parts.flatMap((p) => p.owed))
-      }
-      case 'any': {
-        const parts = n.parts.map(go)
-        if (parts.some((p) => p.as === 'fulfilled'))
-          return settled({ as: 'fulfilled' })
-        return parts.length && parts.every((p) => p.as === 'breached')
-          ? settled(parts.at(-1)!)
-          : open(parts.flatMap((p) => p.owed))
+        return well ? 'fulfilled' : 'breached'
       }
       case 'cases': {
-        const lane = laneIn(a, n)
-        const said = a.boxes.get(n.id)
-        const body = lane === undefined ? undefined : n.lanes[lane]?.body
-        if (!body) {
-          if (said) boxes.set(n.id, said)
-          return open([])
-        }
-        lanes.set(n.id, lane!)
-        boxes.set(n.id, withLane(n, lane!, said) ?? new Map())
-        return go(body)
+        const body = taken(n)
+        return body ? go(body) : 'open'
       }
       case 'call':
-        return n.body ? go(n.body) : open([])
+        return n.body ? go(n.body) : 'open'
       case 'again':
         again.add(n.id)
-        return open([])
+        return 'open'
+      // not in a contract of which this is known
+      case 'all':
+      case 'any':
+      case 'other':
+        return 'open'
       default:
-        return open([])
+        return n satisfies never
     }
   }
-  const { owed, ...standing } = go(t.root)
+  /** What was said of the boxes, wherever they are. */
+  const look = (n: DutyNode): void => {
+    if (n.kind !== 'cases') return childrenOf(n).forEach(look)
+    const body = taken(n)
+    if (body) look(body)
+  }
+  let as: Decided['as'] = 'open'
+  if (known) as = go(t.root)
+  else look(t.root)
 
   /** What a contract that goes on here comes to first. */
   const first = (n: DutyNode | null | undefined): number[] => {
@@ -341,9 +365,9 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
         ? first(from)
         : []
   return {
-    ...standing,
+    as,
     picture: {
-      due: new Map(owed.map((id) => [id, null])),
+      due,
       marks,
       tests: new Map(),
       lanes,
@@ -351,6 +375,7 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
       about: about.length || !from ? about : [from.id],
       loose: [],
       ends: new Set(),
+      ...(known ? {} : { boxesOnly: true }),
     },
     again,
   }

@@ -57,6 +57,8 @@ export interface Picture {
   readonly loose: readonly DutyOwed[]
   /** The boxes that stand for such a contract, where this one went on. */
   readonly ends: ReadonlySet<number>
+  /** Only boxes were answered, by hand: where the contract went is not known, nor how it ends. */
+  readonly boxesOnly?: boolean
 }
 
 export interface Stage extends DutyStage {

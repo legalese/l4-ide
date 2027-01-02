@@ -88,6 +88,8 @@ jl4-lsp (l4.visualize)  →  FunDecl (@repo/viz-expr)
 - `ask/` is the _Interview_: the server's query plan picks the next question.
 - `duties/` is the _Duty tree_ of a contract rule, drawn from the server's `l4/dutyTree`.
   When the server draws no tree, `duty-view.svelte` shows its sentence in the place of one.
+  Without a `#TRACE` the reader answers by hand (`decide.ts`), and what follows is said only of a contract that `known.ts` lists as one where it is always what `l4 run` gives.
+  A new kind of node does not compile until `known.ts` says which it is.
 - The tree, its decoding from the wire and its three-valued reading come from
   `@repo/ladder-core`.
 

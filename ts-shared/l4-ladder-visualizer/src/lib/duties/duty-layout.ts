@@ -567,7 +567,7 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
       case 'fulfilled':
       case 'breach':
         if (dark) off.add(n.id)
-        if (came && !dark) reached.add(n.id)
+        if (came && !dark && !p.boxesOnly) reached.add(n.id)
         return false
       case 'duty': {
         const owed = p.due.has(n.id)
@@ -590,7 +590,8 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
           n.kind === 'cases'
             ? shutOf(n, lane, p.boxes.get(n.id))
             : new Set<number>()
-        if (n.kind === 'cases' && came && !dark) at.add(n.id)
+        const said = p.boxesOnly && p.boxes.has(n.id)
+        if (n.kind === 'cases' && (came || said) && !dark) at.add(n.id)
         // once one alternative is on its way, those that are not are out
         const begun = n.kind === 'any' && parts.some(touched)
         let any = false

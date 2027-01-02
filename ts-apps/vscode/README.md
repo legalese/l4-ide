@@ -113,6 +113,9 @@ Open an L4 file with a contract, a rule that gives a `DEONTIC`, and click the _D
 
 Click a duty and answer _Yes_ or _No_, or press `Y` or `N`, to see what follows from it. Answer an `IF` or a `WHEN` the same way. _Undo_ and _Reset_ work as in the decision graph.
 
+What follows from a duty is shown only for a contract in which one duty is open at a time and one condition at most decides the way to each end, as only there is it always what `l4 run` gives; `BREACH` is then said without a name.
+For any other contract, such as one with a `RAND` or a `ROR`, a sentence above the tree says why, only its conditions take answers, and a `#TRACE` in the file shows what happens with given events.
+
 The tree is drawn again as you edit. When it cannot be drawn, the tab says why in its place.
 
 The tree does not show every kind of contract yet.

@@ -46,17 +46,6 @@ const breach = (because: string): DutyNode => ({
   by: 'Landlord',
   because,
 })
-const all = (...parts: DutyNode[]): DutyNode => ({
-  kind: 'all',
-  id: ids++,
-  parts,
-})
-const any = (...parts: DutyNode[]): DutyNode => ({
-  kind: 'any',
-  id: ids++,
-  parts,
-})
-
 /** What it comes to with these duties done, or not. */
 const after = (root: DutyNode, ...said: [Duty, boolean][]) => {
   const t = placesOf(root)
@@ -80,8 +69,9 @@ describe('deciding a duty', () => {
       expect(after(d, [d, true]).as, modal).toBe(did)
       expect(after(d, [d, false]).as, modal).toBe(didNot)
     }
+    // who is in breach is the run's to say
     const d = duty('pay')
-    expect(after(d, [d, false])).toMatchObject({ by: 'Tenant' })
+    expect(after(d, [d, false])).not.toHaveProperty('by')
   })
 
   it('owes what follows, and says where a written end leaves it', () => {
@@ -91,11 +81,11 @@ describe('deciding a duty', () => {
     const one = after(first, [first, true])
     expect(owed(one)).toEqual([second.id])
     expect(one.picture.about).toEqual([second.id])
-    expect(after(first, [first, true], [second, false])).toMatchObject({
-      as: 'breached',
-      by: 'Landlord',
-      because: 'it came late',
-    })
+    const end = after(first, [first, true], [second, false])
+    expect(end.as).toBe('breached')
+    expect(paint(first, end.picture).reached).toEqual(
+      new Set([second.lest!.id])
+    )
   })
 
   it('takes an answer further on as what led there, and keeps one that is off the way', () => {
@@ -116,37 +106,6 @@ describe('deciding a duty', () => {
     const open = answer(t, a, first.id, null)
     expect(decide(t, open).picture.marks.size).toBe(0)
     expect(decide(t, answer(t, open, first.id, 'hence')).as).toBe('fulfilled')
-  })
-})
-
-describe('RAND and ROR', () => {
-  it('RAND: breached as soon as one is, fulfilled when all are', () => {
-    const [a, b] = [duty('a'), duty('b')]
-    const root = all(a, b)
-    expect(after(root, [a, true]).as).toBe('open')
-    expect(owed(after(root, [a, true]))).toEqual([b.id])
-    expect(after(root, [a, true], [b, true]).as).toBe('fulfilled')
-    const lost = after(root, [a, false])
-    expect(lost.as).toBe('breached')
-    expect(owed(lost)).toEqual([])
-  })
-
-  it('ROR: fulfilled as soon as one is, breached when all are', () => {
-    const [a, b] = [duty('a'), duty('b')]
-    const root = any(a, b)
-    const won = after(root, [a, true])
-    expect(won.as).toBe('fulfilled')
-    expect(owed(won)).toEqual([])
-    // the other one is out
-    expect(paint(root, won.picture).off).toEqual(new Set([b.id]))
-    expect(owed(after(root, [a, false]))).toEqual([b.id])
-    expect(after(root, [a, false], [b, false]).as).toBe('breached')
-  })
-
-  it('ROR: an alternative that goes on leaves the other one owed', () => {
-    const next = duty('next')
-    const [a, b] = [duty('a', { hence: next }), duty('b')]
-    expect(owed(after(any(a, b), [a, true]))).toEqual([next.id, b.id])
   })
 })
 
@@ -178,18 +137,16 @@ describe('cases, and a rule that starts again', () => {
       args: [],
       body: cases,
     }
-    const other = duty('other')
-    return { again, pay, done, cases, other, root: all(call, other) }
+    const before = duty('before', { hence: call })
+    return { again, pay, done, cases, before, root: before }
   }
 
   it('owes nothing of the cases until one is taken', () => {
-    const { root, cases, pay, other } = loop()
+    const { root, cases, pay, before } = loop()
     const t = placesOf(root)
-    expect(owed(decide(t, NONE))).toEqual([other.id])
-    expect(owed(decide(t, answer(t, NONE, cases.id, 0)))).toEqual([
-      pay.id,
-      other.id,
-    ])
+    expect(owed(decide(t, NONE))).toEqual([before.id])
+    expect(owed(decide(t, answer(t, NONE, before.id, 'hence')))).toEqual([])
+    expect(owed(decide(t, answer(t, NONE, cases.id, 0)))).toEqual([pay.id])
     const ended = decide(t, answer(t, NONE, cases.id, 1))
     expect(paint(root, ended.picture).shut).toEqual(new Set([`${cases.id}/0`]))
     // a duty in a case takes it
@@ -197,16 +154,15 @@ describe('cases, and a rule that starts again', () => {
   })
 
   it('stops where the rule starts again, and goes round without the answers in it', () => {
-    const { root, again, pay, cases, other } = loop()
+    const { root, again, pay, cases, before } = loop()
     const t = placesOf(root)
-    let a = answer(t, NONE, other.id, 'hence')
-    a = answer(t, a, pay.id, 'hence')
+    const a = answer(t, NONE, pay.id, 'hence')
     const d = decide(t, a, pay.id)
     expect(d.as).toBe('open')
     expect(d.again).toEqual(new Set([again.id]))
     expect(d.picture.about).toEqual([again.id])
     const next = goRound(t, a, again.id)
-    expect(next.sides).toEqual(new Map([[other.id, 'hence']]))
+    expect(next.sides).toEqual(new Map([[before.id, 'hence']]))
     expect(next.lanes.has(cases.id)).toBe(false)
   })
 })
@@ -241,7 +197,7 @@ describe('the boxes of an IF', () => {
     Object.fromEntries(a.boxes.get(id) ?? [])
 
   it('take the first case whose condition holds', () => {
-    const { root, bodies, t } = ifs(and(1, [a, or(2, [b, c])]), not(b))
+    const { root, t } = ifs(and(1, [a, or(2, [b, c])]), not(b))
     const say = (...said: [string, boolean | null][]) =>
       said.reduce(
         (to, [l, v]) => answerBox(t, to, { id: root.id, lane: 0 }, l, v),
@@ -251,19 +207,19 @@ describe('the boxes of an IF', () => {
       const d = decide(t, say(...said), root.id)
       const shut = paint(root, d.picture).shut
       return [
-        owed(d),
+        d.picture.lanes.get(root.id),
         root.lanes.flatMap((_, i) => (shut.has(`${root.id}/${i}`) ? [i] : [])),
       ]
     }
-    expect(at()).toEqual([[], []])
-    expect(at(['a', true])).toEqual([[], []])
+    expect(at()).toEqual([undefined, []])
+    expect(at(['a', true])).toEqual([undefined, []])
     // one answer is for every box that says it: the ELSE cannot be the one any more
-    expect(at(['b', false])).toEqual([[], [2]])
-    expect(at(['b', true])).toEqual([[], [1]])
-    expect(at(['a', true], ['b', true])).toEqual([[bodies[0]!.id], [1, 2]])
-    expect(at(['a', false], ['b', false])).toEqual([[bodies[1]!.id], [0, 2]])
-    expect(at(['a', false], ['b', true])).toEqual([[bodies[2]!.id], [0, 1]])
-    expect(at(['a', false], ['b', true], ['a', null])).toEqual([[], [1]])
+    expect(at(['b', false])).toEqual([undefined, [2]])
+    expect(at(['b', true])).toEqual([undefined, [1]])
+    expect(at(['a', true], ['b', true])).toEqual([0, [1, 2]])
+    expect(at(['a', false], ['b', false])).toEqual([1, [0, 2]])
+    expect(at(['a', false], ['b', true])).toEqual([2, [0, 1]])
+    expect(at(['a', false], ['b', true], ['a', null])).toEqual([undefined, [1]])
   })
 
   it('follow from a case gone on in, and leave it when they say another', () => {
@@ -320,7 +276,6 @@ describe('the boxes of an IF', () => {
     const on = answerBox(two.t, NONE, { id: two.root.id, lane: 1 }, 'c', true)
     const { picture } = decide(two.t, on)
     expect(picture.lanes.get(two.root.id)).toBe(1)
-    expect([...picture.due.keys()]).toEqual([two.bodies[1]!.id])
     // the same box cannot say both: the first case is the one
     const same = ifs(a, and(1, [a, b]))
     const both = answerBox(
@@ -414,12 +369,36 @@ describe('the boxes of an IF', () => {
   })
 })
 
+/** `IF c THEN body ELSE FULFILLED`, with one box. */
+const ifsOf = (body: DutyNode, says = 'c') => {
+  const root: Cases = {
+    kind: 'cases',
+    id: ids++,
+    of: null,
+    lanes: [
+      {
+        keyword: 'IF',
+        condition: 'c',
+        ladder: guard(ubool(1, 0, says)),
+        body,
+      },
+      {
+        keyword: 'ELSE',
+        condition: null,
+        ladder: null,
+        body: { kind: 'fulfilled', id: ids++ },
+      },
+    ],
+  }
+  return { root }
+}
+
 describe('an edit of the rule', () => {
   it('keeps the answers to what still stands and says the same', () => {
     const rule = (second: string, extra: boolean) => {
-      const b = duty(second)
+      const b = duty(second, { hence: extra ? duty('more') : null })
       const a = duty('pay', { hence: b })
-      return { a, b, root: all(a, ...(extra ? [duty('more')] : [])) }
+      return { a, b, root: a }
     }
     const was = rule('deliver', false)
     const from = placesOf(was.root)
@@ -435,5 +414,39 @@ describe('an edit of the rule', () => {
     expect(carried(from, said, placesOf(other.root)).sides).toEqual(
       new Map([[other.a.id, 'hence']])
     )
+  })
+  it('drops the answers that the new contract does not have', () => {
+    const was = duty('pay')
+    const from = placesOf(was)
+    const no = answer(from, NONE, was.id, 'lest')
+    expect(decide(from, no).as).toBe('breached')
+    // without its WITHIN it cannot be too late any more
+    const now = placesOf(duty('pay', { within: null }))
+    expect(carried(from, no, now)).toEqual(NONE)
+    expect(
+      carried(from, answer(from, NONE, was.id, 'hence'), now).sides.size
+    ).toBe(1)
+    // what follows is not known any more: no duty keeps its answer, and a box does
+    const rule = (within: string | null) => {
+      const pay = duty('pay', { within, lest: duty('pay more') })
+      const { root } = ifsOf(pay)
+      return { pay, root, t: placesOf(root) }
+    }
+    const [known, not] = [rule('10'), rule(null)]
+    const said = answer(known.t, NONE, known.pay.id, 'lest')
+    const kept = carried(known.t, said, not.t)
+    expect(kept.sides.size).toBe(0)
+    expect(kept.lanes).toEqual(new Map([[not.root.id, 0]]))
+  })
+
+  it('drops what was said of a box that is not there any more', () => {
+    const t = (says: string) => {
+      const { root } = ifsOf(duty('pay'), says)
+      return { root, t: placesOf(root) }
+    }
+    const [was, now] = [t('a'), t('b')]
+    const said = answerBox(was.t, NONE, { id: was.root.id, lane: 0 }, 'a', true)
+    expect(said.boxes.get(was.root.id)).toEqual(new Map([['a', true]]))
+    expect(carried(was.t, said, now.t).boxes.size).toBe(0)
   })
 })
