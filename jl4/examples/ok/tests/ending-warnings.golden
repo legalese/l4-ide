@@ -81,7 +81,7 @@ ending-warnings.l4:74:5-40:
   If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
   If it is meant to go with the term, nothing needs to be done.
 ending-warnings.l4:79:35-59:
-  This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:
+  This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract:
   
     PARTY Buyer MAY cancel
   

@@ -2877,7 +2877,7 @@ See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ### A contract that is left by an ROR
 
-**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`, or, for a permission that has a time, `This permission is one side of an ROR, and it has a time.`
+**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract`, or, for a permission that has a time, `This permission is one side of an ROR, and it has a time.`
 
 ```l4
 DECLARE Party IS ONE OF Buyer, Seller
@@ -2889,6 +2889,8 @@ GIVETH A DEONTIC Party Action
 ```
 
 An `ROR` is fulfilled as soon as one side is, so when the buyer terminates, the seller's late delivery is no longer a breach, and no damages are owed for it.
+That is not so where the same act also ends the part, as under `UNTIL PARTY Buyer DOES terminate` over this `ROR`.
+There the part ends when the buyer terminates, and if the delivery was missed by then and its `LEST` is still owed, that `LEST` stays owed, and missing it is a breach.
 
 **How to fix it:** if the permission is meant to end the contract, write it as a heading over the other side: `UNTIL PARTY Buyer DOES terminate`.
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).

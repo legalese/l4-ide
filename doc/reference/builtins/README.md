@@ -79,6 +79,11 @@ The [daydate](../libraries/daydate.md) library builds on these with `Date`, week
 | `TIMEVALUE`        | STRING                 | EITHER STRING NUMBER | Reads time text such as `"12:00"` as a fraction of a day; `LEFT` holds the error |
 | `CURRENTTIME`      | none                   | TIME                 | The current time in the document's time zone; needs `TIMEZONE IS`                |
 
+`TIME_FROM_SERIAL` takes any number, so a TIME can be of a day or more, or below zero.
+`TIME_HOUR`, `TIME_MINUTE` and `TIME_SECOND` give what a clock shows then, with the whole days taken off: `TIME_FROM_SERIAL 2`, which is two days, has the hour 0, the minute 0 and the second 0, and one second below zero has 23, 59 and 59 (decided by Claude 2027-01-02, pending Meng's review).
+Two TIMEs are `EQUALS` when their serial numbers are, so two days is not `EQUALS` to midnight, though a clock shows the same.
+Its text is not what a clock shows: that of a day or more has the whole days as seconds after 23:59, so `TOSTRING (TIME_FROM_SERIAL 2)` is `"23:59:86460"`, and that of one second below zero is `"-01:59:59"`.
+
 ## Date and time together
 
 | Function             | Inputs             | Gives          | What it does                                                                        |

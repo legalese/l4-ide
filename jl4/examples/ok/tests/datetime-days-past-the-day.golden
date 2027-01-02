@@ -1,0 +1,39 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-days-past-the-day.l4:34:1-75:
+  assertion satisfied
+datetime-days-past-the-day.l4:35:1-79:
+  assertion satisfied
+datetime-days-past-the-day.l4:36:1-79:
+  assertion satisfied
+datetime-days-past-the-day.l4:37:1-78:
+  assertion satisfied
+datetime-days-past-the-day.l4:38:1-78:
+  assertion satisfied
+datetime-days-past-the-day.l4:39:1-73:
+  assertion satisfied
+datetime-days-past-the-day.l4:40:1-111:
+  assertion satisfied
+datetime-days-past-the-day.l4:44:1-80:
+  assertion satisfied
+datetime-days-past-the-day.l4:45:1-71:
+  assertion satisfied
+datetime-days-past-the-day.l4:49:1-86:
+  assertion satisfied
+datetime-days-past-the-day.l4:50:1-80:
+  assertion satisfied
+datetime-days-past-the-day.l4:52:1-87:
+  assertion satisfied
+datetime-days-past-the-day.l4:53:1-82:
+  assertion satisfied
+datetime-days-past-the-day.l4:57:1-86:
+  assertion satisfied
+datetime-days-past-the-day.l4:58:1-89:
+  assertion satisfied
+datetime-days-past-the-day.l4:59:1-83:
+  assertion satisfied
+datetime-days-past-the-day.l4:60:1-87:
+  assertion satisfied
+datetime-days-past-the-day.l4:62:1-61:
+  2024-10-17T00:00:00+0800

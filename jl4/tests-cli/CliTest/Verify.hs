@@ -792,7 +792,7 @@ comparedFindingsTable =
   , ("never-answers", [])
   , ("one-of-two-uses", [])
   , ("refuses", [])
-  , ("time-outside-the-day", [("`is at hour 24`", "unsat"), ("`is at minute 60`", "unsat")])
+  , ("time-outside-the-day", [("`is a leap second at noon`", "unsat"), ("`is a leap second`", "unsat"), ("`is another with the same serial`", "unsat"), ("`is at hour 24`", "unsat"), ("`is at minute 60`", "unsat"), ("`is perhaps a leap second`", "unsat"), ("`the kind of second`", "never-reached")])
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])
@@ -874,7 +874,7 @@ neededTable =
   , ("clause-names", ["FALSE", "TRUE", "TRUE", "TRUE", "\"old\""])
   , ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
   , ("keeps-from-an-error", concat [ [answer, "no answer"] | answer <- ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"] ])
-  , ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
+  , ("time-outside-the-day", ["FALSE", "FALSE", "FALSE", "FALSE", "FALSE", "FALSE", "\"ordinary second\"", "12", "0", "FALSE"])
   , ("true-where-it-answers", ["no answer", "no answer", "no answer", "TRUE"])
   ]
 

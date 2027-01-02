@@ -6,7 +6,7 @@ exit-by-ror-with-a-date.l4:21:3-43:
   
     PARTY Landlord MAY terminate WITHIN 20
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -113,7 +113,7 @@ exit-by-ror-with-a-date.l4:93:3-43:
   
     PARTY Landlord MAY terminate WITHIN 80
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -236,7 +236,7 @@ exit-by-ror-with-a-date.l4:149:3-56:
   
     PARTY Landlord MAY terminate BEFORE (YMD OF 2027, 1, 21)
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.

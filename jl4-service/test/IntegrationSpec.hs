@@ -7230,6 +7230,19 @@ spec = describe "integration" do
               >>= (`shouldCarry` Refuses ("could not read " <> Text.pack (show t) <> " as a TIME"))
           forM_ [("2026-01-31T10:30:00-05:00", "2026-01-31T15:30:00Z"), ("2026-01-31T10:30:00-00:00", "2026-01-31T10:30:00Z"), ("2026-01-31T10:30:00+08:00", "2026-01-31T02:30:00Z")] \(w, answer) ->
             call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str answer))
+      -- A second 60 is the second after it (legalese/l4-ide#1739). The direct
+      -- path gave it to TIME_FROM_HMS, which refuses a second 60, where the
+      -- wrapper path read it. A time of 23:59:60 is one whole day on both, and
+      -- is answered as it is written.
+      it "reads a second 60 as the second after it, the same on both paths" \(baseUrl, mgr) -> do
+        let held t w = Aeson.object ["f" Aeson..= True, "t" Aeson..= str t, "w" Aeson..= str w]
+        forM_ paths \extra -> do
+          forM_ [("12:30:60", "12:31:00"), ("12:59:60", "13:00:00"), ("12:30:60.5", "12:31:00.5"), ("23:59:60", "23:59:60")] \(t, answer) -> do
+            call baseUrl mgr "clock" (given extra "t" (str t)) >>= (`shouldCarry` Answers (str answer))
+            call baseUrl mgr "held time" (given extra "h" (held t "2026-01-31T10:30:00Z")) >>= (`shouldCarry` Answers (str answer))
+          forM_ ["2016-12-31T23:59:60Z", "2017-01-01T07:59:60+08:00", "2016-12-31 23:59:60 UTC"] \w -> do
+            call baseUrl mgr "when" (given extra "w" (str w)) >>= (`shouldCarry` Answers (str "2017-01-01T00:00:00Z"))
+            call baseUrl mgr "held when" (given extra "h" (held "10:30" w)) >>= (`shouldCarry` Answers (str "2017-01-01T00:00:00Z"))
       -- A DATETIME refused for a reason the reader names is refused with that
       -- reason, on both paths, at the top level and in a record's field, as
       -- JSONDECODE gave it on unstable for a record's field; a text of which

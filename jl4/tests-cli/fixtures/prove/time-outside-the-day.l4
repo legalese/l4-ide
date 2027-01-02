@@ -1,19 +1,19 @@
--- A TIME need not be within one day, nor its seconds below 60: TOTIME reads a
--- leap second, after any minute, and TIME_FROM_SERIAL takes any number.
+-- A TIME need not be within one day, as TIME_FROM_SERIAL takes any number. Within
+-- the day no second is 60: TOTIME reads 12:30:60 as 12:31:00.
 IMPORT prelude
 IMPORT daydate
 IMPORT datetime
 ASSUME t IS A TIME
 ASSUME u IS A TIME
 ASSUME h IS A NUMBER
--- FALSE of a TIME past the day, or before it
+-- FALSE of a TIME past the day, or before it, but for the second, which is what a clock shows
 #ASSERT TIME_SERIAL t LESS THAN 1
 #ASSERT TIME_SECOND t LESS THAN 60
 #ASSERT TIME_SERIAL t AT LEAST 0
--- FALSE of 12:30:60, which no L4 but TOTIME writes, and of it and 12:31:00
+-- these hold, as 12:30:60 is no TIME but another way to write 12:31:00 (#1739)
 #ASSERT NOT (TIME_MINUTE t EQUALS 30 AND TIME_SECOND t AT LEAST 60)
 #ASSERT TIME_SERIAL t EQUALS TIME_SERIAL u IMPLIES t EQUALS u
--- these hold of every TIME, but where the hour passes 64 bits, some 10^17 days away, `l4 run` gives a wrong one (#1658)
+-- of every TIME, but the fourth, which is FALSE of a quarter of a day below zero: a clock then shows 18:00
 #ASSERT TIME_HOUR t LESS THAN 24
 #ASSERT TIME_MINUTE t AT LEAST 0 AND TIME_MINUTE t LESS THAN 60
 #ASSERT t EQUALS u IMPLIES TIME_SERIAL t EQUALS TIME_SERIAL u
@@ -28,3 +28,10 @@ ASSUME h IS A NUMBER
 ASSUME x IS A DATETIME
 ASSUME y IS A DATETIME
 #ASSERT DATETIME_DATE x EQUALS DATETIME_DATE y AND DATETIME_TIME x EQUALS DATETIME_TIME y IMPLIES DATETIME_SERIAL x EQUALS DATETIME_SERIAL y
+-- however many days the time holds, the date is that many days on (#1738)
+#ASSERT TIME_SERIAL t EQUALS 108 IMPLIES DATETIME_DATE (DATETIME_FROM_DTZ (Date 1 7 2024) t "Etc/UTC") EQUALS Date 17 10 2024
+#ASSERT TIME_SERIAL t AT LEAST 0 AND TIME_SERIAL t LESS THAN 1000 IMPLIES DATETIME_DATE (DATETIME_FROM_DTZ (Date 1 7 2024) t "Etc/UTC") AT LEAST Date 1 7 2024
+-- a clock shows the same for times that are whole days apart, and they are not equal
+#ASSERT TIME_SERIAL t EQUALS 2 IMPLIES TIME_HOUR t EQUALS 0 AND TIME_MINUTE t EQUALS 0 AND TIME_SECOND t EQUALS 0
+#ASSERT TIME_HOUR t AT LEAST 0 AND TIME_SECOND t AT LEAST 0
+#ASSERT TIME_HOUR t EQUALS TIME_HOUR u AND TIME_MINUTE t EQUALS TIME_MINUTE u AND TIME_SECOND t EQUALS TIME_SECOND u IMPLIES t EQUALS u

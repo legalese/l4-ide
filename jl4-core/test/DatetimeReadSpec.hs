@@ -11,10 +11,11 @@ import Data.Either (isRight)
 import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as Text
-import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import Data.Time (TimeOfDay (..), UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.Hspec
 
-import L4.EvaluateLazy.Machine (directDateText, directTimeText, readDatetime)
+import L4.EvaluateLazy (parseFixedNow)
+import L4.EvaluateLazy.Machine (directDateText, directTimeText, jsonTimeText, parseTimeText, readDatetime)
 
 -- | The instant, in UTC.
 at :: Integer -> Int -> Int -> Int -> Int -> Int -> UTCTime
@@ -101,6 +102,26 @@ spec = describe "readDatetime (card Z1b)" do
         [ "2026-01-31T10:30:60", "2026-01-31T10:30:60.5", "2026-01-31 10:30:60 Asia/Tokyo", "2026-01-31T10:30:60[Asia/Singapore]", "2026-01-31T10:30:60.5[Asia/Singapore]"
         , "2026-01-31T23:59:60[America/Chicago]", "2026-12-31T23:59:60[Asia/Singapore]" ]
       singapore "2026-01-31T23:59:59" `shouldBe` Right (at 2026 1 31 15 59 59, "Asia/Singapore")
+
+  describe "a second 60 is the second after it, where the text fixes an instant, and in a TIME (legalese/l4-ide#1739)" do
+    it "with Z, UTC, GMT or an offset, and with a zone's name after an offset" do
+      mapM_ (\ t -> singapore t `shouldBe` Right (at 2017 1 1 0 0 0, "Asia/Singapore"))
+        [ "2016-12-31T23:59:60Z", "2016-12-31T23:59:60UTC", "2016-12-31T23:59:60GMT", "2016-12-31 23:59:60Z", "2016-12-31 23:59:60 UTC", "2016-12-31 23:59:60 GMT"
+        , "2017-01-01T07:59:60+08:00", "2017-01-01T07:59:60+0800", "2016-12-31T18:59:60-05:00", "2017-01-01T07:59:60+08:00[Asia/Singapore]" ]
+      none "2016-12-31T12:30:60Z" `shouldBe` Right (at 2016 12 31 12 31 0, "Etc/UTC")
+      none "2016-12-31T23:59:60.5Z" `shouldBe` none "2017-01-01T00:00:00.5Z"
+    it "in the time that the program is told it is" do
+      parseFixedNow "2016-12-31T23:59:60Z" `shouldBe` Just (at 2017 1 1 0 0 0)
+    it "in a TIME, by each of its readers" do
+      mapM_ (\ read' -> do
+          read' "12:30:60" `shouldBe` Just (TimeOfDay 12 31 0)
+          read' "12:59:60" `shouldBe` Just (TimeOfDay 13 0 0)
+          read' "12:30:60.5" `shouldBe` Just (TimeOfDay 12 31 0.5)
+          -- one whole day, as TIME_FROM_SERIAL 1 is
+          read' "23:59:60" `shouldBe` Just (TimeOfDay 23 59 60))
+        [parseTimeText, jsonTimeText, directTimeText]
+      jsonTimeText "2:5:60" `shouldBe` Just (TimeOfDay 2 6 0)
+      directTimeText "12:30:60+08:00" `shouldBe` Just (TimeOfDay 12 31 0)
 
   describe "a name with no Area/City form fixes no instant, and a space and GMT is a space and UTC" do
     it "refuses the list's names with no slash, other than UTC and GMT, after a space and in brackets with no offset" do

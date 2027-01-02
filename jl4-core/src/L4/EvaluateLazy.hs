@@ -418,8 +418,10 @@ resolveEvalTime cfg = case cfg.evalTime of
   Just t  -> pure t
   Nothing -> getCurrentTime
 
+-- | The time that the program is told it is, by @JL4_FIXED_NOW@ or @--fixed-now@.
+-- A second 60 is the second after it, as in the text of a DATETIME.
 parseFixedNow :: Text -> Maybe UTCTime
-parseFixedNow = ISO8601.iso8601ParseM . Text.unpack
+parseFixedNow = fmap momentAfterSecond60 . ISO8601.iso8601ParseM . Text.unpack
 
 readFixedNowEnv :: IO (Maybe UTCTime)
 readFixedNowEnv = do

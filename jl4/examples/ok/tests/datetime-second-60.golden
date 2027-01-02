@@ -1,0 +1,53 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-second-60.l4:28:1-60:
+  assertion satisfied
+datetime-second-60.l4:29:1-92:
+  assertion satisfied
+datetime-second-60.l4:30:1-70:
+  assertion satisfied
+datetime-second-60.l4:31:1-65:
+  assertion satisfied
+datetime-second-60.l4:32:1-82:
+  assertion satisfied
+datetime-second-60.l4:35:1-87:
+  assertion satisfied
+datetime-second-60.l4:36:1-87:
+  assertion satisfied
+datetime-second-60.l4:37:1-89:
+  assertion satisfied
+datetime-second-60.l4:38:1-89:
+  assertion satisfied
+datetime-second-60.l4:39:1-105:
+  assertion satisfied
+datetime-second-60.l4:40:1-92:
+  assertion satisfied
+datetime-second-60.l4:41:1-81:
+  assertion satisfied
+datetime-second-60.l4:42:1-106:
+  assertion satisfied
+datetime-second-60.l4:45:1-103:
+  assertion satisfied
+datetime-second-60.l4:48:1-56:
+  assertion satisfied
+datetime-second-60.l4:49:1-72:
+  assertion satisfied
+datetime-second-60.l4:51:1-24:
+  2017-01-01T00:00:00+0000
+datetime-second-60.l4:52:1-35:
+  "\"2017-01-01T00:00:00Z\""
+datetime-second-60.l4:56:1-51:
+  assertion satisfied
+datetime-second-60.l4:57:1-48:
+  assertion satisfied
+datetime-second-60.l4:58:1-55:
+  assertion satisfied
+datetime-second-60.l4:59:1-64:
+  assertion satisfied
+datetime-second-60.l4:60:1-24:
+  JUST OF (TIME OF 12, 31, 0.0)
+datetime-second-60.l4:63:1-59:
+  assertion satisfied
+datetime-second-60.l4:78:1-79:56:
+  FULFILLED

@@ -89,6 +89,7 @@ Parses a string to a time.
 
 **Behavior:**
 
+- A second 60 is the second after it: `TOTIME "12:30:60"` is 12:31:00, and `TOTIME "23:59:60"` is one whole day, as `TIME_FROM_SERIAL 1` is (decided by Claude 2027-01-02, pending Meng's review)
 - Returns `NOTHING` for anything else, including 12-hour times such as `"2:30 PM"`
 
 ---

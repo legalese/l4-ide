@@ -915,7 +915,7 @@ coverTargetWith ce t = do
     Nothing -> pure [ (k, Unsure "no SMT solver was found (install z3, or set Z3_EXE)") | (k, _) <- questions ]
     Just solver -> fmap concat $ for (chunksOf 64 questions) \chunk -> do
       replies <- askThese solver [] (map snd chunk)
-      found <- foldM (others solver) (zip (map snd chunk) replies) inOtherValues
+      found <- others solver (zip (map snd chunk) replies)
       pure (zip (map fst chunk) (map (either Unsure id . snd) found))
    where
     askThese solver besides qs = do
@@ -923,8 +923,8 @@ coverTargetWith ce t = do
       let together = [ if isUnsure r then Nothing else Just r | r <- out ] <> repeat Nothing
       alone <- askEach solver besides [ q | (q, Nothing) <- zip qs together ]
       pure (filledIn together alone)
-    others solver known values = do
-      again <- askThese solver (values space.asSpace) [ q | (q, Left _) <- known ]
+    others solver known = do
+      again <- askThese solver (inPlainValues space.asSpace) [ q | (q, Left _) <- known ]
       let (_, found) = List.mapAccumL instead again known
       pure found
     instead (r : again) (q, Left why) = (again, (q, case r of Right (Input' _ _) -> r; _ -> Left why))

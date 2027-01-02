@@ -51,7 +51,7 @@ The text fixes the instant, and the DATETIME gets a zone: the one the text names
 Use `TODATETIME` when the rule has an answer for text that does not read, and `DATETIME_FROM_TEXT` when it has none and the caller should be told why.
 `jl4-service` converts a DATETIME input with it (decided by Claude 2026-12-05, pending Meng's review).
 It is read when the rule uses the value, as any value is.
-The WASM backend, `jl4-mlir`, reads the same text in the zone of the document, and refuses some forms the interpreter reads: a year that is not four digits (the year 0000 is read), a second 60 with `Z`, an offset or `UTC`, more than six digits of fraction, `Factory` after an offset, in the eight zones below an offset the interpreter's data give, and, after 2037, a local time in a zone that still changes its clocks where the host's data say it does.
+The WASM backend, `jl4-mlir`, reads the same text in the zone of the document, and refuses some forms the interpreter reads: a year that is not four digits (the year 0000 is read), more than six digits of fraction, `Factory` after an offset, in the eight zones below an offset the interpreter's data give, and, after 2037, a local time in a zone that still changes its clocks where the host's data say it does.
 Its clocks come from the host's `Intl` and the interpreter's from the `tz` package, and on 2026-12-06 the two differ by an hour on some days in eight zones (`Africa/Casablanca`, `Africa/El_Aaiun` and six Canadian names): see its [README](../../../jl4-mlir/README.md#datetime-inputs-and-text).
 Those eight zones are what was measured on Node 26.4.0 with tz 2026a; which zones differ depends on the host's tz release, and on that day the interpreter's data were IANA 2026c.
 
@@ -79,6 +79,9 @@ Where an earlier reader refused a form that another reader read, the form is rea
 - A space and then `UTC` or `GMT`, as in `"2026-01-31 10:30:00 UTC"` (a space and `GMT` is read the same way: the instant the text names, in the document's zone), the text `jl4-service` answered a DATETIME with until it wrote RFC 3339 (`"2026-01-31T10:30:00Z"`), with a fraction of a second after the seconds when there is one (`"2026-01-31 10:30:00.5 UTC"`).
   It is read as the same instant as `"2026-01-31T10:30:00Z"`, with a `T` or a space before the time.
 - The seconds may be left out before `Z`, `UTC` or a space and `UTC` or `GMT`, as in `"2026-01-31 10:30Z"`.
+
+A second 60, which a text writes for a leap second, is the second after it: `"2016-12-31T23:59:60Z"` is midnight, the same instant as `"2017-01-01T00:00:00Z"`, and the two are `EQUALS` (decided by Claude 2027-01-02, pending Meng's review).
+This holds with `Z`, an offset, `UTC` and `GMT`; a local time with a second 60 is refused (see the next section).
 
 The instant is the one the text names, and the zone is the document's.
 So in a document with `TIMEZONE IS "Asia/Singapore"`, `"2026-01-31T10:30:00Z"` is 10:30 UTC, and `the hour of` gives 18; `"2026-01-31T10:30:00+08:00"` is 02:30 UTC, and `the hour of` gives 10.

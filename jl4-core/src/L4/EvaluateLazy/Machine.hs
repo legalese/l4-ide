@@ -66,6 +66,10 @@ module L4.EvaluateLazy.Machine
 , parseTimeText
 , readDatetimeText
 , readDatetime
+-- * What every reader of a time or a moment calls, so that a second 60 is read
+-- as the second after it ('L4.EvaluateLazy.parseFixedNow' is one of them).
+, timeAfterSecond60
+, momentAfterSecond60
 -- * STATE-AS-LEDGER substrate. Exposed for the test suite and the high-level
 -- driver in 'L4.EvaluateLazy'; not part of the stable public API.
 , tellEventRouted
@@ -11822,16 +11826,17 @@ runBuiltin es op mTy = do
         Right fraction -> do
           valRef <- allocateValue (ValNumber fraction)
           continueBackward $ ValConstructor TypeCheck.rightRef [valRef]
-    -- TIME builtins
+    -- TIME builtins. The hour, the minute and the second are what a clock shows: the
+    -- time of day with the whole days taken off ('wholeDaysOff')
     UnaryTimeHour -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (fromIntegral $ todHour tod)
+      continueBackward $ ValNumber (fromIntegral $ todHour (snd (wholeDaysOff tod)))
     UnaryTimeMinute -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (fromIntegral $ todMin tod)
+      continueBackward $ ValNumber (fromIntegral $ todMin (snd (wholeDaysOff tod)))
     UnaryTimeSecond -> do
       tod <- expectTimeValue es
-      continueBackward $ ValNumber (realToFrac $ todSec tod)
+      continueBackward $ ValNumber (realToFrac $ todSec (snd (wholeDaysOff tod)))
     UnaryTimeToSerial -> do
       tod <- expectTimeValue es
       let seconds = timeOfDayToTime tod
@@ -12006,7 +12011,8 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
   tzName <- expectString tzVal
   case tryLoadTZPure tzName of
     Just tz -> do
-      let localTime = LocalTime day tod
+      let (wholeDays, withinDay) = wholeDaysOff tod
+          localTime = LocalTime (Time.addDays wholeDays day) withinDay
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
@@ -14691,13 +14697,31 @@ extractTimezoneString env (App _ nameRef []) = do
     Nothing -> pure Nothing
 extractTimezoneString _ _ = pure Nothing
 
+-- | A second 60 is the second after it: 12:30:60 is 12:31:00, and 23:59:60 is one
+-- whole day, which is how TIME_FROM_SERIAL 1 is held (legalese/l4-ide#1739;
+-- decided by Claude 2027-01-02, pending Meng's review). Until then a TIME held
+-- the 60, so that 12:30:60 and 12:31:00 had one serial number and were not EQUAL.
+--
+-- Every reader that turns text into a TIME calls this, and every one that turns
+-- text into a moment calls 'momentAfterSecond60'. What makes a TIME or a
+-- DATETIME of numbers, or of another value, cannot make a second 60.
+timeAfterSecond60 :: TimeOfDay -> TimeOfDay
+timeAfterSecond60 = timeToTimeOfDay . timeOfDayToTime
+
+-- | The same, of a moment: a second 60 that ends the day in UTC is the first
+-- second of the next day. A 'UTCTime' can hold either, and they are not equal.
+momentAfterSecond60 :: UTCTime -> UTCTime
+momentAfterSecond60 (Time.UTCTime day time)
+  | time >= 86400 = Time.UTCTime (Time.addDays 1 day) (time - 86400)
+  | otherwise = Time.UTCTime day time
+
 -- | Parse a time string in HH:MM:SS or HH:MM format to TimeOfDay
 parseTimeText :: Text -> Maybe TimeOfDay
 parseTimeText raw =
   let trimmed = Text.strip raw
       formats = ["%H:%M:%S", "%H:%M:%S%Q", "%H:%M"]
   in listToMaybe
-       [ tod
+       [ timeAfterSecond60 tod
        | fmt <- formats
        , Just tod <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
        ]
@@ -14902,7 +14926,7 @@ unbracketedClock s = do
   case zone of
     "" | todSec tod >= 60 -> Just (Left (leapSecondRefusal s))
        | otherwise -> Just (Right (DatetimeClock clock))
-    _ | zone `elem` ["Z", " UTC", " GMT", "UTC"] -> Just (Right (DatetimeInstant (Time.UTCTime day (timeOfDayToTime tod))))
+    _ | zone `elem` ["Z", " UTC", " GMT", "UTC"] -> Just (Right (DatetimeInstant (momentAfterSecond60 (Time.UTCTime day (timeOfDayToTime tod)))))
     _ | Just (' ', name) <- Text.uncons zone
       , hasSeconds
       , Just tz <- knownTZ name ->
@@ -14932,7 +14956,8 @@ abbreviationRefusal name =
 -- of UTC, not of a zone's clock: the library rolls 23:59:60 over into the next
 -- minute, a wrong time, so a local time with it is refused, whatever the zone
 -- (decided by Claude 2026-12-05, pending Meng's review; a time with Z, an
--- offset or UTC is an instant and is read as it always was). It is refused by
+-- offset or UTC is an instant, and its second 60 is read as the second after
+-- it, 'momentAfterSecond60'). It is refused by
 -- 'readDatetimeText' itself, so jl4-service's check before routing refuses it,
 -- naming the input, where it does not need the document's zone to say so.
 leapSecondRefusal :: Text -> Text
@@ -15169,7 +15194,7 @@ offsetText s = Text.pack (sign : two (a `div` 3600) <> ":" <> two (a `mod` 3600 
 parseDatetimeInstant :: Text -> Maybe (UTCTime, Maybe Int)
 parseDatetimeInstant raw =
   listToMaybe
-    [ (Time.zonedTimeToUTC zt, if offsetWritten then Just (Time.timeZoneMinutes (Time.zonedTimeZone zt)) else Nothing)
+    [ (momentAfterSecond60 (Time.zonedTimeToUTC zt), if offsetWritten then Just (Time.timeZoneMinutes (Time.zonedTimeZone zt)) else Nothing)
     | (fmt, offsetWritten) <- formats
     , Just zt <- [parseZoned fmt (Text.unpack zoned)]
     ]
@@ -15303,7 +15328,7 @@ mainDatetimeForm s = isNothing (impossibleOffset s) && (any parses formats || is
 jsonTimeText :: Text -> Maybe TimeOfDay
 jsonTimeText s = parseTimeText s <|> do
   (tod, _, rest) <- looseClock s
-  if Text.null rest then Just tod else Nothing
+  if Text.null rest then Just (timeAfterSecond60 tod) else Nothing
 
 -- | A TIME as jl4-service's direct path reads it: what 'jsonTimeText' reads,
 -- and the same clock followed by @Z@, @" UTC"@, an offset on either side of
@@ -15323,7 +15348,7 @@ directTimeText :: Text -> Maybe TimeOfDay
 directTimeText s = parseTimeText s <|> do
   (tod, _, rest) <- looseClock s
   if rest `elem` ["", "Z", " UTC"] || isOffset rest || isZoneName rest
-    then Just tod
+    then Just (timeAfterSecond60 tod)
     else Nothing
  where
   -- a negative offset was refused until review of #779, 2026-11-25
@@ -15359,7 +15384,9 @@ looseYmd t = case Text.splitOn "-" t of
 
 -- | A clock at the start of a string: hours and minutes, and optionally
 -- seconds with a fraction, each of one or two digits, separated by colons,
--- that make a time of day; whether it had seconds; and what follows it.
+-- that make a time of day; whether it had seconds; and what follows it. A
+-- second 60 is left as it is written, because a local time is refused for it
+-- ('leapSecondRefusal'); who takes the clock as it is calls 'timeAfterSecond60'.
 looseClock :: Text -> Maybe (TimeOfDay, Bool, Text)
 looseClock t = do
   (h, r1) <- field t
@@ -15380,6 +15407,17 @@ looseClock t = do
   field x = case Text.span Char.isDigit x of
     (ds, rest) | not (Text.null ds), Text.length ds <= 2 -> Just (read (Text.unpack ds), rest)
     _ -> Nothing
+
+-- | The whole days in a TIME, and the time of day that is left when they are
+-- taken off. TIME_FROM_SERIAL takes any number, so a TIME can hold several days,
+-- or be below zero: one second before zero is the day before, at 23:59:59. Both
+-- are worked out exactly, from the picoseconds as an 'Integer'. Package @tz@
+-- counts them in 64 bits, so a clock reading it is given has to be within the
+-- day (legalese/l4-ide#1738).
+wholeDaysOff :: TimeOfDay -> (Integer, TimeOfDay)
+wholeDaysOff tod = (wholeDays, timeToTimeOfDay (Time.picosecondsToDiffTime rest))
+ where
+  (wholeDays, rest) = Time.diffTimeToPicoseconds (timeOfDayToTime tod) `divMod` (86400 * 10 ^ (12 :: Int))
 
 -- | Format a TimeOfDay as HH:MM:SS
 formatTimeOfDay :: TimeOfDay -> Text

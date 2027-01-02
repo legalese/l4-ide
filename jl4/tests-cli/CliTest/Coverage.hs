@@ -69,14 +69,12 @@ spec bin = describe "l4 coverage" $ do
     forM_ ["08:59:59 Asia/Singapore  F  gives \"closed\"", "09:00:00 Asia/Singapore  T  gives", "31 October 2012 16:59:59 Asia/Singapore  F", "31 October 2012 17:00:00 Asia/Singapore  T"] \said ->
       clock `shouldSatisfy` (said `isInfixOf`)
 
-  it "asks for another time of day where the solver's cannot be written in L4" $ withZ3 $ do
+  it "takes a TIME for any number of days, with the hour, minute and second that a clock shows" $ withZ3 $ do
     env <- snd <$> coverageJson [coverageFixture "time-of-day"]
     let found = [ [ (bs, st) | (bs, st, _) <- bucketsOf d ] | d <- decisionsIn env ]
     map length found `shouldBe` [8, 4, 4, 4]
-    [ [ bs | (bs, st) <- rows, st == "undecided" ] | rows <- found ] `shouldBe` [[], [[True, True]], [], []]
-    [ [ bs | (bs, st) <- rows, st == "impossible" ] | rows <- found ] `shouldBe` [[[True, False, True], [False, True, True], [False, False, True]], [], [[True, False]], [[True, False], [False, True]]]
-    (_, sout, _) <- l4 ["coverage", coverageFixture "time-of-day"]
-    sout `shouldSatisfy` ("the solver takes a leap second at the end of 12:" `isInfixOf`)
+    [ [ bs | (bs, st) <- rows, st == "undecided" ] | rows <- found ] `shouldBe` [[], [], [], []]
+    [ [ bs | (bs, st) <- rows, st == "impossible" ] | rows <- found ] `shouldBe` [[], [[True, True], [True, False]], [], [[True, True], [False, True]]]
 
   -- At nought the first condition divides by zero, and was called TRUE there
   it "ends no edge at a value where the condition has no answer" $ withZ3 $ do

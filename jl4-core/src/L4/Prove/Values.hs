@@ -65,7 +65,7 @@ liftModelValue ob srt0 = goV srt0 . withoutLets Map.empty
     (SDate, _) -> dateValue . floor <$> rational v
     (SText, _) | ob.obTextOrder -> text <$> (textAt ob.obTexts =<< rational v)
                | otherwise -> textValue ob.obTexts <$> rational v
-    (SOther "TIME", _) -> rational v >>= \n -> maybe (Left ("the solver takes " <> unwritten n)) Right (timeOfClock n)
+    (SOther "TIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a time of day that cannot be written") Right (timeOfClock n)
     (SOther "DATETIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a moment that cannot be written") Right (momentValue ob.obZone n)
     (SOther t, _) -> Right (noValue t)
     (SData _ _, SList [Atom "as", c, _]) -> goV srt' c
@@ -121,25 +121,13 @@ timeValue s
   | otherwise = Just (App emptyAnno TC.timeFromHMSRef (map numeral [fromInteger (minutes `div` 60), fromInteger (minutes `mod` 60), s - 60 * fromInteger minutes]))
  where minutes = floor (s / 60) :: Integer
 
--- | A time of day by what the solver has for it. One before the day or after it is
--- written by its serial number, and a leap second within the day not at all.
+-- | A TIME by the seconds since the day began. One before the day or after it is
+-- written by its serial number.
 timeOfClock :: Rational -> Maybe (Expr Resolved)
-timeOfClock c
-  | s < 60, m >= 0 = timeValue (m * 60 + s)
-  | s < 60 || m == 24 * 60 - 1, denominator (s * 10 ^ (12 :: Int)) == 1 = Just (App emptyAnno (Def TC.timeFromSerialUnique TC.timeFromSerialName) [numeral ((m * 60 + s) / 86400)])
+timeOfClock s
+  | s >= 0, s < 86400 = timeValue s
+  | denominator (s * 10 ^ (12 :: Int)) == 1 = Just (App emptyAnno (Def TC.timeFromSerialUnique TC.timeFromSerialName) [numeral (s / 86400)])
   | otherwise = Nothing
- where (m, s) = clockParts c
-
--- | ... and why it cannot be written, where it cannot.
-unwritten :: Rational -> Text
-unwritten c
-  | s >= 60, m >= 0, m < 24 * 60 - 1 = "a leap second at the end of " <> two (minute `div` 60) <> ":" <> two (minute `mod` 60)
-      <> ", which cannot be written; if ordinary times are meant, add that `TIME_SECOND` is `LESS THAN 60`"
-  | otherwise = "a time of day that cannot be written"
- where
-  (m, s) = clockParts c
-  minute = floor m :: Integer
-  two = Text.justifyRight 2 '0' . Text.pack . show
 
 -- | A moment by its serial number, as the clocks of this time zone show it. Where
 -- they show that time twice, the second is written in one that is always as far

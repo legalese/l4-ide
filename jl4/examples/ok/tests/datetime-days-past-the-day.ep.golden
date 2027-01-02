@@ -1,0 +1,62 @@
+-- A TIME is a part of a day, and `Serial to time` takes any number: 1 is a whole day.
+-- A DATETIME made of a DATE and a TIME of a day or more falls on a later day, and one
+-- made of a TIME below zero on an earlier day, however many days that is.
+-- (From 108 days on, the date was too early, by 213 and a half days at first and by more
+-- later, with no message: legalese/l4-ide#1738.)
+IMPORT prelude
+IMPORT daydate
+IMPORT time
+IMPORT datetime
+
+-- The rule: a permit runs for a number of days, and a day can be given in part,
+-- from midnight at the start of the day it is granted, by the clocks of the place
+GIVEN granted IS A DATE
+      days IS A NUMBER
+      place IS A STRING
+GIVETH A DATETIME
+`the permit ends` granted days place MEANS
+  DATETIME_FROM_DTZ granted (days `Serial to time`) place
+
+GIVEN granted IS A DATE
+      days IS A NUMBER
+      place IS A STRING
+GIVETH A DATE
+`the day it ends` granted days place MEANS DATETIME_DATE (`the permit ends` granted days place)
+
+GIVEN granted IS A DATE
+      days IS A NUMBER
+      place IS A STRING
+GIVETH A TIME
+`the hour it ends` granted days place MEANS DATETIME_TIME (`the permit ends` granted days place)
+
+§ `One day more is one day later`
+
+#ASSERT `the day it ends` (Date 1 7 2024) 1 "Etc/UTC" EQUALS Date 2 7 2024
+#ASSERT `the day it ends` (Date 1 7 2024) 107 "Etc/UTC" EQUALS Date 16 10 2024
+#ASSERT `the day it ends` (Date 1 7 2024) 108 "Etc/UTC" EQUALS Date 17 10 2024
+#ASSERT `the day it ends` (Date 1 7 2024) 214 "Etc/UTC" EQUALS Date 31 1 2025
+#ASSERT `the day it ends` (Date 1 7 2024) 3652 "Etc/UTC" EQUALS Date 1 7 2034
+#ASSERT `the hour it ends` (Date 1 7 2024) 108 "Etc/UTC" EQUALS Midnight
+#ASSERT `the permit ends` (Date 1 7 2024) 108 "Etc/UTC" EQUALS `the permit ends` (Date 17 10 2024) 0 "Etc/UTC"
+
+§ `Part of a day is kept`
+
+#ASSERT `the day it ends` (Date 1 7 2024) 200.5 "Etc/UTC" EQUALS Date 17 1 2025
+#ASSERT `the hour it ends` (Date 1 7 2024) 200.5 "Etc/UTC" EQUALS Noon
+
+§ `By the clocks of the place`
+
+#ASSERT `the day it ends` (Date 1 7 2024) 108 "Asia/Singapore" EQUALS Date 17 10 2024
+#ASSERT `the hour it ends` (Date 1 7 2024) 108 "Asia/Singapore" EQUALS Midnight
+-- The clocks of New York go back on 3 November 2024, and it is midnight there all the same
+#ASSERT `the day it ends` (Date 1 7 2024) 130 "America/New_York" EQUALS Date 8 11 2024
+#ASSERT `the hour it ends` (Date 1 7 2024) 130 "America/New_York" EQUALS Midnight
+
+§ `Days before`
+
+#ASSERT `the day it ends` (Date 1 7 2024) (0 MINUS 1) "Etc/UTC" EQUALS Date 30 6 2024
+#ASSERT `the day it ends` (Date 1 7 2024) (0 MINUS 0.25) "Etc/UTC" EQUALS Date 30 6 2024
+#ASSERT `the hour it ends` (Date 1 7 2024) (0 MINUS 0.25) "Etc/UTC" EQUALS Time 18
+#ASSERT `the day it ends` (Date 1 7 2024) (0 MINUS 366) "Etc/UTC" EQUALS Date 1 7 2023
+
+#EVAL `the permit ends` (Date 1 7 2024) 108 "Asia/Singapore"

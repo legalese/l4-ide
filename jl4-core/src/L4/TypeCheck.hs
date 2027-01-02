@@ -13294,7 +13294,7 @@ prettyCheckWarning = \ case
       , ""
       , "  " <> n.exit
       , ""
-      , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
+      , "Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract."
       , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
       , ""
       , meant
@@ -13321,7 +13321,7 @@ prettyCheckWarning = \ case
            , "L4 notes that a time on an ending line does not end the part by itself, and that is meant here."
            ]
     ExitByRor {} ->
-      [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:"
+      [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract:"
       , ""
       , "  " <> n.exit
       , ""

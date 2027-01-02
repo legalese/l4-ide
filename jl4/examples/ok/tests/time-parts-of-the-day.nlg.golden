@@ -1,0 +1,16 @@
+`a clock shows` with the time at which the fraction 1 of a day has elapsed, 0, 0 and 0
+`a clock shows` with `two days`, 0, 0 and 0
+`a clock shows` with `a day and a half`, 12, 0 and 0
+`a clock shows` with `six hours before the day`, 18, 0 and 0
+`a clock shows` with `a second before the day`, 23, 59 and 59
+`a clock shows` with midnight at the start of the day, 0, 0 and 0
+`a clock shows` with the time 23 hours, 59 minutes and 59 seconds, 23, 59 and 59
+`a clock shows` with the time 9 hours, 30 minutes and 15.5 seconds, 9, 30 and 15.5
+`two days` is before noon
+`a day and a half` is in the afternoon (from noon until 6 pm)
+`six hours before the day` is in the evening (from 6 pm until midnight)
+not `two days` is in the evening (from 6 pm until midnight)
+not `two days` is equal to midnight at the start of the day
+`two days` is after midnight at the start of the day
+the fraction of a day elapsed at `two days` is equal to 2
+`six hours before the day` is before midnight at the start of the day

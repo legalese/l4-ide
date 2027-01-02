@@ -468,6 +468,7 @@ In a document in `America/Chicago`, `"2026-03-08T02:30:00"` is refused with `Cou
 An input the rule never reads is not refused, since the reading is made when the input is used.
 The check before routing refuses a text that no row of the reader's table reads, and a second 60 as a local time (a time with no zone, a zone's name after a space, or a name in brackets with no offset), since no zone's clock has a leap second; both are refused whatever the document's timezone, with the input's name.
 These are decided by Claude 2026-12-05, pending Meng's review.
+A second 60 in a `TIME`, or in a `DATETIME` with `Z`, an offset or `UTC`, is read on both paths as the second after it: `"12:30:60"` is 12:31:00 (decided by Claude 2027-01-02, pending Meng's review).
 A `DATE` with a time after it, such as `"2026-01-31T14:30:00Z"` or `"2026-01-31 14:30"`, is read on the direct path only, as the date written: `JSONDECODE` and `TODATE` refuse it, so the wrapper path does too.
 A date followed by anything that is not a time, such as `"2026-01-31xyz"`, is refused on both paths.
 A `TIME` followed by `Z`, an offset or the name of a zone, such as `"14:30:00Z"`, `"14:30:00-05:00"` or `"14:30:00 Asia/Singapore"`, is read on the direct path only, as the clock written, the zone left out: `JSONDECODE` and `TOTIME` refuse it, so the wrapper path does too.

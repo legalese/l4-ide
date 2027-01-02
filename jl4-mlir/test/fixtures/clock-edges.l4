@@ -1,0 +1,71 @@
+-- A TIME of a day or more, or below zero, and a second 60: in these cases the compiled
+-- rule and the interpreter give the same answers. (The text of such a TIME still
+-- differs, legalese/l4-ide#1734, so no case asks for it.) The hour, the minute and the second of a TIME are
+-- what a clock shows, with the whole days taken off. A second 60, which a text writes for a leap second,
+-- is the second after it (legalese/l4-ide#1739), and the whole days of a TIME are added
+-- to the date of a DATETIME made with it (legalese/l4-ide#1738). The expected answers are
+-- the interpreter's: jl4-service, which the parity harness (scripts/parity-harness.mjs)
+-- compares against.
+IMPORT prelude
+
+TIMEZONE IS "Asia/Singapore"
+
+@export A TIME input, given back
+GIVEN t IS A TIME
+GIVETH A TIME
+DECIDE `input time` IS t
+
+@export The fraction of a day of a TIME input
+GIVEN t IS A TIME
+GIVETH A NUMBER
+DECIDE `serial of input` IS TIME_SERIAL t
+
+@export The fraction of a day of a TIME read from text, or -1 where it is not read
+GIVEN s IS A STRING
+GIVETH A NUMBER
+DECIDE `serial of text` IS
+  CONSIDER TOTIME s
+  WHEN JUST t THEN TIME_SERIAL t
+  WHEN NOTHING THEN -1
+
+@export A DATETIME input, given back
+GIVEN d IS A DATETIME
+GIVETH A DATETIME
+DECIDE `input moment` IS d
+
+@export The date of a DATETIME input, in Singapore
+GIVEN d IS A DATETIME
+GIVETH A DATE
+DECIDE `date of input` IS DATETIME_DATE d
+
+@export The date so many seconds after the start of a date
+GIVEN d IS A DATE
+      s IS A NUMBER
+GIVETH A DATE
+DECIDE `date after` IS DATETIME_DATE (DATETIME_FROM_DTZ d (TIME_FROM_SERIAL (s DIVIDED BY 86400)) "Asia/Singapore")
+
+@export The moment so many seconds after the start of a date
+GIVEN d IS A DATE
+      s IS A NUMBER
+GIVETH A DATETIME
+DECIDE `moment after` IS DATETIME_FROM_DTZ d (TIME_FROM_SERIAL (s DIVIDED BY 86400)) "Asia/Singapore"
+
+@export The hour so many seconds after midnight, as a clock shows it
+GIVEN s IS A NUMBER
+GIVETH A NUMBER
+DECIDE `hour after` IS TIME_HOUR (TIME_FROM_SERIAL (s DIVIDED BY 86400))
+
+@export The minute so many seconds after midnight, as a clock shows it
+GIVEN s IS A NUMBER
+GIVETH A NUMBER
+DECIDE `minute after` IS TIME_MINUTE (TIME_FROM_SERIAL (s DIVIDED BY 86400))
+
+@export The second so many seconds after midnight, as a clock shows it
+GIVEN s IS A NUMBER
+GIVETH A NUMBER
+DECIDE `second after` IS TIME_SECOND (TIME_FROM_SERIAL (s DIVIDED BY 86400))
+
+@export The hour of a TIME input
+GIVEN t IS A TIME
+GIVETH A NUMBER
+DECIDE `hour of input` IS TIME_HOUR t
