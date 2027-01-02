@@ -1,4 +1,4 @@
--- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-obligations N]
+-- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-obligations N] [--max-memory MB]
 -- [--max-open N|none] [--max-steps N|none] [--eval-timeout S] [--max-eval-memory-mb MB] [--max-memory-mb MB|none]@ — for every
 -- @#TRACE@ in the file, what the contract owes after the trace's events,
 -- what would discharge it, what would breach it, and the next deadline.
@@ -25,6 +25,7 @@ module L4.Cli.Lts
 import qualified Base.Text as Text
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
+import Data.Maybe (isJust)
 import Options.Applicative
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (stderr, stdout)
@@ -52,6 +53,8 @@ data LtsOptions = LtsOptions
   , ltsMost      :: Maybe Int
     -- ^ @--max-obligations@, 'Nothing' where not given
   , ltsLimits    :: EvalLimits
+  , ltsMaxMemory :: Int
+    -- ^ @--max-memory@
   , ltsMemory    :: Maybe Int
     -- ^ @--max-memory-mb@: the most an evaluation may keep, 'Nothing' for no limit (legalese/l4-ide#1433)
   , ltsFixedNow  :: FixedNowOpt
@@ -75,8 +78,9 @@ ltsOptionsParser = LtsOptions
         <> showDefault
         <> help "For a contract in progress, look at up to N situations it can still come to, for a way it ends fulfilled and for steps after which it can only end in breach; 0 does not look (more is slower)"
         )
-  <*> obligationsOptionGiven
+  <*> obligationsOption "--max-open or --max-memory"
   <*> evalLimitsParserObligations ". These steps are units of work, not the entries of the step log that --steps prints"
+  <*> maxMemoryOption
   <*> memoryLimitParser "Stop any one evaluation that keeps more than MB megabytes of memory, as one that works out an input that never ends does: what it was working out is listed as not tried, with the evaluator's reason, and the rest is listed; none removes the limit"
   <*> fixedNowParser
  where
@@ -94,7 +98,7 @@ ltsCmd opts = do
   limited <- withEvalLimits opts.ltsLimits =<< makeEvalConfig opts.ltsFixedNow
   warnWithoutMemoryStatistics "l4 lts" opts.ltsMemory
   let (most, openMost) = obligationBounds opts
-      evalConfig = limited
+      evalConfig = withMaxMemory opts.ltsMaxMemory (isJust opts.ltsMost || isJust opts.ltsLimits.limitOpen) limited
         { directiveMegabytesInUse = opts.ltsMemory
         , maxObligations = most
         , maxOpenObligations = openMost
@@ -105,7 +109,7 @@ ltsCmd opts = do
 -- run leaves open, and the evaluator's, on what one evaluation holds (the second is
 -- what stops a replay of a trace, legalese/l4-ide#1075). It is what
 -- @--max-obligations@ says; failing that @--max-open@; failing that
--- 'maximumObligations'. Where both are given, the lower holds, and @--max-open none@
+-- 'maximumObligations', which @--max-memory@ raises or lowers ('withMaxMemory'). Where both are given, the lower holds, and @--max-open none@
 -- with no @--max-obligations@ removes both.
 obligationBounds :: LtsOptions -> (Int, Maybe Int)
 obligationBounds opts = case (opts.ltsMost, opts.ltsLimits.limitOpen) of

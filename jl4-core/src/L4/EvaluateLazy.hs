@@ -119,7 +119,7 @@ import L4.Annotation
 import L4.Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (EntityInfo)
+import L4.TypeCheck.Types (EntityInfo, ListCaps)
 import L4.TemporalContext (EvalClause, TemporalContext, applyEvalClauses, initialTemporalContext, noReads)
 import L4.TracePolicy (TracePolicy)
 
@@ -301,7 +301,15 @@ data EvalConfig = EvalConfig
     -- (legalese/l4-ide#1485, smucclaw/l4-ide#1005).
   , maxObligations :: !Int
     -- ^ How many obligations of a contract may be in force at once:
-    -- 'maximumObligations', unless @--max-obligations@ says another.
+    -- 'maximumObligations', unless @--max-obligations@ or @--max-memory@ says
+    -- another.
+  , maxFrames :: !Int
+    -- ^ How deep calls may go: 'maximumFrameDepth', unless @--max-memory@ says
+    -- another. @JL4_MAX_FRAME_DEPTH@ wins over both.
+  , listCaps :: !ListCaps
+    -- ^ How many missing branches a warning lists: 'TypeCheck.usualListCaps',
+    -- unless @--max-memory@ says others. Read where a module is checked
+    -- ('LSP.L4.Rules').
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -341,7 +349,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False maximumObligations)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False maximumObligations maximumFrameDepth TypeCheck.usualListCaps)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -2324,7 +2332,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   afresh     <- newIORef Map.empty
   instantSupply <- newIORef 0
   presumed   <- newIORef emptyPresumedLog
-  maxFrameDepth <- readMaxFrameDepthEnv
+  maxFrameDepth <- fromMaybe evalConfig.maxFrames <$> readMaxFrameDepthEnv
   pure MkEvalState
     { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
@@ -2363,11 +2371,9 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
     }
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
--- replaces 'maximumFrameDepth'. Anything else leaves the default.
-readMaxFrameDepthEnv :: IO Int
-readMaxFrameDepthEnv = do
-  menv <- lookupEnv "JL4_MAX_FRAME_DEPTH"
-  pure $ fromMaybe maximumFrameDepth (menv >>= parseMaxFrameDepth)
+-- replaces the configuration's 'maxFrames'. Anything else leaves it.
+readMaxFrameDepthEnv :: IO (Maybe Int)
+readMaxFrameDepthEnv = (>>= parseMaxFrameDepth) <$> lookupEnv "JL4_MAX_FRAME_DEPTH"
 
 -- | The digits of 'parseWholeNumber'.
 parseMaxFrameDepth :: String -> Maybe Int

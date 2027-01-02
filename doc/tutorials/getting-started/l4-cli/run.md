@@ -105,12 +105,13 @@ late-fee.l4:18:1-35  true
 
 ## Options
 
-| Option                | What it does                                                                |
-| --------------------- | --------------------------------------------------------------------------- |
-| `--trace none`        | leaves out the `Trace:` part, which also makes a long run faster            |
-| `--json`              | prints the results as one JSON object, without traces                       |
-| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (10000) |
-| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`    |
+| Option                | What it does                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `--trace none`        | leaves out the `Trace:` part, which also makes a long run faster                                                   |
+| `--json`              | prints the results as one JSON object, without traces                                                              |
+| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (10000)                                        |
+| `--max-memory MB`     | raises or lowers together the limits on very large rules (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`                                           |
 
 It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
 
@@ -140,6 +141,7 @@ A line that collects a trace has 100,000 steps instead, because a trace keeps a 
 That is an `#EVALTRACE` under `l4 run` (unless you give it `--trace none`, when it collects none) and `l4 trace` and in the editor, and a `:trace` or `:traceascii` line in the REPL; a plain REPL line has the usual 10,000,000.
 Its message says that its limit is the lower one.
 `--max-eval-memory-mb` stops a line by the memory it takes.
+`--max-memory` is another option: it raises or lowers the limits on [very large rules](README.md#very-large-rules), and stops nothing by itself.
 jl4-service has limits of its own.
 
 To change either count, or turn it off:
