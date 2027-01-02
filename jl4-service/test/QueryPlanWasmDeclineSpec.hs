@@ -12,9 +12,12 @@ import Test.Hspec
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
+import Data.Foldable (toList)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as Text
+
+import qualified TestData
 
 import L4.API (l4VisualizeByName)
 import L4.Decision.EditorQueryPlan (l4QueryPlan)
@@ -70,7 +73,32 @@ ymdSource = Text.unlines
 -- | What the planner answers for the rule of that name in the source, with no
 -- input known.
 planIn :: Text -> Text -> Maybe Aeson.Value
-planIn source fn = Aeson.decodeStrict' (Text.encodeUtf8 (l4QueryPlan source "file:///editor.l4" fn "{}"))
+planIn source fn = planWith source fn "{}"
+
+-- | The same, with these inputs known, as the JSON the editor sends.
+planWith :: Text -> Text -> Text -> Maybe Aeson.Value
+planWith source fn known = Aeson.decodeStrict' (Text.encodeUtf8 (l4QueryPlan source "file:///editor.l4" fn known))
+
+-- | A rule over a number and two yes-or-no inputs.
+spreadSource :: Text
+spreadSource = Text.unlines
+  [ "GIVEN n IS A NUMBER"
+  , "      p IS A BOOLEAN"
+  , "      q IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE spread IF n > 3 OR (p AND q)"
+  ]
+
+-- | A rule that says nothing of a boat.
+missingCaseSource :: Text
+missingCaseSource = Text.unlines
+  [ "DECLARE Kind IS ONE OF house, flat, boat"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "      t IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE homely k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t"
+  ]
 
 -- | What the editor's drawing call answers for the rule of that name in the
 -- source, simplified as the editor asks for it.
@@ -120,6 +148,42 @@ spec = describe "the web editor's query planner, run natively" do
     case planFor "planned" of
       Just (Aeson.Object o) -> KeyMap.lookup "determined" o `shouldBe` Just Aeson.Null
       other -> expectationFailure ("not a plan: " <> show other)
+
+  -- The rule writes each test once, and multiplied out it would have the test on @n@
+  -- twice, each a question of its own (legalese/l4-ide#1640).
+  -- Evaluation stops there with an error (legalese/l4-ide#1641).
+  it "draws the case that a CONSIDER misses, and settles nothing there" do
+    let noBoat = "L4 has no answer for this case: boat" :: Text
+    case drawIn missingCaseSource "homely" of
+      Just (Aeson.Object o)
+        | Just (Aeson.Object f) <- KeyMap.lookup "funDecl" o
+        , Just (Aeson.Array rs) <- KeyMap.lookup "refusals" f
+        , [Aeson.Object r] <- toList rs ->
+            KeyMap.lookup "reason" r `shouldBe` Just (Aeson.String noBoat)
+      other -> expectationFailure ("no missing case: " <> show other)
+    case planWith missingCaseSource "homely" "{\"k EQUALS house\": false, \"k EQUALS flat\": false}" of
+      Just (Aeson.Object o) -> do
+        KeyMap.lookup "determined" o `shouldBe` Just Aeson.Null
+        KeyMap.lookup "stillNeeded" o `shouldBe` Just (Aeson.toJSON ([] :: [Text]))
+        case KeyMap.lookup "refusal" o of
+          Just (Aeson.Object r) -> KeyMap.lookup "reasons" r `shouldBe` Just (Aeson.toJSON [noBoat])
+          other -> expectationFailure ("no refusal: " <> show other)
+      other -> expectationFailure ("not a plan: " <> show other)
+  it "asks no condition that can no longer matter" do
+    case planWith spreadSource "spread" "{\"p\": false}" of
+      Just (Aeson.Object o) -> do
+        let labels = [l | Just (Aeson.Array xs) <- [KeyMap.lookup "stillNeeded" o], Aeson.Object x <- toList xs, Just (Aeson.String l) <- [KeyMap.lookup "label" x]]
+        length labels `shouldBe` 1
+        labels `shouldSatisfy` all ("n " `Text.isPrefixOf`)
+      other -> expectationFailure ("not a plan: " <> show other)
+  it "says so when the decision diagram of a rule is past the limit" do
+    case planIn (TestData.badOrderJL4 40) "blowup" of
+      Just (Aeson.Object o) -> do
+        KeyMap.lookup "determined" o `shouldBe` Nothing
+        case KeyMap.lookup "error" o of
+          Just (Aeson.String e) -> e `shouldSatisfy` ("decision diagram past the limit" `Text.isInfixOf`)
+          other -> expectationFailure ("no error: " <> show other)
+      other -> expectationFailure ("not an answer: " <> show other)
 
   -- The refusals are in @daydate@, a library the file imports, not in the
   -- file, and the date the rule gives YMD is one that exists.

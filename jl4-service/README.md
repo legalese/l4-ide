@@ -246,6 +246,7 @@ A retry with the same `idempotencyKey` is always safe; if the row was written be
 The contract's source is the one `.l4` file of the deployment that no other `.l4` file imports, and a deployment with two such files is refused with `422`.
 A contract that has a period in days, weeks, months or years in one of its limits of time, or in one of a rule that it uses, is refused with `422` when the instance is made, because such a period is counted from a day and the ledger clock is a number; the reply names the rule and the line (legalese/l4-ide#1639).
 A contract with a limit that names a day (`BEFORE`, `AFTER`, `WITHIN n OF`, `AFTER n OF` or `EXPIRES ON` a date) is refused in the same way, because on that clock a duty due before a day in 2090 was in breach at its first event, and a ban until that day was over at once.
+A contract that reads `TODAY`, `NOW`, `CURRENTTIME` or `` `RULES EFFECTIVE DATE` ``, itself or in a rule that it uses, is refused in the same way, because what has already happened would change with the day on which it is read (legalese/l4-ide#1707).
 The ledger clock is whole seconds since the Unix epoch, and what one unit of a contract's time is against wall time is not decided, so a contract written against another unit or epoch runs with every deadline shifted, and nothing says so.
 Each request runs under `--eval-timeout` and the ledger's own allocation limit, `--ledger-max-eval-memory-mb`.
 
@@ -619,6 +620,32 @@ curl -X POST http://localhost:8080/deployments/my-rules/functions/compute_qualif
 
 Returns which inputs are still needed, ranked by impact on the outcome.
 
+A client asks the first of `asks`, sends its answer with the others, and goes on until the reply says that there is nothing more to ask, in one of two ways:
+
+- `determined` is `true` or `false`: the answers settle the rule;
+- `refusal` is there: with these answers L4 has no answer to give, whatever the rest are.
+  Its `reasons` say why, and `determined` is then `null`.
+
+So a client must look at both: one that waits for `determined` alone never finishes a case of the second kind.
+
+The second happens where the answers reach a case that a `CONSIDER` in the rule has no branch for.
+L4 stops there with an error, and the plan says, for a rule about a house and a flat that is asked about a boat:
+
+```json
+{
+  "determined": null,
+  "asks": [],
+  "inputs": [],
+  "stillNeeded": [],
+  "refusal": {
+    "reasons": ["L4 has no answer for this case: boat"]
+  }
+}
+```
+
+(The reply has its other fields too, and `refusal` has an `atoms` list with the box of the ladder that says it.)
+In every other case `refusal` is `null`.
+
 A rule that may refuse to answer is not planned, whatever inputs the request gives.
 It is answered with `400` and a body that says why:
 
@@ -636,11 +663,14 @@ A rule may refuse when a `REFUSE` is written in it, or in a definition it uses d
 The prelude's `TBD` and a date written with `YMD` count, since both refuse.
 This answer comes before any of the ones below, so a rule that may refuse and does not return a boolean gets it too.
 Only `/query-plan` declines: `GET .../ladder` goes on drawing a rule that may refuse (see [Ladder Diagrams](#ladder-diagrams)).
+A rule with a missing case is not declined.
+A refusal is written by the author of the rule; a missing case is a gap, which the check warns about.
+It may concern one rare value, and the plan is right for all the others; at the gap it says so.
 
 Any other rule that cannot be planned is answered with `400` and `{"error": "…"}` alone.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
 A rule written as `DECIDE` clauses that comes to more than 20000 parts when written out as the `CONSIDER` it stands for gets "These clauses are too long to draw: …".
-A rule written as `DECIDE` clauses whose simplified ladder is more than 300 boxes gets "These clauses would draw a ladder of more than 300 boxes, too many to show. …".
+A rule written as `DECIDE` clauses whose ladder is more than 300 boxes gets "These clauses would draw a ladder of more than 300 boxes, too many to show. …".
 
 ### Ladder Diagrams
 
@@ -654,6 +684,26 @@ curl http://localhost:8080/deployments/my-rules/functions/compute_qualifies/ladd
 Returns a `RenderAsLadderInfo` — `{"verDocId": …, "funDecl": {"name", "params", "body"}}` —
 where `body` is the `And`/`Or`/`Not`/`Implies`/`UBoolVar`/`App` tree the IDE's ladder
 renderer consumes.
+The rule is drawn as it is written: `(a AND b) OR (c AND d)` is four boxes, in that shape.
+
+A rule can hold a condition that evaluation can only refuse at: a `REFUSE "…"`, or the name of a rule that always refuses.
+It is drawn as a box like the others, but it is not a question: L4 takes no answer for it.
+`funDecl` then has a `refusals` list, one entry for each such box, with the box's `name.unique` and the reason L4 refuses with: `[{"unique": 12, "reason": "not modelled"}]`.
+The field is absent when there is none.
+The name can come from an imported file: the prelude's `TBD` is such a rule.
+A case that a `CONSIDER` has no branch for is in the list too, since L4 stops there with an error: it is a box of its own, and its reason is its label, as in `L4 has no answer for this case: boat`.
+The cases are those that the check warns about when the rule is deployed, with at most five named in one box.
+A rule with such a case is planned by `/query-plan`, unlike a rule with a `REFUSE` (see [Query Planning](#query-planning)).
+Not in the list, so that the box looks like a question although L4 refuses or stops there, or may:
+
+- a call with inputs of a rule that refuses;
+- a comparison with a `REFUSE` inside it;
+- a `CONSIDER` that takes a value apart and names what is in it (`WHEN JUST x`), which is drawn as one box;
+- a rule, or a `WHERE` definition, that refuses or stops on only some paths.
+
+A case that the check does not report, as under `@nonexhaustive`, and a case missing from a rule written as `DECIDE` clauses have no box at all, and there the ladder and the plan say that the rule is not satisfied.
+
+And a row of a `BRANCH`, an `IF` or a `CONSIDER` whose answer is `FALSE` has no branch of its own, and a `REFUSE` or a missing case in its condition is drawn only where a later row has another answer.
 
 For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
 Both read one memoised structure per function, so the GET adds no information the POST did not already expose.
@@ -679,8 +729,8 @@ diagram calls its leaves.
 
 > **An atomId names a QUESTION, not a node.** It is a UUID5 over the function
 > name and the **term** the leaf stands for, so two occurrences of one condition —
-> which a ladder in AND/OR normal form produces routinely, since reaching that form
-> distributes OR over AND — carry the **same** `atomId` and different `unique`s.
+> which a rule that says one thing twice has, and which an `IF` or a `BRANCH` draws
+> routinely — carry the **same** `atomId`, and can carry different `unique`s.
 > That is intended: binding the atomId binds every occurrence at once, which is
 > what "the user answered that question" means. If you need to address a single
 > occurrence, bind its `unique` (as a decimal string) instead.
@@ -962,8 +1012,8 @@ The service enforces several resource limits to protect against abuse:
 - **Concurrency**: Returns `503 Service at capacity` when `--max-concurrent-requests` is exceeded. The `/health` endpoint is exempt.
 - **Evaluation memory**: Each evaluation is limited to `--max-eval-memory-mb` of GHC heap allocations via `setAllocationCounter`, on the thread that evaluates: the calling thread on the direct path, and on the wrapper path the thread the evaluator runs on for the module and for each module it imports (see [What the limits do not cover yet](#what-the-limits-do-not-cover-yet)). The limit covers finishing the answer as well as evaluating it, so a trace counts: a traced single evaluation allocates the trace as well, and a call that fits without `?trace=full` can pass the limit with it (a 1,000-step recursion allocated 6.7 MB untraced and 79 MB traced, measured on 2026-10-07). A batch does not write the reasoning tree, so its cases are not charged for building it; but a traced batch case still pays for recording the trace, and without `graphviz=true` the batch writes nothing from it (measured on 2026-10-07: a 1,000-step case was answered at 40 MB and stopped at 38 MB with `?trace=full`, and needs about 7 MB without it). That waste was there before the limits forced the response. Returns `500` on limit exceeded; in a batch, the case that exceeds it carries `@error` and `"@limit": "memory"` instead, and the batch is still a `200` (see [When a case reaches a limit](#when-a-case-reaches-a-limit)). The counter belongs to the evaluation's own thread, so nothing else running at the same time counts against it.
 - **Evaluation timeout**: Each evaluation is limited to `--eval-timeout` seconds. Returns `500` on timeout; in a batch, the case that times out carries `@error` and `"@limit": "time"` instead. The limit is on wall-clock time, so it counts any other work sharing the evaluation's core. Batch cases, counting every batch in flight, never run more at once than there are cores, so batch cases do not slow each other down by sharing a core. A batch case's clock still counts the garbage collector's pauses, which every running evaluation shares, and any of the work that takes no slot (single evaluations, MCP calls, compiles, query plans, ladder and state-graph rendering, response encoding) that is sharing its core at the time.
-- **Query plan timeout**: Computing a query plan is held to `--eval-timeout` as well, and answers `500` with `Query plan timed out` when it runs out.
-  When the decision structure it reads has not been built yet, building it is held to the same limit and answers `500` with its own message, so such a request can take up to twice the limit.
+- **Query plan timeout**: A query plan request has one `--eval-timeout` for all its work: drawing the rule, building its decision diagram and computing the plan. It answers `500` with `Query plan timed out` when the time runs out.
+  The drawing and the diagram are kept, so later requests need not make them again; a request whose time runs out while the rule is still being drawn says so with its own message.
   A plan has no memory limit.
 - **Compilation timeout**: Bundle compilation is limited to `--compile-timeout` seconds, whether it is a deploy or a deployment being loaded from the store at startup. The limit is on wall-clock time.
 - **Compilation memory**: `--max-compile-memory-mb` sets a GHC allocation counter on the thread that compiles. Measured with 8 MB and with 2048 MB, at deploy (a large example file) and at restart (a store of 110 deployments), and again on a store of 105 deployments with values from 8 MB to 2 GB, at deploy and at restart, it stopped no compile: every deployment still compiled. Do not rely on it to stop a large compile.
@@ -974,7 +1024,8 @@ The service enforces several resource limits to protect against abuse:
 - **Zip size**: Upload rejected with `400` if larger than `--max-zip-size`.
 - **File count**: Upload rejected with `400` if zip contains more than `--max-file-count` entries.
 - **Deployment count**: New deployment rejected with `400` if `--max-deployments` is reached.
-- **Ladder size**: `query-plan` and `ladder` return `400` if the decision's ladder diagram exceeds `--max-ladder-nodes`. This bounds a _response_, not a runtime, which is why no timeout covers it on `ladder`: a ladder is drawn in AND/OR normal form, and reaching that form distributes OR over AND, so `(a AND b) OR (c AND d) OR …` over 2n variables becomes 2^n clauses. Eight variables serialize to 12 KB, sixteen to 366 KB, thirty-two to tens of megabytes. The default is far above any diagram a person could read and far below the pathological cases; raise it if a legitimate model meets it. The check short-circuits, so an oversized decision is refused in milliseconds rather than measured at length.
+- **Ladder size**: `query-plan` and `ladder` return `400` if the decision's ladder diagram exceeds `--max-ladder-nodes`. This bounds a _response_, not a runtime, which is why no timeout covers it on `ladder`. A rule is drawn as it is written, so its ladder is mostly as large as its text, but each row of an `IF`, a `BRANCH` or a `CONSIDER` is drawn with the conditions of the rows before it: a `BRANCH` of a hundred rows is past the default, and a condition that is itself an `IF` is drawn twice. The default is far above any diagram a person could read and far below the pathological cases; raise it if a legitimate model meets it. The check short-circuits, so an oversized decision is refused in milliseconds rather than measured at length.
+- **Query plan size**: `query-plan` returns `400` if working out which conditions settle the answer takes a decision diagram past a fixed limit on its size or on the steps of building it. That can happen to a rule whose ladder is small, when it names its conditions in an unlucky order; `ladder` still draws it. Split the decision into named sub-decisions to get a plan.
 
 ### What the limits do not cover yet
 

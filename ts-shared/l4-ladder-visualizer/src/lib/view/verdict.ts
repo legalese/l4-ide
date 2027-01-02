@@ -12,9 +12,13 @@ export function lampOf(
   verdict: Verdict | undefined,
   questionsLeft: number | undefined,
   declined?: string,
-  stopsAt?: { readonly missing: readonly string[] }
+  stopsAt?: { readonly missing: readonly string[] },
+  refusesWith?: string
 ): Lamp {
   if (declined !== undefined) return { tone: 'unk', label: 'no answer' }
+  // evaluation refuses on these answers: the rule gives none, and says why
+  if (refusesWith !== undefined)
+    return { tone: 'unk', label: 'no answer', detail: refusesWith }
   // evaluation stops at a CONSIDER with no branch for the case: the rule gives no answer
   if (stopsAt)
     return {

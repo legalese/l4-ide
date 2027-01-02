@@ -41,3 +41,10 @@ fee n MEANS IF n < 0 THEN REFUSE "a negative fee is not modelled" ELSE n
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 charge n MEANS n
+
+-- It cannot refuse, and writes each test once.
+GIVEN n IS A NUMBER
+      adult IS A BOOLEAN
+      resident IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE spread IF n > 3 OR (adult AND resident)

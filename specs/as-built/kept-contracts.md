@@ -63,11 +63,14 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
 
 When `main` has `COMMIT`: an event that leads to one counts now, whatever it claims.
 When it has `UNCURED` and its like, or `periods`: a contract with these is 422 at B1, for replay passes over acts that count under the first, and time here is no date.
-Ours took `WITHIN 2 months`, and then every event was 503 (#1639); on the branch that mends it, proposed and not landed on 2027-01-02, it is 422 when the instance is made.
+Ours took `WITHIN 2 months`, and then every event was 503 (#1639); since #1725 it is 422 when the instance is made.
 What was chosen there, assumed and not ruled: the refusal is at B1 and not at the deployment, which may hold good rules beside such a contract; it is found by reading the contract and every rule it names, so one that could never reach the period is refused too; and an instance that an older build made answers as it did.
 A limit that names a day was worse, and silent: on the service's clock a duty due `BEFORE` a day in 2090 was in breach at its first event, a ban until that day was over at once, and a permission `AFTER` that day was open at once (run on 2027-01-02).
-On the same branch it is refused like a period, also assumed and not ruled.
-Still wrong there, and silent: a day that was turned into a number first (`WITHIN 30 OF (DATE_SERIAL d)`), since a number of days looks like a number of seconds; a `PROVIDED` that compares `THE TIME OF THE ACTION` with a day's number, and one that reads `TODAY`, which is the day of reading, so that a fulfilled contract can owe again.
+Since #1725 it is refused like a period, also assumed and not ruled.
+Still wrong there, and silent: a day that was turned into a number first (`WITHIN 30 OF (DATE_SERIAL d)`), since a number of days looks like a number of seconds; and a `PROVIDED` that compares `THE TIME OF THE ACTION` with a day's number.
+A contract that reads `TODAY`, `NOW`, `CURRENTTIME` or `RULES EFFECTIVE DATE` was judged by the day of reading, so that a fulfilled contract could owe again (#1707); on a branch of its own it is refused in the same way (decided by Claude 2027-01-02, pending Meng's review).
+Still let through there: a `RECALL` as of a day, because the entries are written anew at each replay.
+The better mend, not built: run each event on the day on which it was told, which its row has as `txTime`.
 
 ### Open: Meng's to say
 

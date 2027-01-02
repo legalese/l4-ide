@@ -212,6 +212,7 @@ test-suite jl4-lsp-test
     InspectorOutcomeSpec
     LatestDiagnosticsSpec
     LibraryResolutionSpec
+    MissingCaseLadderSpec
     OutOfScopeGivenFixSpec
     ProveEnvironmentSpec
     ProvisionEditorSpec

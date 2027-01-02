@@ -55,6 +55,7 @@ spec = do
   underHeadingSpec deps
   calendarSpec
   namedDaySpec
+  readsTheDaySpec
 
 ----------------------------------------------------------------------------
 -- Fixtures
@@ -881,7 +882,7 @@ calendarSpec = describe "a contract with a part that counts by the calendar (leg
   it "is refused also when the part with the period can never be reached" do
     refusalOf calendarDeployment "`never taken`" >>= (`shouldSatisfy` says ["`monthly` (line 4) says WITHIN 2 months"])
   it "says how many more such parts there are" do
-    refusalOf calendarDeployment "(monthly RAND later)" >>= (`shouldSatisfy` says ["One more place in the contract counts by the calendar."])
+    refusalOf calendarDeployment "(monthly RAND later)" >>= (`shouldSatisfy` says ["One more place in the contract counts by the calendar or reads the day."])
 
   it "answers as it did for an instance that an earlier build made: the position is worked out, and an event is unknown, with the evaluator's reason" do
     env <- newEnv
@@ -959,6 +960,71 @@ namedDayDeployment = MkDeployment
   , deploymentImports = []
   , versionedCells = []
   }
+
+-- | A contract that reads the day on which it is worked out (legalese/l4-ide#1707).
+readsTheDayDeployment :: Deployment
+readsTheDayDeployment = MkDeployment
+  { deploymentId = "reads-the-day"
+  , deploymentVersion = "reads-the-day-v1"
+  , deploymentSource = Text.unlines
+      [ "IMPORT periods"
+      , "TIMEZONE IS \"Asia/Singapore\""
+      , "DECLARE Person IS ONE OF Alice, Bank"
+      , "DECLARE Act IS ONE OF"
+      , "  tell"
+      , "  lend"
+      , "  pay HAS `paid on` IS A DATE"
+      , "GIVETH A DEONTIC Person Act"
+      , "secret MEANS PARTY Alice SHANT tell PROVIDED TODAY AT MOST (YMD 2027 6 1) WITHIN 100000"
+      , "`still open` MEANS NOW EQUALS NOW"
+      , "GIVETH A DEONTIC Person Act"
+      , "`later, by a name` MEANS PARTY Alice MUST tell WITHIN 1000 HENCE PARTY Bank MUST lend PROVIDED `still open` WITHIN 1000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by the hour` MEANS IF CURRENTTIME EQUALS CURRENTTIME THEN PARTY Alice MUST tell WITHIN 1000 ELSE FULFILLED"
+      , "GIVETH A DEONTIC Person Act"
+      , "`the act says its day` MEANS PARTY Alice MUST pay `paid on` PROVIDED `paid on` AT MOST (YMD 2027 6 1) WITHIN 100000"
+      , "GIVEN made IS A DATE"
+      , "GIVETH A DEONTIC Person Act"
+      , "`the day is given` MEANS PARTY Alice MUST pay `paid on` PROVIDED `paid on` AT LEAST made WITHIN 100000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by the day of the rules` MEANS PARTY Alice MUST tell PROVIDED `RULES EFFECTIVE DATE` AT MOST (YMD 2027 6 1) WITHIN 100000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`with a day set for the rules` MEANS `EVAL UNDER RULES EFFECTIVE AT` (YMD 2023 6 1) `by the day of the rules`"
+      , "GIVETH A BOOLEAN"
+      , "`a rule beside it` MEANS TODAY AT MOST (YMD 2027 6 1)"
+      ]
+  , deploymentImports = []
+  , versionedCells = []
+  }
+
+readsTheDaySpec :: Spec
+readsTheDaySpec = describe "a contract that reads the day on which it is worked out (legalese/l4-ide#1707)" do
+  let refuses contract ps = refusalOf readsTheDayDeployment contract
+        >>= (`shouldSatisfy` maybe False (\ why -> all (`Text.isInfixOf` why) ps))
+  it "is refused when the instance is made, for TODAY, NOW and CURRENTTIME, and the refusal names the rule and the line" do
+    refuses "secret" ["`secret` (line 9) says TODAY, which is the day or the hour on which the contract is worked out, and not that of an act.", "what has already happened would change with the day", "Let the act say its day"]
+    refuses "`later, by a name`" ["`still open` (line 10) says NOW,"]
+    refuses "`by the hour`" ["`by the hour` (line 14) says CURRENTTIME,", "One more place in the contract"]
+  it "is refused for RULES EFFECTIVE DATE too, which is today where no date is set, and a date set around the contract does not help" do
+    refuses "`by the day of the rules`" ["`by the day of the rules`", "RULES EFFECTIVE DATE"]
+    refuses "`with a day set for the rules`" ["RULES EFFECTIVE DATE"]
+  it "takes no act that reads the day, and keeps nothing of it; the same act with the day written is kept" do
+    env <- newEnv
+    let inst = MkInstance readsTheDayDeployment "i"
+        pays what k = appendIf env.ledgerOf inst MkProposed
+          { party = "Alice", action = what, claimedAt = Nothing, decidedAgainst = Nothing, idempotencyKey = k, strict = False }
+    _ <- atClock env secondsNow (createInstance env.ledgerOf inst "`the act says its day`") >>= appended
+    atClock env (secondsNow + 1) (pays "pay TODAY" "k1") >>= \ case
+      Refused why _ _ -> why `shouldSatisfy` Text.isInfixOf "The act says TODAY"
+      other -> expectationFailure (show other)
+    length <$> rowsOf env inst `shouldReturn` 1
+    r <- atClock env (secondsNow + 2) (pays "pay (YMD 2027 5 1)" "k2") >>= appended
+    r.row.verdict `shouldBe` VDischarging
+  it "is made when the act says its day, when the day is an input, and when only another rule of the file reads the day" do
+    refusalOf readsTheDayDeployment "`the act says its day`" `shouldReturn` Nothing
+    refusalOf readsTheDayDeployment "`the day is given` (YMD 2027 1 2)" `shouldReturn` Nothing
+  it "is refused when the contract that is asked for reads the day itself" do
+    refuses "`the day is given` TODAY" ["The contract that was asked for says TODAY,"]
 
 -- | The evaluator reads a date on this clock as its day number, which a clock of
 -- seconds passed long ago, so a duty due before a day in 2090 was in breach at its

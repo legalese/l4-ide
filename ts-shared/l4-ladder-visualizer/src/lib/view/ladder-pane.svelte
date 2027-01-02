@@ -23,7 +23,7 @@
     type Viewport,
   } from '@xyflow/svelte'
   import { onMount, untrack } from 'svelte'
-  import { nodeValues, type NodeId, type UBoolValue } from '@repo/ladder-core'
+  import type { NodeId, UBoolValue } from '@repo/ladder-core'
   import { tokenize } from '@repo/l4-highlight'
   import type { LadderModel } from '../model/ladder-model.js'
   import { look, type Font, type LookScene, type Measure } from './look.js'
@@ -134,7 +134,8 @@
       model.shownVerdict,
       model.questionsLeft,
       model.declined,
-      model.stopsAt
+      model.stopsAt,
+      model.refusesWith
     )
   })
 
@@ -143,7 +144,7 @@
     if (!measure) return undefined
     return look({
       fn: model.drawn,
-      values: nodeValues(model.drawn.body, model.valuation),
+      values: model.valuation,
       moot: model.moot,
       folded: model.folded,
       expanded,

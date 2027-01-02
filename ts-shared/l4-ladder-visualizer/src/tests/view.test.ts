@@ -1,6 +1,5 @@
 /** The view's pure parts: the layout, the verdict circle's wording and arrow-key movement. */
 import { describe, expect, it } from 'vitest'
-import { nodeValues } from '@repo/ladder-core'
 import type { MemberPhrase, UBoolVar } from '@repo/viz-expr'
 import { LadderModel } from '../lib/model/ladder-model.js'
 import {
@@ -27,7 +26,7 @@ async function sceneOf(answers: [number, 'TrueV' | 'FalseV'][] = []) {
   await m.recompute()
   return look({
     fn: m.drawn,
-    values: nodeValues(m.drawn.body, m.valuation),
+    values: m.valuation,
     moot: m.moot,
     measure: mono,
     lamp: lampOf(m.shownVerdict, m.questionsLeft, m.declined),
@@ -136,7 +135,7 @@ describe('look', () => {
     )
     const s = look({
       fn: m.drawn,
-      values: nodeValues(m.drawn.body, m.valuation),
+      values: m.valuation,
       moot: new Set(),
       measure: mono,
       lamp: lampOf(undefined, undefined),
@@ -245,7 +244,7 @@ describe('look: the words under the circle', () => {
     }
     const s = look({
       fn: m.drawn,
-      values: nodeValues(m.drawn.body, m.valuation),
+      values: m.valuation,
       moot: m.moot,
       measure: mono,
       lamp,
@@ -307,7 +306,7 @@ async function elemScene(
     m,
     scene: look({
       fn: m.drawn,
-      values: nodeValues(m.drawn.body, m.valuation),
+      values: m.valuation,
       moot: m.moot,
       ...(opts.expanded ? { expanded: opts.expanded } : {}),
       measure: mono,
