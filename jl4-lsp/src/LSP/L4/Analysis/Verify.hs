@@ -447,7 +447,8 @@ analyseDecide silentIn askAbout mayRefuse mayNotAnswer cfg source tc inputs call
     , knDefs = meanings.cmDefs
     , knListed = meanings.cmListed
     , knRefusals = silent <> Map.keysSet (Map.filter isRefusal space.spAtoms)
-    , knMayRefuse = mayRefuse
+    -- with each condition taken apart, where the rule answers is not worked out
+    , knMayNotAnswer = mayRefuse || (not cfg.coalesceAtoms && mayNotAnswer body0)
     , knRuleAt = decideAt decide
     }
   report meanings space analysis unclear =
@@ -921,7 +922,8 @@ data Known = Known
     -- ^ 'cmListed'
   , knRefusals  :: Set Int
     -- ^ the atoms that are a REFUSE, or always come to one
-  , knMayRefuse :: Bool
+  , knMayNotAnswer :: Bool
+    -- ^ there may be inputs at which it refuses, or stops with an error
   , knRuleAt    :: Maybe SrcPos
   }
 
@@ -1136,7 +1138,14 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 -- finding is tried on the rule itself ('tried'), which also tells whether the
 -- rule still answers wherever it does now.
 analyseBody :: Known -> Maybe (Formula Int) -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
-analyseBody kn answersAt rewritten normal written = do
+analyseBody known answersAt rewritten normal written = do
+  -- it may refuse, or raise: then what is found holds where it answers
+  fails <- maybe (pure False) (meets <=< hold known . FNot) answersAt
+  analyseAnswers known { knMayNotAnswer = known.knMayNotAnswer || fails } answersAt rewritten normal written
+
+-- | 'analyseBody', once it is known whether the rule may not answer.
+analyseAnswers :: Known -> Maybe (Formula Int) -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
+analyseAnswers kn answersAt rewritten normal written = do
     whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
@@ -1216,7 +1225,7 @@ analyseBody kn answersAt rewritten normal written = do
         holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
           [ mkFinding kn "unreachable-outcome" True "body" body Nothing (lookFor written.dNode)
-              (answering kn (if kn.knMayRefuse
+              (answering kn (if kn.knMayNotAnswer
                 then "it is TRUE, never FALSE: its conditions do not affect the answer"
                 else "TRUE for every input: its conditions do not affect the answer"))
           | not holdsSomewhereFalse ]
@@ -1386,9 +1395,11 @@ analyseBody kn answersAt rewritten normal written = do
 -- so. That covers two findings more, which say what the rule evaluates to and
 -- which a refusal makes false (REFUSES, option D, accepted by Meng 2026-12-26,
 -- condition 2; which seven findings, decided by Claude, pending Meng's review).
+-- So it is with a rule that may stop with an error, as one that divides by an
+-- input does where that is 0.
 answering :: Known -> Text -> Text
 answering kn msg
-  | kn.knMayRefuse = "where the rule answers, " <> msg
+  | kn.knMayNotAnswer = "where the rule answers, " <> msg
   | otherwise = msg
 
 -- | Every check holds: made in order, and only until one fails.

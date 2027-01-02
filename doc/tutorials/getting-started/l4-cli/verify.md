@@ -43,6 +43,7 @@ The report says how many conditions of a rule this is, and `--json` gives the nu
 
 An error or a refusal counts as an answer.
 So a condition that keeps a rule from one, such as a test for 0 before a division, is not reported as redundant, even where it changes nothing else.
+What the report says of a rule that may stop with an error holds “where the rule answers”, and it says so.
 
 ## Exit status
 

@@ -689,6 +689,13 @@ spec bin = describe "l4 verify" $ do
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("no such rule" `isInfixOf`)
 
+  it "says of a rule that may stop with an error what holds where it answers" $ withZ3 $ do
+    let counts opts = do
+          (_, sout, _) <- l4 (["verify", "--color", "never", verifyFixture "true-where-it-answers"] <> opts)
+          pure [ length (filter (said `isInfixOf`) (lines sout)) | said <- ["where the rule answers, it is TRUE, never FALSE", "TRUE for every input"] ]
+    counts [] `shouldReturn` [3, 1]
+    counts ["--no-coalesce-atoms"] `shouldReturn` [1, 0]
+
   it "quotes a condition up to a comment, and not up to a -- inside a string" $ do
     (_, sout, _) <- l4 ["verify", "--color", "never", verifyFixture "comment-in-string"]
     sout `shouldSatisfy` ("s EQUALS \"x--y\" AND b AND NOT s EQUALS \"x--y\"" `isInfixOf`)
@@ -762,6 +769,7 @@ comparedFindingsTable =
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])
+  , ("true-where-it-answers", [ (rule, "unreachable-outcome") | rule <- ["`is above nought or not`", "`is dear`", "`is so at last`", "`is so or not`"] ])
   , ("written-more-than-once",
       [ ("`is in the band`", "dead-branch"), ("`is in the inner band`", "dead-branch")
       , ("`is let in`", "dead-branch"), ("`is open`", "dead-branch"), ("`is over the limit`", "dead-branch")
@@ -792,6 +800,7 @@ neededTable =
   [ ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
   , ("keeps-from-an-error", concat [ [answer, "no answer"] | answer <- ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE"] ])
   , ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
+  , ("true-where-it-answers", ["no answer", "no answer", "no answer", "TRUE"])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs

@@ -1,0 +1,33 @@
+-- These are never FALSE. The first three stop with an error at an input, so they
+-- are not "TRUE for every input": they are TRUE where they answer.
+DECLARE Colour IS ONE OF red, blue, green
+
+GIVEN x IS A Colour
+GIVETH A NUMBER
+`the rate for` x MEANS
+  CONSIDER x
+    WHEN red  THEN 5
+    WHEN blue THEN 4
+
+GIVEN x IS A Colour
+GIVETH A BOOLEAN
+DECIDE `is dear` x IF x EQUALS red OR `the rate for` x GREATER THAN 3
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is above nought or not` x IF 1 DIVIDED BY x GREATER THAN 0 OR NOT (1 DIVIDED BY x GREATER THAN 0)
+
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is so at last` x IF 1 DIVIDED BY x GREATER THAN 0 OR TRUE
+
+-- it never gets as far as the division
+GIVEN a IS A BOOLEAN
+      x IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is so or not` a x IF a OR NOT a OR 1 DIVIDED BY x GREATER THAN 0
+
+#EVAL `is dear` green
+#EVAL `is above nought or not` 0
+#EVAL `is so at last` 0
+#EVAL `is so or not` FALSE 0
