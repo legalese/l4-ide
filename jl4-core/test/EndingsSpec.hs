@@ -346,6 +346,16 @@ spec = do
       for_ [inALest, asAnInput] \ body -> do
         verdicts body [[]] `shouldReturn` [True]
         said body
+    it "says that using it counts as performing unless the same act also ends the part" $ do
+      let used = ["PARTY Buyer DOES terminate AT 11"]
+      for_ ["", " WITHIN 20"] \ time -> do
+        let owing = ["((PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 50)", "  ROR (PARTY Buyer MAY terminate" <> time <> "))"]
+            ended = "UNTIL PARTY Buyer DOES terminate" : map ("  " <>) owing
+        verdicts owing [used] `shouldReturn` [False]
+        verdicts ended [used] `shouldReturn` [True]
+        for_ [owing, ended] \ body -> messagesOf "lint/exit-by-ror" body >>= \ case
+          [m] -> m `shouldSatisfy` T.isInfixOf "counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract"
+          ms  -> fail ("expected one notice, got " <> show ms)
     it "says nothing more of a permission with no date than it did" $ do
       ms <- messagesOf "lint/exit-by-ror" ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
       [ ("using it counts as performing" `T.isInfixOf` m, "lapses" `T.isInfixOf` m) | m <- ms ] `shouldBe` [(True, False)]

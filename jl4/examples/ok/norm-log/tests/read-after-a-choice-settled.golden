@@ -6,7 +6,7 @@ read-after-a-choice-settled.l4:11:3-32:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -44,7 +44,7 @@ read-after-a-choice-settled.l4:35:4-34:
   
     PARTY Alice MAY a0 WITHIN 10
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -71,7 +71,7 @@ read-after-a-choice-settled.l4:44:4-34:
   
     PARTY Alice MAY a0 WITHIN 10
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -112,7 +112,7 @@ read-after-a-choice-settled.l4:68:4-34:
   
     PARTY Alice MAY a0 WITHIN 10
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -140,7 +140,7 @@ read-after-a-choice-settled.l4:80:4-34:
   
     PARTY Alice MAY a0 WITHIN 10
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -166,7 +166,7 @@ read-after-a-choice-settled.l4:95:4-33:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -187,7 +187,7 @@ read-after-a-choice-settled.l4:101:9-38:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -228,7 +228,7 @@ read-after-a-choice-settled.l4:112:4-33:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -246,7 +246,7 @@ read-after-a-choice-settled.l4:118:9-38:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -286,7 +286,7 @@ read-after-a-choice-settled.l4:130:4-33:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
@@ -307,7 +307,7 @@ read-after-a-choice-settled.l4:136:9-38:
   
     PARTY Alice MAY a0 WITHIN 3
   
-  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  Using it in time also counts as performing the contract, and a breach before it is forgotten, unless the same act also ends this part of the contract.
   A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
   
   If that is what you mean, because doing nothing is meant to be enough, leave it as it is.
