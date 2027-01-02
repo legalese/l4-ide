@@ -70,6 +70,7 @@ You can:
 - **apply the update all the same,** if the new rules are meant for the contracts that are kept: add `--apply-to-kept-contracts`.
   Every one of them, its past too, is then read under the new rules and can come to another answer, or to none.
   The command names them.
+  An update that [breaks callers](#when-the-update-is-rejected) is rejected even so, and then only the first way is left.
 
 `--force` does not help here: the service refuses to replace a deployment while it keeps contracts of it.
 `--json` has the contracts and the files that differ in [`keptContracts`](../../../reference/regulative/ledger.md#new-rules-for-a-deployment-with-contracts), which is `null` when the service did not speak of any.

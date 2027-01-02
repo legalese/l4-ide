@@ -239,6 +239,10 @@ publish mode opts = do
             Update | isJust kept ->
               "\nWith this command, the first is `l4 deploy " <> Text.pack opts.file <> " --name NEW-NAME`, and the second `l4 redeploy "
                 <> Text.pack opts.file <> nameFlag opts <> " --apply-to-kept-contracts`."
+            -- --force cannot pass either while contracts are kept
+            Update | opts.applyToKept, "Update rejected" `Text.isPrefixOf` err ->
+              "\nWhile the service keeps contracts of this deployment, an update that breaks callers is not applied to it. Deploy the new rules under another name: `l4 deploy "
+                <> Text.pack opts.file <> " --name NEW-NAME`."
             Update | not opts.force, "Update rejected" `Text.isPrefixOf` err ->
               "\nTo apply it anyway, run `l4 redeploy " <> Text.pack opts.file <> nameFlag opts <> " --force`."
             _ -> ""

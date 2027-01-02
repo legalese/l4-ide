@@ -41,12 +41,11 @@ import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Lazy as Lazy
-import Control.Exception (displayException)
 import System.FilePath (normalise, takeExtension)
 
 import qualified BundleStore
 import BundleStore (BundleStore)
-import Ledger.Service (LedgerService, instancesHeld, trySync)
+import Ledger.Service (LedgerService, instancesHeld, saidBy, trySync)
 
 -- | The contracts that an update would put under other rules. There is one only
 -- when something stands in the way: a contract is kept, or may be, and a file
@@ -86,7 +85,7 @@ keptUnderOtherRules (Just ldg) store deployment new = instancesHeld ldg deployme
   contracts -> do
     stored <- trySync (BundleStore.loadBundle store deployment)
     pure case stored of
-      Left e -> Just MkKeptReport {contracts, files = Left (Text.pack (displayException e))}
+      Left e -> Just MkKeptReport {contracts, files = Left (saidBy e)}
       Right (old, _) -> case differences old new of
         [] -> Nothing
         ds -> Just MkKeptReport {contracts, files = Right ds}
@@ -134,18 +133,19 @@ reportFields showFiles r = Aeson.object $
   [ "held" .= either (const Nothing) (Just . length) r.contracts
   , "instances" .= either (const []) (take namedAtMost) r.contracts ]
   <> [ "files" .= either (const []) (map fileFields) r.files | showFiles ]
-  <> [ "notKnown" .= whys | let whys = unknowns r, not (null whys) ]
+  <> [ "notKnown" .= whys | let whys = unknowns showFiles r, not (null whys) ]
   where
     fileFields d = Aeson.object $ ("file" .= d.file) : case d.how of
       Added -> ["difference" .= ("added" :: Text)]
       Removed -> ["difference" .= ("removed" :: Text)]
       Changed line old new -> ["difference" .= ("changed" :: Text), "line" .= line, "old" .= old, "new" .= new]
 
--- | What could not be read.
-unknowns :: KeptReport -> [Text]
-unknowns r =
+-- | What could not be read. Why a stored file could not be names the file, so
+-- it is left out for a caller that may not see the files.
+unknowns :: Bool -> KeptReport -> [Text]
+unknowns showFiles r =
   [ "which contracts are kept: " <> why | Left why <- [r.contracts] ]
-  <> [ "what the update changes, because the stored files could not be read: " <> why | Left why <- [r.files] ]
+  <> [ "what the update changes, because the stored files could not be read" <> (if showFiles then ": " <> why else "") | Left why <- [r.files] ]
 
 -- | Why the update is refused and what to do instead, for a person: the new
 -- rules under another name first, which touches no contract, and insisting
@@ -156,7 +156,7 @@ refusalText showFiles r = Text.intercalate "\n" $
   [ "Update refused: this deployment " <> either (const "may keep contracts") (("keeps " <>) . counted) r.contracts
       <> ", and the update " <> either (const "may change") (const "changes") r.files <> " its rules. Nothing has been saved."
   , "Any difference in a rule file counts, a comment too." ]
-  <> [ "Not known: " <> why <> "." | why <- unknowns r ]
+  <> [ "Not known: " <> why <> "." | why <- unknowns showFiles r ]
   <> concat [ "What differs:" : concatMap fileLines ds | showFiles, Right ds <- [r.files] ]
   <> [ "The ordinary way is to deploy the new rules under another name. The contracts kept here then go on under the old ones."
      , "To put the new rules here all the same, send applyToKeptContracts=true with them: "

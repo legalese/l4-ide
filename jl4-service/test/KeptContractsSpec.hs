@@ -193,7 +193,12 @@ spec = describe "new rules while contracts are kept (legalese/l4-ide#1632)" do
         createFileLink (dir </> "nowhere") terms
         (code, no) <- put s (sale "100")
         code `shouldBe` 409
-        str "error" no `shouldSatisfy` says ["keeps 1 contract,", "may change its rules", "the stored files could not be read", "terms.l4"]
+        str "error" no `shouldSatisfy` says ["keeps 1 contract,", "may change its rules", "the stored files could not be read: ", "terms.l4"]
+        str "error" no `shouldSatisfy` maybe False (not . Text.isInfixOf "CallStack")
+        -- and the file is not named to a caller that may not see the files
+        (_, hidden) <- upload s "PUT" "/sale" [("X-Include-Files", "false")] [] (sale "100")
+        str "error" hidden `shouldSatisfy` says ["the stored files could not be read."]
+        str "error" hidden `shouldSatisfy` maybe False (not . Text.isInfixOf "terms.l4")
         -- and insisting repairs it
         yes <- jobEnd s =<< upload s "PUT" "/deployments/sale" [] [("applyToKeptContracts", "true")] (sale "100")
         yes.usStatus `shouldBe` "applied"
@@ -208,6 +213,7 @@ spec = describe "new rules while contracts are kept (legalese/l4-ide#1632)" do
           (code, no) <- put s (sale "200")
           (code, field "held" =<< field "keptContracts" no) `shouldBe` (503, Just Aeson.Null)
           str "error" no `shouldSatisfy` says ["may keep contracts", "which contracts are kept"]
+          str "error" no `shouldSatisfy` maybe False (not . Text.isInfixOf "CallStack")
           -- the same rules change nothing, whatever it holds
           same <- jobEnd s =<< put s (sale "100")
           same.usStatus `shouldBe` "applied"
@@ -302,6 +308,21 @@ spec = describe "new rules while contracts are kept (legalese/l4-ide#1632)" do
             (code, _) <- wait asked
             code `shouldNotBe` 201
           fst <$> position s "sale" "late" `shouldReturn` 404
+
+  it "new rules do not go live while a contract is being made" do
+    withStoreDir "kept-saved-late" \ dir -> do
+      clk <- newIORef 1000
+      withEnvUsing DefaultLedger [] dir clk [("sale", sale "100")] \ env -> do
+        ldg <- maybe (fail "no ledger") pure env.ledger
+        serving env \ s -> do
+          takeMVar ldg.creationLock
+          job <- put s (sale "200")
+          threadDelay 3_000_000 -- compiled by now, and it waits for the lock
+          stored dir `shouldReturn` sale "100"
+          putMVar ldg.creationLock ()
+          u <- jobEnd s job
+          u.usStatus `shouldBe` "applied"
+          stored dir `shouldReturn` sale "200"
 
   describe "the report" do
     it "counts every contract and names the first hundred" do

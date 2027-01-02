@@ -324,6 +324,7 @@ The answer is `409`, before anything is compiled; nothing is saved, and the old 
 
 **The ordinary way** is to deploy the new rules under another name, with a `POST` or [`l4 deploy --name`](../../tutorials/getting-started/l4-cli/deploy.md).
 New contracts are made there, and the contracts kept under the old name go on under the old rules.
+Choose a name that differs by more than capital and small letters, because some disks take `sale` and `Sale` for one folder (see the table below).
 
 **What counts as a difference.** The `.l4` files of the deployment are compared as text, character by character.
 A file that is changed, added, removed or renamed counts, also one that no other file imports.
@@ -354,11 +355,12 @@ Beside it, `keptContracts` has the same as fields:
 | `files`     | each file that differs, and its `difference`: `added`, `removed` or `changed`; for a changed one the `line` where it first differs, and up to three lines each of `old` and `new`, long ones cut short |
 | `notKnown`  | what could not be read, if anything                                                                                                                                                                    |
 
-`files` is left out for a caller whose request has `X-Include-Files: false`.
+`files` is left out for a caller whose request has `X-Include-Files: false`, and so is the reason why a stored file could not be read.
 If the stored files cannot be read, the update is refused too, with `409`, and if the ledger's store cannot say which contracts it keeps, with `503`, as for a `DELETE`.
 
 **To insist**, send `applyToKeptContracts=true`, as a query parameter or as a field of the upload, or run [`l4 redeploy --apply-to-kept-contracts`](../../tutorials/getting-started/l4-cli/redeploy.md#contracts-that-the-service-keeps).
-The update is then applied, and every kept contract is read under the new rules, its past too: it can come to another answer, or to none if the new rules cannot read what has happened in it.
+This does not pass the check of the published functions: an update that breaks a caller is still rejected, and the way left is another name.
+Otherwise the update is applied, and every kept contract is read under the new rules, its past too: it can come to another answer, or to none if the new rules cannot read what has happened in it.
 `keptContracts` in the job names the contracts, and so does the service's log.
 
 **A contract that is made while an update compiles.** The service looks again just before the new rules go live, and no contract can be made in between.
@@ -367,13 +369,15 @@ The job of the update is then `rejected`, with the same text and the same fields
 
 Every way in which the rules of a deployment can change, and what stands before it:
 
-| The rules change by               | While a contract is kept                                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `PUT`                             | refused if a rule file differs, unless the caller insists                                                               |
-| `POST` with the deployment's `id` | refused if the upload differs at all, and it cannot be insisted on                                                      |
-| `DELETE`, and then `POST`         | the `DELETE` is refused                                                                                                 |
-| editing the files in the store    | nothing: the service reads them at each request                                                                         |
-| a new version of the service      | nothing: a library that comes with the service can change, and is not compared, because it is no file of the deployment |
+| The rules change by                                                                                             | While a contract is kept                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT`                                                                                                           | refused if a rule file differs, unless the caller insists                                                                                             |
+| `POST` with the deployment's `id`                                                                               | refused if the upload differs at all, and it cannot be insisted on                                                                                    |
+| `DELETE`, and then `POST`                                                                                       | the `DELETE` is refused                                                                                                                               |
+| editing the files in the store                                                                                  | nothing: the service reads them at each request                                                                                                       |
+| a new version of the service                                                                                    | nothing: a library that comes with the service can change, and is not compared, because it is no file of the deployment                               |
+| a `POST` or `DELETE` for `Sale`, where `sale` is kept, on a disk that ignores case (usual on macOS and Windows) | nothing: the two names are one folder there, and the service does not notice ([legalese/l4-ide#1773](https://github.com/legalese/l4-ide/issues/1773)) |
+| a service started on the same store with another ledger, or without the ledger's file                           | nothing: it knows of no contracts                                                                                                                     |
 
 The MCP tools and the batch routes change no rules.
 

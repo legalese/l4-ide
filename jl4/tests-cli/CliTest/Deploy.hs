@@ -151,6 +151,13 @@ keptSpec bin = describe "l4 redeploy, contracts that the service keeps (stub ser
       Output _ json _ <- redeploy port ["--apply-to-kept-contracts", "--json"]
       member "keptContracts" json `shouldBe` Just kept
 
+  it "does not send an update that breaks callers round to --force, when it was told to insist" $
+    against (stub (rejected [])) $ \port -> do
+      Output code _ serr <- redeploy port ["--apply-to-kept-contracts"]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--name NEW-NAME`" `isInfixOf`)
+      serr `shouldSatisfy` (not . ("--force" `isInfixOf`))
+
   it "says nothing of contracts when the service did not" $
     against (stub (applied [])) $ \port -> do
       Output _ sout _ <- redeploy port []

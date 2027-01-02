@@ -20,12 +20,13 @@ module Ledger.Service
   , withLedgerSlot
   , offersOfDeployment
   , trySync
+  , saidBy
   ) where
 
 import Control.Concurrent (getNumCapabilities)
 import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar, readMVar)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVar, writeTVar)
-import Control.Exception (SomeAsyncException, SomeException, displayException, finally, fromException, mask, throwIO, try)
+import Control.Exception (SomeAsyncException, SomeException (..), displayException, finally, fromException, mask, throwIO, try)
 import Data.Text (Text)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
@@ -134,7 +135,7 @@ openOnce ldg = modifyMVar ldg.opened \ case
     pure case r of
       Right (Right o) -> (Just o, Right o)
       Right (Left why) -> (Nothing, Left ("the ledger store could not be opened: " <> why))
-      Left e -> (Nothing, Left ("the ledger store could not be opened: " <> Text.pack (displayException e)))
+      Left e -> (Nothing, Left ("the ledger store could not be opened: " <> saidBy e))
 
 -- | The instances the store holds for a deployment, asked before the
 -- deployment is deleted or overwritten (R-O5). A sqlite store that has never
@@ -153,7 +154,7 @@ instancesHeld ldg deployment = do
   where
     ask = withOpenedStore ldg (\ o -> trySync (o.instancesOf deployment)) >>= \ case
       Left why -> pure (Left why)
-      Right (Left e) -> pure (Left ("the ledger store could not list its instances: " <> Text.pack (displayException e)))
+      Right (Left e) -> pure (Left ("the ledger store could not list its instances: " <> saidBy e))
       Right (Right names) -> pure (Right names)
 
 -- | Run in one of the ledger's slots, or say at once that none is free.
@@ -203,3 +204,8 @@ trySync :: IO a -> IO (Either SomeException a)
 trySync act = try act >>= \ case
   Left e | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
   r -> pure r
+
+-- | What an exception says, for a reply. 'displayException' of the
+-- 'SomeException' itself adds the service's own call stack.
+saidBy :: SomeException -> Text
+saidBy (SomeException e) = Text.pack (displayException e)
