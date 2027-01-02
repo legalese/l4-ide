@@ -183,6 +183,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                          |
 | `lint/lang-overridden`                 | `parser` | A `@lang` line that a later one overrides.                                                   |
 | `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                         |
+| `lint/misplaced-annotation`            | `parser` | An `@export`, `@desc` or `@nonexhaustive` where nothing takes it, such as inside a rule.     |
 | `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                          |
 | `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                          |
 | `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.                 |

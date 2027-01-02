@@ -1,0 +1,100 @@
+-- An @export or an @desc inside a rule, where no part of the rule takes it, is
+-- not the next rule's. It was, and nothing said so: the first @export below
+-- published `the internal margin` under the words for `the bonus`. Now nothing
+-- in this file is published, and a warning at each of these annotations says
+-- where it goes (legalese/l4-ide#1747). Each rule that follows one has no
+-- annotation of its own.
+
+-- Between the GIVEN and the GIVETH.
+GIVEN `the salary` IS A NUMBER
+@export the bonus that an employee is paid
+GIVETH A NUMBER
+DECIDE `the bonus` `the salary` IS `the salary` TIMES 0.1
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the internal margin` `the salary` IS `the salary` TIMES 3
+
+-- Between the GIVETH and the DECIDE.
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+@export the holiday pay that an employee is paid
+DECIDE `the holiday pay` `the salary` IS `the salary` TIMES 0.2
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+DECIDE `the cost of cover` `the salary` IS `the salary` TIMES 2
+
+-- Between the GIVETH and the name of a rule with MEANS.
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+@export the allowance that an employee is paid
+`the allowance` `the salary` MEANS `the salary` TIMES 0.3
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the cost of an allowance` `the salary` MEANS `the salary` TIMES 4
+
+-- In a rule without a GIVEN, and the next rule is under another heading.
+GIVETH A NUMBER
+@export the lowest wage
+`the lowest wage` MEANS 12
+
+§ `The employer's own figures`
+
+GIVETH A NUMBER
+`the lowest margin` MEANS 7
+
+-- On the line of the heading.
+§ `More of the employer's figures` @export the employer's figures
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the highest margin` `the salary` MEANS `the salary` TIMES 9
+
+-- At the end of a rule's last line: it was the next rule's input's.
+ten MEANS 10 @desc ten
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`ten times` `the salary` MEANS `the salary` TIMES ten
+
+-- Above a WHERE: it was the first definition's of the WHERE.
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the pension` `the salary` MEANS
+  `the yearly part`
+  @desc the pension that an employee is paid
+  WHERE
+    `the yearly part` MEANS `the salary` TIMES 0.05
+
+-- In a DECLARE, whose values take no annotation.
+DECLARE Grade IS ONE OF
+  Junior @desc under five years of service
+  Senior
+
+GIVEN `the grade` IS A Grade
+GIVETH A NUMBER
+`the years of service at least` `the grade` MEANS
+  CONSIDER `the grade`
+  WHEN Junior THEN 0
+  WHEN Senior THEN 5
+
+-- On the line below an input: an input takes its @desc from the line above it
+-- or from the end of its own line.
+GIVEN `the salary` IS A NUMBER
+      @desc what the employee earns in a year
+GIVETH A NUMBER
+`the tax` `the salary` MEANS `the salary` TIMES 0.25
+
+GIVEN `the salary` IS A NUMBER
+GIVETH A NUMBER
+`the cost of collecting the tax` `the salary` MEANS `the salary` TIMES 0.01
+
+#EVAL `the bonus` 100
+#EVAL `the internal margin` 100
+#EVAL `the lowest margin`
+#EVAL `ten times` 100
+#EVAL `the pension` 100
+#EVAL `the years of service at least` Senior
+#EVAL `the tax` 100

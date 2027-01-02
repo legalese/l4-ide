@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "the bonus that an employee is paid",
+    "properties": {
+        "the salary": {
+            "type": "number"
+        }
+    },
+    "required": [
+        "the salary"
+    ],
+    "title": "the bonus",
+    "type": "object"
+}
