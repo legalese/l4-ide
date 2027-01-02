@@ -440,6 +440,12 @@ queryPlanHandler' vis deployId fnName fnArgs = do
   -- a rule, and the answer says why. Only this route declines. The ladder route
   -- goes on drawing the rule (Decided by Claude 2026-12-26, pending Meng's
   -- review: the ruling is about the question list, not the picture).
+  --
+  -- A rule with a CONSIDER that misses a case is planned, though evaluation stops
+  -- at that case. A refusal is written by the rule's author; a missing case is a gap,
+  -- which the checker warns of. It may be one rare value, and the plan is right for all
+  -- the others; where the answers come to the gap, the plan says so ('QP.refusal') and
+  -- asks nothing more.
   forM_ (vf.fnCompiled >>= (.compiledDecline)) \declined ->
     throwError err400 {errBody = Aeson.encode declined}
   -- One limit for the whole request: the drawing, the diagram and the plan.

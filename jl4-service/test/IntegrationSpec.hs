@@ -3843,6 +3843,33 @@ spec = describe "integration" do
         lookupArrayLength "stillNeeded" body `shouldSatisfy` maybe False (> 0)
         lookupArrayLength "asks" body `shouldSatisfy` maybe False (> 0)
 
+    -- L4 stops at a boat with an error (legalese/l4-ide#1641), so a client that asks for
+    -- what the plan asks must be told to stop there, and why.
+    it "asks until the rule is settled, or until it says that L4 has no answer" do
+      let source = Text.unlines
+            [ "DECLARE Kind IS ONE OF house, flat, boat", ""
+            , "@export homely", "GIVEN k IS A Kind", "      t IS A BOOLEAN", "GIVETH A BOOLEAN"
+            , "DECIDE homely k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t" ]
+      withServiceFromSources "qp-missing-case" [("main.l4", source)] \baseUrl mgr -> do
+        let -- Answers the first question asked until none is, and gives back the last reply.
+            ask kind t answers = do
+              resp <- queryPlan' baseUrl mgr "qp-missing-case" "homely"
+                (Aeson.object ["arguments" Aeson..= Aeson.object [Aeson.Key.fromText i Aeson..= v | (i, v) <- answers]])
+              statusCode' resp `shouldBe` 200
+              plan <- either fail pure (Aeson.eitherDecode (responseBody resp) :: Either String QP.QueryPlanResponse)
+              case [atom | q <- plan.asks, atom <- q.atoms] of
+                atom : _ | length answers < 10 ->
+                  ask kind t ((atom.atomId, if atom.label == "t" then t else ("EQUALS " <> kind) `Text.isSuffixOf` atom.label) : answers)
+                _ -> pure plan
+            end :: QP.QueryPlanResponse -> (Maybe Bool, Maybe [Text], [Text], [Text], [Text])
+            end plan = (plan.determined, fmap (.reasons) plan.refusal, map (.label) plan.asks, map (.inputLabel) plan.inputs, map (.label) plan.stillNeeded)
+        for_ [("house", True, True), ("house", False, True), ("flat", True, True), ("flat", False, False)] \(kind, t, answer) -> do
+          plan <- ask kind t []
+          (kind, end plan) `shouldBe` (kind, (Just answer, Nothing, [], [], []))
+        for_ [True, False] \t -> do
+          plan <- ask "boat" t []
+          end plan `shouldBe` (Nothing, Just ["L4 has no answer for this case: boat"], [], [], [])
+
     it "determines True when all args are true" do
       withServiceFromSources "qp-all-true" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         resp <- queryPlan' baseUrl mgr "qp-all-true" "compute_qualifies"
@@ -4509,6 +4536,22 @@ spec = describe "integration" do
           (Aeson.object ["arguments" Aeson..= Aeson.object []])
         statusCode' qpResp `shouldBe` 400
         show (responseBody qpResp) `shouldSatisfy` ("decision diagram" `List.isInfixOf`)
+
+    -- The checker's findings are not stored: the restart compiles the source again.
+    it "draws the case that a CONSIDER misses, and after a restart too" do
+      let source = Text.unlines
+            [ "DECLARE Kind IS ONE OF house, flat, boat", ""
+            , "@export homely", "GIVEN k IS A Kind", "      t IS A BOOLEAN", "GIVETH A BOOLEAN"
+            , "DECIDE homely k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t" ]
+          reasons baseUrl mgr = do
+            resp <- getLadder baseUrl mgr "ladder-missing-case" "homely"
+            statusCode' resp `shouldBe` 200
+            fmap (map (.reason) . (.funDecl.refusals)) (Aeson.decode (responseBody resp) :: Maybe VizExpr.RenderAsLadderInfo)
+              `shouldBe` Just ["L4 has no answer for this case: boat"]
+      withServiceFromSources "ladder-missing-case" [("main.l4", source)] reasons
+      withServicesRestarted [("ladder-missing-case", [("main.l4", source)])] (const (pure ())) \logLines baseUrl mgr -> do
+        assertRecompiled "ladder-missing-case" logLines
+        reasons baseUrl mgr
 
     it "names the boxes of an imported rule that always refuses" do
       withServiceFromSources "ladder-imported-refusal"

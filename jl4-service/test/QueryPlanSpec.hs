@@ -32,6 +32,7 @@ import qualified L4.Decision.QueryPlan as QP
 import qualified Language.LSP.Protocol.Types as LSP
 
 import L4.Syntax (RawName (..))
+import L4.Viz.MissingCases (noMissingCases)
 import qualified TestData as TD
 
 
@@ -615,6 +616,46 @@ ladderBudgetTests = do
       , ("waived", "TBD: this rule has not been written yet") ]
     length cache.ladderInfo.funDecl.refusals `shouldBe` 2
 
+  -- Evaluation stops at a boat with an error, so the plan must not say FALSE there
+  -- (legalese/l4-ide#1641).
+  describe "a CONSIDER with a case missing" do
+    let noBoat = "L4 has no answer for this case: boat"
+        planned answers = do
+          cache <- serviceCache "is a home" missingCaseL4
+          let ids = ladderLeafIds cache.ladderInfo.funDecl.body
+          pure (svcQPNamed "is a home" cache [(i, v) | (label, v) <- answers, (l, i) <- ids, Text.filter (/= '`') l == label])
+        asked :: Service.QueryPlanResponse -> [Text]
+        asked r = List.sort [a.label | a <- r.stillNeeded]
+        isHouse = "k EQUALS house"
+        isFlat = "k EQUALS flat"
+    it "names the case on the ladder as a box that is no question" do
+      cache <- serviceCache "is a home" missingCaseL4
+      [(label, r.reason) | r <- cache.ladderInfo.funDecl.refusals, (u, label) <- drawnNames cache.ladderInfo.funDecl.body, u == r.unique]
+        `shouldBe` [(noBoat, noBoat)]
+    it "is not settled at the missing case, which it says, and nothing more is asked" do
+      for_ [[], [("t", True)], [("t", False)]] \t -> do
+        r <- planned ([(isHouse, False), (isFlat, False)] <> t)
+        r.determined `shouldBe` Nothing
+        asked r `shouldBe` []
+        map (.label) r.asks `shouldBe` []
+        map (.inputLabel) r.inputs `shouldBe` []
+        fmap (.reasons) r.refusal `shouldBe` Just [noBoat]
+    it "is settled as before on every other full set of answers" do
+      for_ [(True, False, True, True), (True, False, False, True), (False, True, True, True), (False, True, False, False)] \(house, flat, t, answer) -> do
+        r <- planned [(isHouse, house), (isFlat, flat), ("t", t)]
+        (r.determined, r.refusal) `shouldBe` (Just answer, Nothing)
+    it "asks for what decides between an answer and none" do
+      r0 <- planned []
+      (r0.determined, asked r0, r0.refusal) `shouldBe` (Nothing, [isFlat, isHouse, "t"], Nothing)
+      r1 <- planned [(isHouse, False), ("t", False)]
+      (r1.determined, asked r1) `shouldBe` (Nothing, [isFlat])
+    it "without the checker's findings says FALSE where evaluation stops" do
+      cm <- compile "is a home" missingCaseL4
+      cache <- runExceptT (Service.buildDecisionQueryCacheFromCompiled defaultLadderNodeBudget "is a home" cm {compiledMissingCases = noMissingCases} missingCaseL4)
+        >>= either (fail . show) pure
+      let r = svcQPNamed "is a home" cache [(i, False) | (_, i) <- ladderLeafIds cache.ladderInfo.funDecl.body]
+      r.determined `shouldBe` Just False
+
   it "lists no refusal for a box that is not drawn" do
     -- From the second row on every answer is FALSE, so nothing is drawn of them, their
     -- guards included.
@@ -674,6 +715,28 @@ undrawnRefusalL4 =
     , "    IF REFUSE \"not modelled\" THEN FALSE"
     , "    OTHERWISE FALSE"
     ]
+
+-- | A rule that says nothing of a boat.
+missingCaseL4 :: Text
+missingCaseL4 =
+  Text.unlines
+    [ "DECLARE Kind IS ONE OF house, flat, boat"
+    , ""
+    , "@export is a home"
+    , "GIVEN k IS A Kind"
+    , "      t IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE `is a home` k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t"
+    ]
+
+-- | The label and the atomId of every box of a ladder that is not a call.
+ladderLeafIds :: VizExpr.IRExpr -> [(Text, Text)]
+ladderLeafIds = \case
+  VizExpr.And _ xs -> concatMap ladderLeafIds xs
+  VizExpr.Or _ xs -> concatMap ladderLeafIds xs
+  VizExpr.Not _ x -> ladderLeafIds x
+  VizExpr.UBoolVar _ n _ _ atomId _ _ _ -> [(n.label, atomId)]
+  _ -> []
 
 -- | The unique and the label of every box that is not a constant or plain words.
 drawnNames :: VizExpr.IRExpr -> [(Int, Text)]

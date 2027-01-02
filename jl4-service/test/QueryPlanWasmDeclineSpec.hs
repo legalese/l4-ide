@@ -89,6 +89,17 @@ spreadSource = Text.unlines
   , "DECIDE spread IF n > 3 OR (p AND q)"
   ]
 
+-- | A rule that says nothing of a boat.
+missingCaseSource :: Text
+missingCaseSource = Text.unlines
+  [ "DECLARE Kind IS ONE OF house, flat, boat"
+  , ""
+  , "GIVEN k IS A Kind"
+  , "      t IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE homely k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t"
+  ]
+
 -- | What the editor's drawing call answers for the rule of that name in the
 -- source, simplified as the editor asks for it.
 drawIn :: Text -> Text -> Maybe Aeson.Value
@@ -140,6 +151,24 @@ spec = describe "the web editor's query planner, run natively" do
 
   -- The rule writes each test once, and multiplied out it would have the test on @n@
   -- twice, each a question of its own (legalese/l4-ide#1640).
+  -- Evaluation stops there with an error (legalese/l4-ide#1641).
+  it "draws the case that a CONSIDER misses, and settles nothing there" do
+    let noBoat = "L4 has no answer for this case: boat" :: Text
+    case drawIn missingCaseSource "homely" of
+      Just (Aeson.Object o)
+        | Just (Aeson.Object f) <- KeyMap.lookup "funDecl" o
+        , Just (Aeson.Array rs) <- KeyMap.lookup "refusals" f
+        , [Aeson.Object r] <- toList rs ->
+            KeyMap.lookup "reason" r `shouldBe` Just (Aeson.String noBoat)
+      other -> expectationFailure ("no missing case: " <> show other)
+    case planWith missingCaseSource "homely" "{\"k EQUALS house\": false, \"k EQUALS flat\": false}" of
+      Just (Aeson.Object o) -> do
+        KeyMap.lookup "determined" o `shouldBe` Just Aeson.Null
+        KeyMap.lookup "stillNeeded" o `shouldBe` Just (Aeson.toJSON ([] :: [Text]))
+        case KeyMap.lookup "refusal" o of
+          Just (Aeson.Object r) -> KeyMap.lookup "reasons" r `shouldBe` Just (Aeson.toJSON [noBoat])
+          other -> expectationFailure ("no refusal: " <> show other)
+      other -> expectationFailure ("not a plan: " <> show other)
   it "asks no condition that can no longer matter" do
     case planWith spreadSource "spread" "{\"p\": false}" of
       Just (Aeson.Object o) -> do

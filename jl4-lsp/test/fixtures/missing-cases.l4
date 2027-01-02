@@ -1,0 +1,177 @@
+-- Rules that miss a case, one of each kind, for MissingCaseLadderSpec. Each is named for
+-- what it is. Evaluation stops in every one of them but `every case` and the first
+-- `one name`. The spec says of which the drawing says so.
+
+DECLARE Kind IS ONE OF house, flat, boat
+DECLARE Colour IS ONE OF Red, Green, Blue, Brown, Black, White, Grey
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `an enumeration` k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `two cases` k t IF CONSIDER k WHEN house THEN t
+
+GIVEN c IS A Colour
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `many cases` c t IF CONSIDER c WHEN Red THEN t
+
+GIVEN b IS A BOOLEAN
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a yes or no` b t IF CONSIDER b WHEN TRUE THEN t
+
+GIVEN m IS A MAYBE BOOLEAN
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `an optional value` m t IF CONSIDER m WHEN NOTHING THEN t
+
+GIVEN m IS A MAYBE BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a part with a name` m IF CONSIDER m WHEN JUST x THEN x
+
+GIVEN m IS A MAYBE Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a part with a name and FALSE` m t IF CONSIDER m WHEN JUST x THEN FALSE
+
+GIVEN n IS A NUMBER
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a number` n t IF CONSIDER n WHEN 1 THEN t, WHEN 2 THEN TRUE
+
+GIVEN s IS A STRING
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a piece of text` s t IF CONSIDER s WHEN "x" THEN t
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `inside an AND` k t IF t AND (CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE)
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `inside an OR` k t IF t OR (CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE)
+
+GIVEN k IS A Kind
+GIVETH A BOOLEAN
+DECIDE `inside a NOT` k IF NOT (CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE)
+
+GIVEN k IS A Kind
+      b IS A BOOLEAN
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `inside a CONSIDER` k b t IF CONSIDER b WHEN TRUE THEN (CONSIDER k WHEN house THEN t), WHEN FALSE THEN t
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `inside an IF` k t IF IF (CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE) THEN t ELSE TRUE
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `in a WHERE` k t IF t AND local
+  WHERE
+    local MEANS CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a call` k t IF `an enumeration` OF k, t
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `one input` house t IS TRUE
+DECIDE `one input` flat t IS t
+
+GIVEN b IS A BOOLEAN
+      k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `two inputs` TRUE house t IS t
+DECIDE `two inputs` FALSE boat t IS TRUE
+DECIDE `two inputs` FALSE flat t IS t
+
+GIVEN k IS A Kind
+GIVETH A BOOLEAN
+DECIDE `one name` house IS TRUE
+DECIDE `one name` flat IS FALSE
+DECIDE `one name` boat IS FALSE
+
+GIVEN c IS A Colour
+GIVETH A BOOLEAN
+DECIDE `one name` Red IS TRUE
+DECIDE `one name` Green IS FALSE
+DECIDE `one name` Blue IS FALSE
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `one clause` 1 IS TRUE
+
+GIVEN b IS A BOOLEAN
+      m IS A MAYBE NUMBER
+GIVETH A BOOLEAN
+DECIDE `a part named last` TRUE m IS TRUE
+DECIDE `a part named last` b (JUST x) IS FALSE
+
+-- Every case of the second input is there for each text, so only another text is missing.
+GIVEN s IS A STRING
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a full table by text` "SG" TRUE IS TRUE
+DECIDE `a full table by text` "SG" FALSE IS FALSE
+DECIDE `a full table by text` "MY" TRUE IS FALSE
+DECIDE `a full table by text` "MY" FALSE IS TRUE
+
+GIVEN n IS A NUMBER
+      k IS A Kind
+GIVETH A BOOLEAN
+DECIDE `a table by number` 1 house IS TRUE
+DECIDE `a table by number` 1 flat IS FALSE
+DECIDE `a table by number` 2 k IS TRUE
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a condition before FALSE` k t IF
+  BRANCH
+    IF t THEN TRUE
+    IF (CONSIDER k WHEN house THEN TRUE, WHEN flat THEN FALSE) THEN FALSE
+    OTHERWISE FALSE
+
+@nonexhaustive
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `left open on purpose` k t IF CONSIDER k WHEN house THEN t
+
+GIVEN k IS A Kind
+      j IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a value the check cannot read` k j t IF CONSIDER k WHEN EXACTLY j THEN t
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `every case` k t IF CONSIDER k WHEN house THEN TRUE, WHEN flat THEN t, WHEN boat THEN FALSE
+
+GIVEN k IS A Kind
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a number from it` k t IF t AND (CONSIDER k WHEN house THEN 1, WHEN flat THEN 2) > 1
+
+DECLARE Day IS ONE OF d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29, d30, d31, d32, d33, d34, d35, d36, d37, d38, d39, d40, d41, d42, d43, d44, d45, d46, d47, d48, d49, d50, d51, d52, d53, d54, d55, d56, d57, d58, d59, d60, d61, d62, d63, d64, d65, d66, d67, d68, d69, d70, d71, d72, d73, d74, d75, d76, d77, d78, d79, d80, d81, d82, d83, d84, d85, d86, d87, d88, d89, d90, d91, d92, d93, d94, d95, d96, d97, d98, d99, d100, d101, d102, d103, d104, d105, d106, d107, d108, d109, d110, d111, d112, d113, d114, d115, d116, d117, d118, d119, d120, d121, d122, d123, d124, d125, d126, d127, d128, d129, d130, d131, d132, d133, d134, d135, d136, d137, d138, d139, d140
+
+GIVEN d IS A Day
+      t IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `more than the check lists` d t IF CONSIDER d WHEN d1 THEN t

@@ -204,6 +204,10 @@ expectMiddleLostInJson bin fixture messages = do
 queryPlanDeclineDir :: FilePath
 queryPlanDeclineDir = fixtureDir </> "refuse-queryplan"
 
+-- | A rule whose CONSIDER has no branch for one of its two cases.
+missingCaseFixture :: FilePath
+missingCaseFixture = queryPlanDeclineDir </> "missing-case.l4"
+
 -- | doc/test-docs.sh's check of what @l4 run@ printed, relative to @jl4/@.
 checkRunOutputScript :: FilePath
 checkRunOutputScript = "../doc/check-l4-run-output.sh"
@@ -3267,6 +3271,31 @@ spec bin = do
       case replies of
         [spread] -> spread `shouldSatisfy` T.isInfixOf "stillNeeded atoms: 1\n"
         other -> expectationFailure ("Expected 1 reply, got " ++ show other)
+
+    -- Evaluation stops with an error for a person who is not an adult, so the answer is
+    -- not FALSE however the other input is answered (legalese/l4-ide#1641).
+    it "the REPL's :queryplan does not settle a rule whose CONSIDER may have no branch" $ withRepl \repl -> do
+      replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+        replRepliesFor work repl missingCaseFixture [":queryplan housed resident=false"]
+      case replies of
+        [housed] -> do
+          housed `shouldSatisfy` T.isInfixOf "determined: Unknown\n"
+          housed `shouldSatisfy` T.isInfixOf "stillNeeded atoms: 1\n"
+          housed `shouldSatisfy` (not . T.isInfixOf "stops: ")
+          -- The one question left, answered no, comes to the missing case.
+          let question = T.unpack (T.takeWhile (/= ')') (snd (T.breakOnEnd "(atomId=" housed)))
+          atTheCase <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+            replRepliesFor work repl missingCaseFixture [":queryplan housed resident=true " <> question <> "=false"]
+          [ (line `T.isInfixOf` reply, reply) | reply <- atTheCase, line <- ["determined: Unknown\n", "stops: L4 has no answer for this case: FALSE\n", "stillNeeded atoms: 0\n"] ]
+            `shouldSatisfy` (\checks -> length checks == 3 && all fst checks)
+        other -> expectationFailure ("Expected 1 reply, got " ++ show other)
+
+    -- Only the ladder and the plan say so: what is read or exported is the rule as it is
+    -- written.
+    it "verify, coverage and the exporters say nothing of a missing case of their own" $
+      forM_ ([["verify"], ["coverage"]] <> [["export", f] | f <- ["dmn", "dmn-md", "openfisca", "blawx", "catala", "docassemble", "yscript"]]) \cmd -> do
+        Output _ sout serr <- runL4 bin (cmd <> [missingCaseFixture])
+        (cmd, "L4 has no answer" `isInfixOf` (sout <> serr), null (sout <> serr)) `shouldBe` (cmd, False, False)
 
     it "the REPL's :queryplan declines a rule that refuses through a definition in its own file" $ withRepl \repl -> do
       replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->

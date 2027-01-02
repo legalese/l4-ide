@@ -211,8 +211,9 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       -- left one open and settled it later, the module says so by number, and only
       -- the substitution says which type it is.
       vizConfig =
-        LadderViz.withRefusingImports compiled.compiledRefusingImports $
-          LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution False
+        LadderViz.withMissingCases compiled.compiledMissingCases $
+          LadderViz.withRefusingImports compiled.compiledRefusingImports $
+            LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution False
       drawn =
         case LadderViz.doVisualize decide vizConfig of
           Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
@@ -229,7 +230,11 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
   -- 'LadderViz.getRefusingAtoms' filled as for any rule. The drawing names those
   -- leaves with their reasons ('VizExpr.refusals'), so that a viewer asks none. A leaf that
   -- evaluation can only refuse at is marked in the BDD ('BDQ.refusing'), as for
-  -- any rule; no plan is ever built from this cache, so nothing reads the mark.
+  -- any rule.
+  --
+  -- A rule that misses a case is not one that may refuse: the decline reads what the
+  -- drafter wrote, and it gets its plan. The missing case is a leaf of that kind, so
+  -- the plan asks nothing behind it, and says that there is no answer there.
   (ladderInfo, vizState) <- drawn
 
   when (exceedsNodeBudget nodeBudget ladderInfo.funDecl.body) $
@@ -248,9 +253,9 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       }
 
   let (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-      -- A leaf evaluation can only refuse at is not a question (R7). A rule
-      -- that has one is declined by the query-plan route before a plan is
-      -- built from this, so the marks are read by no plan.
+      -- A leaf evaluation can only refuse at is not a question (R7). In a rule that
+      -- is planned it is a case that a CONSIDER misses: one with a REFUSE is
+      -- declined by the query-plan route before a plan is built from this.
       refusals = LadderViz.getRefusingAtoms vizState
       bddCompiled = BDQ.compileDecisionQueryWithin BDQ.planLimits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
       deps = LadderViz.getAtomDeps vizState
