@@ -2,7 +2,7 @@ Parsing successful
 Typechecking successful
 Evaluation successful
 exit-by-ror-with-a-date.l4:21:3-43:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate WITHIN 20
   
@@ -109,7 +109,7 @@ exit-by-ror-with-a-date.l4:81:1-83:18:
     before their deadline, which was at
       60
 exit-by-ror-with-a-date.l4:93:3-43:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate WITHIN 80
   
@@ -232,7 +232,7 @@ exit-by-ror-with-a-date.l4:137:1-139:18:
 exit-by-ror-with-a-date.l4:142:1-144:18:
   FULFILLED
 exit-by-ror-with-a-date.l4:149:3-56:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate BEFORE (YMD OF 2027, 1, 21)
   

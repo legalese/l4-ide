@@ -2,7 +2,7 @@ Parsing successful
 Typechecking successful
 Evaluation successful
 read-after-a-choice-settled.l4:11:3-32:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -40,7 +40,7 @@ read-after-a-choice-settled.l4:27:1-29:27:
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=2, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:35:4-34:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 10
   
@@ -67,7 +67,7 @@ read-after-a-choice-settled.l4:38:1-40:28:
     FATE failed (to breach) MUST a1   [bearer=Bob, effective=3, observed=4, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
 read-after-a-choice-settled.l4:44:4-34:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 10
   
@@ -108,7 +108,7 @@ read-after-a-choice-settled.l4:60:1-62:28:
     FATE exercised MAY look1   [bearer=Obs, effective=5, observed=5, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:68:4-34:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 10
   
@@ -136,7 +136,7 @@ read-after-a-choice-settled.l4:71:1-74:28:
     FATE exercised MAY look1   [bearer=Obs, effective=3, observed=3, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:80:4-34:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 10
   
@@ -162,7 +162,7 @@ read-after-a-choice-settled.l4:83:1-86:28:
     FATE exercised MAY a0   [bearer=Alice, effective=2, observed=2, activation=1]
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=2, activation=1]
 read-after-a-choice-settled.l4:95:4-33:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -183,7 +183,7 @@ read-after-a-choice-settled.l4:95:4-33:
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:101:9-38:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -224,7 +224,7 @@ read-after-a-choice-settled.l4:106:1-107:28:
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:112:4-33:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -242,7 +242,7 @@ read-after-a-choice-settled.l4:112:4-33:
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:118:9-38:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -282,7 +282,7 @@ read-after-a-choice-settled.l4:123:1-124:28:
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:130:4-33:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   
@@ -303,7 +303,7 @@ read-after-a-choice-settled.l4:130:4-33:
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:136:9-38:
-  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Alice MAY a0 WITHIN 3
   

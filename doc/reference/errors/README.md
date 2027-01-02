@@ -2839,8 +2839,9 @@ With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused,
 The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
 A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
 
-Where an `EXPIRES` or an `UNTIL` stands over the `ROR`, the warning adds a condition: the permission has to lapse before the last day comes, or before somebody ends that part by an act.
-If the ending comes first, and a duty was missed by then whose `LEST` is still owed, that `LEST` stays owed, and missing it is a breach.
+The warning says this only for a lapse that comes first, "and nothing ends this part of the contract first".
+An `EXPIRES` or an `UNTIL` over the `ROR` can end it before the permission lapses, also from a place where the check does not see it, such as another file.
+Then, if a duty was missed by that time and its `LEST` is still owed, that `LEST` stays owed, and missing it is a breach.
 
 **First ask of the text: if nobody does anything, is somebody in breach?**
 If not, and using either side settles the whole clause at once, as in "must take the replacement sailing, or may collect the fare back", the `ROR` says what is meant, and the warning can be left.
@@ -2904,7 +2905,7 @@ GIVETH A DEONTIC Party Action
          HENCE PARTY Tenant MUST `move out` WITHIN 30)
 ```
 
-**Warning:** `This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 6) falls away, even if it was missed by then`
+**Warning:** `This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 6) falls away, even if it was missed by then`
 
 If the permission has no time, the `ROR` is not fulfilled but stays open, and the warning says instead that the `ROR` is never broken, even when that duty is missed.
 

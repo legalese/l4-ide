@@ -13231,7 +13231,7 @@ prettyCheckWarning = \ case
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
     ExitByRor {leadsOn = Just more} ->
-      [ "This permission is one side of an ROR. If nobody does anything, "
+      [ "This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, "
           <> (if n.dated
                 then "the ROR is fulfilled by the end of the permission's time, and the duty on the other side" <> upToLine more.dutyAt <> " falls away, even if it was missed by then:"
                 else "the ROR is never broken, even when the duty on the other side" <> upToLine more.dutyAt <> " is missed, because the permission has no last day:")
@@ -13250,7 +13250,7 @@ prettyCheckWarning = \ case
     ExitByRor {} | n.dated ->
       let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
       in
-      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then" <> unended n.byADay n.byAnAct <> ", it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
+      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
       , ""
       , "  " <> n.exit
       , ""
@@ -13294,12 +13294,6 @@ prettyCheckWarning = \ case
               Nothing ->
                 [ "If it is meant to end the contract, write the permission as a heading over the other side, and indent the other side under it." ])
     where
-      -- an ending over the ROR can come before the permission lapses, and the claim is then not made
-      unended byADay byAnAct = case (byADay, byAnAct) of
-        (False, False) -> ""
-        (True, False)  -> ", and the last day over this ROR has not come first"
-        (False, True)  -> ", and no act has ended the part that this ROR is in first"
-        (True, True)   -> ", and neither the last day over this ROR nor an act that ends the part it is in has come first"
       meant = "If that is what you mean, because doing nothing is meant to be enough, leave it as it is."
       -- what the clause does not do by itself
       minding = \ case

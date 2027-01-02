@@ -240,7 +240,7 @@ spec = do
       -- and a duty that was missed before the lapse goes with it
       verdicts ["(PARTY Seller MUST deliver WITHIN 10)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] [[]] `shouldReturn` ["FULFILLED"]
       m <- one (ror " WITHIN 20")
-      for_ [ "the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line ", "falls away, even if it was missed by then"
+      for_ [ "If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line ", "falls away, even if it was missed by then"
            , "  PARTY Buyer MAY terminate WITHIN 20\n", "leave it as it is" ] \ t -> m `shouldSatisfy` T.isInfixOf t
       -- and so does the older notice, of a permission with a time and nothing after it
       plain <- one ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20)"]
@@ -320,29 +320,32 @@ spec = do
       ms <- messagesOf "lint/exit-by-ror" (ror "WITHIN 20")
       [ ("a permission that lapses is fulfilled" `T.isInfixOf` m, "the duty on the other side goes with it" `T.isInfixOf` m, "UNTIL PARTY Buyer DOES terminate WITHIN 20" `T.isInfixOf` m) | m <- ms ]
         `shouldBe` [(True, True, True)]
-    it "says under an ending that the lapse has to come first, as the runs do" $ do
+    it "says that the lapse has to come before any ending, wherever that ending stands" $ do
       let owing = ["((PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 50)", "  ROR (PARTY Buyer MAY terminate WITHIN 20))"]
-          under line = line : map ("  " <>) owing
+          under ls = ls <> map ("      " <>) owing
           ends = ["PARTY Seller DOES `give notice` 1 AT 15"]
-          claim body = do
-            ms <- messagesOf "lint/exit-by-ror" body
-            case ms of
-              [m] -> pure m
-              _   -> fail ("expected one notice, got " <> show ms)
+          condition = "If nobody uses it by then, and nothing ends this part of the contract first, it lapses,"
+          said body = messagesOf "lint/exit-by-ror" body >>= \ case
+            [m] -> m `shouldSatisfy` T.isInfixOf condition
+            ms  -> fail ("expected one notice, got " <> show ms)
       -- no ending: the ROR is fulfilled at the lapse, whatever is done by others
       verdicts owing [[], ends] `shouldReturn` [False, False]
-      claim owing >>= (`shouldSatisfy` T.isInfixOf "If nobody uses it by then, it lapses,")
+      said owing
       -- a last day before the lapse, on the day of it, and after it
       for_ [(15 :: Int, True), (20, False), (30, False)] \ (day, breach) -> do
-        let body = under ("EXPIRES ON " <> T.pack (show day))
+        let body = under ["EXPIRES ON " <> T.pack (show day)]
         verdicts body [[]] `shouldReturn` [breach]
-        claim body >>= (`shouldSatisfy` T.isInfixOf "If nobody uses it by then, and the last day over this ROR has not come first, it lapses,")
+        said body
       -- an act that ends the part before the lapse, and nobody doing that act
-      let body = under "UNTIL PARTY Seller DOES `give notice` 1"
-      verdicts body [ends, []] `shouldReturn` [True, False]
-      claim body >>= (`shouldSatisfy` T.isInfixOf "If nobody uses it by then, and no act has ended the part that this ROR is in first, it lapses,")
-      -- and where the ending is over a rule that holds the ROR
-      claim (["EXPIRES ON 15", "  choice", "", "#GIVETH A DEONTIC Party Act", "#choice MEANS"] <> owing) >>= (`shouldSatisfy` T.isInfixOf "the last day over this ROR")
+      let acted = under ["UNTIL PARTY Seller DOES `give notice` 1"]
+      verdicts acted [ends, []] `shouldReturn` [True, False]
+      said acted
+      -- an ROR in the LEST of a permission, and one that is handed to a rule as an input
+      let inALest = under ["EXPIRES ON 18", "  PARTY Buyer MAY pay WITHIN 2", "    LEST"]
+          asAnInput = under ["term OF"] <> ["", "#GIVEN k IS A DEONTIC Party Act", "#GIVETH A DEONTIC Party Act", "#term MEANS", "  EXPIRES ON 15", "    k"]
+      for_ [inALest, asAnInput] \ body -> do
+        verdicts body [[]] `shouldReturn` [True]
+        said body
     it "says nothing more of a permission with no date than it did" $ do
       ms <- messagesOf "lint/exit-by-ror" ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
       [ ("using it counts as performing" `T.isInfixOf` m, "lapses" `T.isInfixOf` m) | m <- ms ] `shouldBe` [(True, False)]
