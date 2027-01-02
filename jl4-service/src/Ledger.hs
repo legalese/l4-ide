@@ -44,6 +44,7 @@ module Ledger
     -- * What the control plane asks
   , refuseIfInstancesHeld
   , withCreationLock
+  , whyHeld
     -- * The contract a deployment runs (exported for tests)
   , ledgerDeployment
   , validInstanceId
@@ -175,17 +176,18 @@ createInstanceHandler deployIdText req = do
   inst <- instanceFor dep req.instanceName
   env <- ask
   reply <- runLimited ldg \ o -> withMVar ldg.creationLock \ _ -> do
-    -- the deployment is asked for again under the lock, which a delete
-    -- holds from its check to its last file
-    registry <- readTVarIO env.deploymentRegistry
-    if not (Map.member (DeploymentId deployIdText) registry)
-      then pure (gone deployIdText)
-      else o.store.readRows (instanceKey inst) >>= \ case
+    -- the deployment is read again under the lock, which a delete and an
+    -- update hold from their check to their last file, so that the instance is
+    -- made under the rules that are live, and not under ones that were replaced
+    -- while it waited
+    deployed env deployIdText >>= \ case
+      Left why -> pure why
+      Right live -> o.store.readRows (instanceKey inst) >>= \ case
         (_ : _) -> pure (MkLedgerReply 409 (Aeson.object
           [ "result" .= ("refused" :: Text), "applied" .= False
           , "because" .= ("the instance " <> req.instanceName <> " already exists" :: Text) ]))
         [] -> do
-          r <- createInstance (ledgerOf ldg o) inst req.contract
+          r <- createInstance (ledgerOf ldg o) inst {deploymentOf = live} req.contract
           pure case resultReply r of
             MkLedgerReply 200 b -> MkLedgerReply 201 b
             other -> other
@@ -259,20 +261,26 @@ resolveDeployment :: Text -> AppM (LedgerService, Deployment)
 resolveDeployment deployIdText = do
   env <- ask
   ldg <- maybe (throwJson (MkLedgerReply 503 (notApplied "this service runs without an instance ledger"))) pure env.ledger
-  registry <- liftIO (readTVarIO env.deploymentRegistry)
+  dep <- liftIO (deployed env deployIdText) >>= either throwJson pure
+  pure (ldg, dep)
+
+-- | The deployment's contract as it is stored now, or the reply that says why
+-- there is none.
+deployed :: AppEnv -> Text -> IO (Either LedgerReply Deployment)
+deployed env deployIdText = do
+  registry <- readTVarIO env.deploymentRegistry
   case Map.lookup (DeploymentId deployIdText) registry of
-    Nothing -> throwJson (gone deployIdText)
-    Just DeploymentCompiling -> throwJson (MkLedgerReply 503 (notApplied "the deployment is compiling; ask again"))
-    Just (DeploymentFailed _) -> throwJson (MkLedgerReply 422 (notApplied "the deployment failed to compile, so the ledger has no contract to run"))
+    Nothing -> pure (Left (gone deployIdText))
+    Just DeploymentCompiling -> pure (Left (MkLedgerReply 503 (notApplied "the deployment is compiling; ask again")))
+    Just (DeploymentFailed _) -> pure (Left (MkLedgerReply 422 (notApplied "the deployment failed to compile, so the ledger has no contract to run")))
     Just _ -> do
-      loaded <- liftIO ((Right <$> BundleStore.loadBundle env.bundleStore deployIdText) `catches`
-        [Exception.Handler \ (e :: IOException) -> pure (Left (Text.pack (show e)))])
-      case loaded of
-        Left why -> throwJson (MkLedgerReply 503 (notApplied ("the deployment's files could not be read: " <> why)))
+      loaded <- (Right <$> BundleStore.loadBundle env.bundleStore deployIdText) `catches`
+        [Exception.Handler \ (e :: IOException) -> pure (Left (Text.pack (show e)))]
+      pure case loaded of
+        Left why -> Left (MkLedgerReply 503 (notApplied ("the deployment's files could not be read: " <> why)))
         Right (sources, meta) ->
-          case ledgerDeployment deployIdText (fromMaybe meta.smVersion meta.smDeploymentVersion) sources of
-            Left why -> throwJson (MkLedgerReply 422 (notApplied why))
-            Right dep -> pure (ldg, dep)
+          either (Left . MkLedgerReply 422 . notApplied) Right
+            (ledgerDeployment deployIdText (fromMaybe meta.smVersion meta.smDeploymentVersion) sources)
 
 -- | The deployment as the ledger runs it: its one @.l4@ file that no other
 -- @.l4@ file of the bundle imports is the contract's source, and every
@@ -482,24 +490,29 @@ timeJson t = case renderStamp t of
 -- protects the deployment as an open one does. Assumed, not ruled. There is
 -- no route that removes an instance, so a deployment that has had one is not
 -- deleted or overwritten by an ungated @POST@ through this service; a gated
--- @PUT@ still updates it (the rule under a live instance changing is D-O9).
+-- @PUT@ still updates it, when no rule file differs or the caller insists
+-- ("Ledger.Kept").
 refuseIfInstancesHeld :: Text -> Text -> AppM ()
 refuseIfInstancesHeld deployIdText doing = do
   env <- ask
-  case env.ledger of
+  liftIO (whyHeld env deployIdText doing) >>= \ case
     Nothing -> pure ()
-    Just ldg -> liftIO (instancesHeld ldg deployIdText) >>= \ case
-      Right [] -> pure ()
-      Right names -> throwError err409
-        { errBody = jsonError
-            ( "Deployment " <> deployIdText <> " is not " <> doing <> ": the instance ledger holds "
-              <> showT (length names) <> " instance" <> (if length names == 1 then "" else "s") <> " of it ("
-              <> Text.intercalate ", " (take 10 names) <> (if length names > 10 then ", …" else "")
-              <> "), whose rows would replay against whatever is deployed under this id next (OPERATIONAL-LOWERING-SPEC R-O5)" )
-        , errHeaders = [jsonHeader] }
-      Left why -> throwError err503
-        { errBody = jsonError ("Deployment " <> deployIdText <> " is not " <> doing <> ": whether the instance ledger holds instances of it is not known (" <> why <> ")")
-        , errHeaders = [jsonHeader] }
+    Just (code, why) -> throwError code {errBody = jsonError why, errHeaders = [jsonHeader]}
+
+-- | Why a deployment is not deleted or overwritten, with the status that says
+-- so; 'Nothing' when the ledger holds no instance of it.
+whyHeld :: AppEnv -> Text -> Text -> IO (Maybe (ServerError, Text))
+whyHeld env deployIdText doing = case env.ledger of
+  Nothing -> pure Nothing
+  Just ldg -> instancesHeld ldg deployIdText >>= \ case
+    Right [] -> pure Nothing
+    Right names -> pure (Just (err409,
+      "Deployment " <> deployIdText <> " is not " <> doing <> ": the instance ledger holds "
+        <> showT (length names) <> " instance" <> (if length names == 1 then "" else "s") <> " of it ("
+        <> Text.intercalate ", " (take 10 names) <> (if length names > 10 then ", …" else "")
+        <> "), whose rows would replay against whatever is deployed under this id next (OPERATIONAL-LOWERING-SPEC R-O5)"))
+    Left why -> pure (Just (err503,
+      "Deployment " <> deployIdText <> " is not " <> doing <> ": whether the instance ledger holds instances of it is not known (" <> why <> ")"))
 
 -- | Run holding the ledger's creation lock, so that an instance is not
 -- created between a delete's check and its last file. A service with no

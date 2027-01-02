@@ -16,6 +16,7 @@ module LedgerRoutesSpec
   , LedgerChoice (..)
   , withService
   , withServiceUsing
+  , withEnvUsing
   , loadDinnerBundle
   , at
   , request
@@ -136,7 +137,16 @@ withServiceArgs :: [String] -> FilePath -> IORef Rational -> [(Text, Map FilePat
 withServiceArgs = withServiceUsing DefaultLedger
 
 withServiceUsing :: LedgerChoice -> [String] -> FilePath -> IORef Rational -> [(Text, Map FilePath Text)] -> (Service -> IO a) -> IO a
-withServiceUsing choice args dir clockRef deployments act = do
+withServiceUsing choice args dir clockRef deployments act =
+  withEnvUsing choice args dir clockRef deployments \ env -> do
+    mgr <- newManager defaultManagerSettings {managerResponseTimeout = responseTimeoutMicro 300_000_000}
+    testWithApplication (pure (app env)) \ port ->
+      act MkService {baseUrl = "http://localhost:" <> show port, manager = mgr, options = env.options, clockRef = clockRef}
+
+-- | The environment that 'withServiceUsing' serves, for a test that needs a hand
+-- on the ledger itself.
+withEnvUsing :: LedgerChoice -> [String] -> FilePath -> IORef Rational -> [(Text, Map FilePath Text)] -> (AppEnv -> IO a) -> IO a
+withEnvUsing choice args dir clockRef deployments act = do
   info <- buildOpts
   opts <- maybe (fail "the options did not parse") pure
     (getParseResult (execParserPure defaultPrefs info (["--store-path", dir] <> args)))
@@ -153,10 +163,7 @@ withServiceUsing choice args dir clockRef deployments act = do
     DefaultLedger -> do
       resolved <- either (fail . Text.unpack) pure (resolveStoreConfig opts.storePath opts.ledgerStore)
       Just <$> newLedgerService opts resolved (readIORef clockRef)
-  let env = MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots mLedger
-  mgr <- newManager defaultManagerSettings {managerResponseTimeout = responseTimeoutMicro 300_000_000}
-  r <- testWithApplication (pure (app env)) \ port ->
-    act MkService {baseUrl = "http://localhost:" <> show port, manager = mgr, options = opts, clockRef = clockRef}
+  r <- act (MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots mLedger)
   for_ mLedger \ ldg -> readMVar ldg.opened >>= traverse_' (.close)
   pure r
   where

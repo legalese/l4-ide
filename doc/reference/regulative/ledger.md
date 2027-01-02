@@ -313,6 +313,76 @@ It is one process's memory, so two processes would each have their own ledger.
 
 Redis, ZooKeeper and etcd could be built behind the same two operations, and none is built: naming one in `--ledger-store` is refused.
 
+## New rules for a deployment with contracts
+
+A contract that is kept is its rows, and every request reads them under the rules that are deployed then.
+So new rules do not only say what happens next: every kept contract is read under them, its past too.
+With a price of 200 for 100, a sale that was paid and fulfilled owes its payment again.
+
+A `PUT` is therefore refused while the deployment keeps a contract, a finished one included, and any rule file differs from what is deployed.
+The answer is `409`, before anything is compiled; nothing is saved, and the old rules stay live.
+
+**The ordinary way** is to deploy the new rules under another name, with a `POST` or [`l4 deploy --name`](../../tutorials/getting-started/l4-cli/deploy.md).
+New contracts are made there, and the contracts kept under the old name go on under the old rules.
+Choose a name that differs by more than capital and small letters, because some disks take `sale` and `Sale` for one folder (see the table below).
+
+**What counts as a difference.** The `.l4` files of the deployment are compared as text, character by character.
+A file that is changed, added, removed or renamed counts, also one that no other file imports.
+A comment is enough for a refusal: L4 reads the layout of a file, so that only a comment differs is not something that the service can promise.
+A finished contract counts because its position is worked out from its rows, with the live rules, each time that somebody asks for it.
+The service does not work out which contracts would come to another answer, and says so, because a guess that missed one would be worse than a refusal too many.
+The same files again go live as before, and so does any update while no contract is kept.
+
+This is the `error` of the answer when the price goes from 100 to 200 and two sales are kept:
+
+```
+Update refused: this deployment keeps 2 contracts, and the update changes its rules. Nothing has been saved.
+Any difference in a rule file counts, a comment too.
+What differs:
+  sale.l4 is changed, first at line 9:
+    old "    HENCE PARTY Buyer MUST pay amount PROVIDED amount >= 100 WITHIN 1000"
+    new "    HENCE PARTY Buyer MUST pay amount PROVIDED amount >= 200 WITHIN 1000"
+The ordinary way is to deploy the new rules under another name. The contracts kept here then go on under the old ones.
+To put the new rules here all the same, send applyToKeptContracts=true with them: 2 contracts (s1, s2) are then read under them, the past too, and can come to another answer or to none. Which would has not been worked out.
+```
+
+Beside it, `keptContracts` has the same as fields:
+
+| Field       | What it holds                                                                                                                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `held`      | how many contracts are kept, or `null` if the store could not say                                                                                                                                      |
+| `instances` | their names, the first 100                                                                                                                                                                             |
+| `files`     | each file that differs, and its `difference`: `added`, `removed` or `changed`; for a changed one the `line` where it first differs, and up to three lines each of `old` and `new`, long ones cut short |
+| `notKnown`  | what could not be read, if anything                                                                                                                                                                    |
+
+`files` is left out for a caller whose request has `X-Include-Files: false`, and so is the reason why a stored file could not be read.
+If the stored files cannot be read, the update is refused too, with `409`, and if the ledger's store cannot say which contracts it keeps, with `503`, as for a `DELETE`.
+
+**To insist**, send `applyToKeptContracts=true`, as a query parameter or as a field of the upload, or run [`l4 redeploy --apply-to-kept-contracts`](../../tutorials/getting-started/l4-cli/redeploy.md#contracts-that-the-service-keeps).
+This does not pass the check of the published functions: an update that breaks a caller is still rejected, and the way left is another name.
+Otherwise the update is applied, and every kept contract is read under the new rules, its past too: it can come to another answer, or to none if the new rules cannot read what has happened in it.
+`keptContracts` in the job names the contracts, and so does the service's log.
+
+**A contract that is made while an update compiles.** The service looks again just before the new rules go live, and no contract can be made in between.
+That holds within one process: where several share a store, a contract that another one makes in the last moment is not seen.
+The job of the update is then `rejected`, with the same text and the same fields.
+
+Every way in which the rules of a deployment can change, and what stands before it:
+
+| The rules change by                                                                                             | While a contract is kept                                                                                                                              |
+| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUT`                                                                                                           | refused if a rule file differs, unless the caller insists                                                                                             |
+| `POST` with the deployment's `id`                                                                               | refused if the upload differs at all, and it cannot be insisted on                                                                                    |
+| `DELETE`, and then `POST`                                                                                       | the `DELETE` is refused                                                                                                                               |
+| editing the files in the store                                                                                  | nothing: the service reads them at each request                                                                                                       |
+| a new version of the service                                                                                    | nothing: a library that comes with the service can change, and is not compared, because it is no file of the deployment                               |
+| a `POST` or `DELETE` for `Sale`, where `sale` is kept, on a disk that ignores case (usual on macOS and Windows) | nothing: the two names are one folder there, and the service does not notice ([legalese/l4-ide#1773](https://github.com/legalese/l4-ide/issues/1773)) |
+| a service started on the same store with another ledger, or without the ledger's file                           | nothing: it knows of no contracts                                                                                                                     |
+
+The MCP tools and the batch routes change no rules.
+
+This is meant for the time until a running contract keeps the rules that it was made under, which is not built ([legalese/l4-ide#1632](https://github.com/legalese/l4-ide/issues/1632)).
+
 ## What goes wrong, loud and silent
 
 A failure is **loud** when the caller is told and nothing wrong is left behind.
@@ -397,9 +467,9 @@ The silent ones are the ones to build around.
   This is a fault ([legalese/l4-ide#1631](https://github.com/legalese/l4-ide/issues/1631)); until it is mended, report an act before its deadline passes.
 - **An advisory answer that went stale.** It is not an error at all.
   It names the head it was computed at, so a proposer can see how far the instance has moved.
-- **The rule changing under a live instance.** `PUT` to a deployment that holds instances is not refused, and the rows replay against whatever is deployed.
+- **The rule changing under a live instance**, once a caller has insisted on [new rules](#new-rules-for-a-deployment-with-contracts), or through a new version of the service.
+  The rows replay against whatever is deployed.
   Each row records its `ruleVersion`, and nothing compares it with the version now live.
-  So a sale that was fulfilled by a payment of 100 owes its payment again after a `PUT` that asks for 200 ([legalese/l4-ide#1632](https://github.com/legalese/l4-ide/issues/1632)).
 - **An act with no write tool.** An act whose fields are not all BOOLEAN, NUMBER or STRING is missing from `tools/list`, with no word there.
   The read tool names every such act under `writeTools.notOffered`, with the reason, and says so when the deployment's acts could not be read, in which case no write tool is listed at all.
 - **A party taken as sent.** The service checks no credentials, on these routes or any other.
