@@ -8,10 +8,14 @@
 --
 -- The check is a cautious one. It reads the expression and every rule it
 -- reaches, and takes no account of when a part is evaluated: a division is one
--- that may be by zero, whatever is asked before it. It does not look at what is
--- compared: two functions cannot be, which every input shows.
+-- that may be by zero, whatever is asked before it.
+--
+-- Two functions, or two values that hold one, cannot be compared. And a function
+-- that comes from outside, as an input or in one, may give no value when it is
+-- called ('Functions'). Every other function is one that is read here.
 module L4.Prove.Total
   ( Answers (..)
+  , Functions (..)
   , answersOf
   , textFunctions
   ) where
@@ -22,10 +26,12 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Optics (gplate, toListOf)
 
+import L4.Annotation (Anno_ (..), getAnno)
 import L4.Desugar (carameliseNode)
 import L4.Prove.Types
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
+import L4.TypeCheck.Types (CheckEntity (..))
 
 -- | The functions on text that give a value for every input, and of which sort.
 -- REPLACE and SPLIT are not here: they fail when the text to look for is empty.
@@ -46,9 +52,18 @@ data Answers
   | Always
   deriving stock (Eq, Ord)
 
+-- | What is known of a function that is an input, or is held by one.
+data Functions
+  = AnyFunction (Map Unique (Type' Resolved))
+    -- ^ nothing: a call of it may raise. These are the types of the inputs.
+  | Answering
+    -- ^ it gives a value whatever it is given. Who asks sees to that.
+  | NoFunction
+    -- ^ there is none, whatever the types of the inputs leave open
+
 -- | ... for all values of these inputs.
-answersOf :: ProveEnv -> [Unique] -> Expr Resolved -> Answers
-answersOf penv inputs e0
+answersOf :: ProveEnv -> Functions -> [Unique] -> Expr Resolved -> Answers
+answersOf penv functions inputs e0
   | not (all answers nodes && all ends (stronglyConnComp calls)) = Perhaps
   | underPattern e0 = WhereItMatches
   | otherwise = Always
@@ -84,20 +99,20 @@ answersOf penv inputs e0
     _ -> case carameliseNode e of
       App _ r args -> or
         [ Map.member (getUnique r) penv.peCtors
-        , Set.member (getUnique r) given
+        , Set.member (getUnique r) given && (null args || not fromOutside)
         , Set.member (getUnique r) neverFail
         , length args == 1 && isField r ]
       DividedBy _ _ (Lit _ (NumericLit _ n)) -> n /= 0
       DividedBy {} -> False
       Proj _ _ r -> isField r
-      Consider _ _ branches -> coversAll penv branches
+      Consider _ _ branches -> coversAll penv branches && and [ comparable [x] | MkBranch _ (When _ p) _ <- branches, x <- matchedBy p ]
       Where _ _ ds -> allDecided ds
       LetIn _ ds _ -> allDecided ds
       And {} -> True
       Or {} -> True
       Not {} -> True
       Implies {} -> True
-      Equals {} -> True
+      Equals _ a b -> comparable [a, b]
       Plus {} -> True
       Minus {} -> True
       Times {} -> True
@@ -115,6 +130,54 @@ answersOf penv inputs e0
       Concat {} -> True
       Inert {} -> True
       _ -> False
+  -- what an EXACTLY in a pattern compares with
+  matchedBy = \case
+    PatExpr _ x -> [x]
+    PatApp _ _ ps -> concatMap matchedBy ps
+    PatCons _ a b -> matchedBy a <> matchedBy b
+    _ -> []
+
+  -- Values of one type, and these are among them. Where the type does not say
+  -- that they can be compared, they can if no function gets this far.
+  comparable es = any (maybe False penv.peComparable . typeOf) es || not (unseen || fromOutside || loose)
+  unseen = case functions of Answering -> True; _ -> False
+  fromOutside = case functions of
+    AnyFunction _ -> or [ maybe True (not . penv.peComparable) (typeOfName u) | u <- inputs, Set.member u mentioned ]
+    _ -> False
+  mentioned = foldMap (Set.fromList . map getUnique . toList) bodies
+  -- Is a function put anywhere but where a rule asks for a function? There it is
+  -- only called, or given to another rule that asks for one. Any other name that
+  -- is given stands for what was put somewhere, and is looked at there; and so is
+  -- what any other expression is made of.
+  loose = any isFunction (bodies <> concatMap placed nodes)
+  isFunction = \case
+    Lam {} -> True
+    App _ r args
+      | Set.member (getUnique r) given -> null args && Set.member (getUnique r) askedFor
+      | Just (_ : _, _) <- Map.lookup (getUnique r) definitions, null args -> True
+    e@App {} -> maybe False penv.peFunctions (typeOf e)
+    e@Proj {} -> maybe False penv.peFunctions (typeOf e)
+    _ -> False
+  askedFor = Map.keysSet (Map.filter isFunctionType asked)
+  asked = Map.fromList [ x | (u, (ps, _)) <- Map.toList definitions, x <- zip ps (typesAskedFor penv u) ]
+  placed = \case
+    App _ r args | Set.notMember (getUnique r) given -> [ a | (a, called) <- zip args (map isFunctionType (typesAskedFor penv (getUnique r)) <> repeat False), not called ]
+    e -> toListOf (gplate @(Expr Resolved)) e
+  typeOfName u = case (functions, Map.lookup u penv.peEntities) of
+    (AnyFunction types, _) | Just ty <- Map.lookup u types -> Just ty
+    (_, Just (_, KnownTerm ty _)) -> Just ty
+    _ -> Map.lookup u asked
+  typeOf e = case e of
+    App _ r args | Just ty <- typeOfName (getUnique r) -> Just (if null args then ty else resultOf ty)
+    Proj _ _ r | Just ty <- typeOfName (getUnique r) -> Just (resultOf ty)
+    _ -> case getAnno e of
+      Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} -> Just ty
+      _ -> Nothing
+  resultOf = \case
+    Forall _ _ ty -> resultOf ty
+    Fun _ _ ty -> ty
+    ty -> ty
+
   allDecided ds = and [ case d of LocalDecide {} -> True; LocalAssume {} -> False | d <- ds ]
   isRule u = Map.member u penv.peDecides || Map.member u penv.peAssumes
   isField r = case Map.lookup (getUnique r) penv.peSels of
@@ -134,6 +197,22 @@ answersOf penv inputs e0
     AcyclicSCC _ -> True
     CyclicSCC [(u, ps, b)] -> walksAlong u ps b
     CyclicSCC _ -> False
+
+-- | The type of each input of a rule.
+typesAskedFor :: ProveEnv -> Unique -> [Type' Resolved]
+typesAskedFor penv u = case Map.lookup u penv.peEntities of
+  Just (_, KnownTerm ty _) -> ofType ty
+  _ -> []
+ where
+  ofType = \case
+    Forall _ _ ty -> ofType ty
+    Fun _ args _ -> [ ty | MkOptionallyNamedType _ _ ty <- args ]
+    _ -> []
+
+isFunctionType :: Type' Resolved -> Bool
+isFunctionType = \case
+  Fun {} -> True
+  _ -> False
 
 -- | Whether every call a definition makes to itself is given, as one and the
 -- same input, a part of what that input is.

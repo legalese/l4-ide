@@ -1,0 +1,72 @@
+-- The last clause of a rule is read in each way of getting to it. A part of it
+-- that does nothing in one of them may decide the answer in another, and then
+-- it is not said to do nothing. The #EVALs give each rule with the part, and
+-- without it.
+DECLARE Colour IS ONE OF red, blue, green
+
+-- where c is red the last clause needs only n EQUALS 2; where c is green it does not
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `an alternative` red 1 IF FALSE
+DECIDE `an alternative` k   n IF n EQUALS 2 OR k EQUALS green
+
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `an alternative, left out` red 1 IF FALSE
+DECIDE `an alternative, left out` k   n IF n EQUALS 2
+
+-- where c is blue, b is FALSE in the last clause
+GIVEN c IS A Colour
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `a whole clause` blue TRUE IF FALSE
+DECIDE `a whole clause` c    b    IF b
+
+-- the last clause is read after each of the others, and each time only some of
+-- what is before it can have failed
+GIVEN x IS A Colour
+      n IS A NUMBER
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `five clauses` red 1 b IF b
+DECIDE `five clauses` red n b IF n GREATER THAN 5
+DECIDE `five clauses` y 1 b IF NOT b
+DECIDE `five clauses` blue n TRUE IF n LESS THAN 3
+DECIDE `five clauses` y k c IF k EQUALS 2 AND c
+
+-- a case that no red gets to, and green does
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `a case` red 1 IS 0
+DECIDE `a case` k   n IS
+  BRANCH
+    IF k EQUALS green THEN 1
+    IF n EQUALS 1     THEN 2
+    OTHERWISE              3
+
+-- these do nothing wherever they are read, and each is found once
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `an alternative that is never met` red 1 IF FALSE
+DECIDE `an alternative that is never met` k   n IF n EQUALS 2 OR (k EQUALS green AND k EQUALS blue)
+
+GIVEN c IS A Colour
+      n IS A NUMBER
+GIVETH A NUMBER
+DECIDE `a case that is never met` red 1 IS 0
+DECIDE `a case that is never met` k   n IS
+  BRANCH
+    IF k EQUALS green AND k EQUALS blue THEN 1
+    IF n EQUALS 1                       THEN 2
+    OTHERWISE                                3
+
+#EVAL `an alternative` green 5
+#EVAL `an alternative, left out` green 5
+#EVAL `a whole clause` green TRUE
+#EVAL `five clauses` green 2 TRUE
+#EVAL `a case` green 5
+#EVAL `a case` red 2
