@@ -2,7 +2,7 @@ Parsing successful
 Typechecking successful
 Evaluation successful
 ror-settled-when-it-happens.l4:14:9-83:
-  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 15) falls away, even if it was missed by then:
+  This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 15) falls away, even if it was missed by then:
   
     PARTY Alice MAY ship WITHIN 6
   
@@ -39,7 +39,7 @@ ror-settled-when-it-happens.l4:39:1-40:31:
   Official record:
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
 ror-settled-when-it-happens.l4:45:9-105:
-  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 46) falls away, even if it was missed by then:
+  This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 46) falls away, even if it was missed by then:
   
     PARTY Alice MAY ship WITHIN 6
   
@@ -60,7 +60,7 @@ ror-settled-when-it-happens.l4:52:1-54:31:
   Official record:
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
 ror-settled-when-it-happens.l4:59:9-83:
-  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 60) falls away, even if it was missed by then:
+  This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 60) falls away, even if it was missed by then:
   
     PARTY Alice MAY ship WITHIN 6
   
@@ -91,7 +91,7 @@ ror-settled-when-it-happens.l4:88:1-89:28:
     COMMIT `x` IS TRUE   [party=Alice, source=COMMIT, at=2025-01-31T15:45:30Z]   (its ROR side was dropped, so RECALL skips it)
     COMMIT `y` IS TRUE   [party=Carol, source=COMMIT, at=2025-01-31T15:45:30Z]
 ror-settled-when-it-happens.l4:95:9-83:
-  This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 96) falls away, even if it was missed by then:
+  This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 96) falls away, even if it was missed by then:
   
     PARTY Alice MAY ship WITHIN 6
   

@@ -13271,7 +13271,7 @@ prettyCheckWarning = \ case
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
     ExitByRor {leadsOn = Just more} ->
-      [ "This permission is one side of an ROR. If nobody does anything, "
+      [ "This permission is one side of an ROR. If nobody does anything, and nothing ends this part of the contract first, "
           <> (if n.dated
                 then "the ROR is fulfilled by the end of the permission's time, and the duty on the other side" <> upToLine more.dutyAt <> " falls away, even if it was missed by then:"
                 else "the ROR is never broken, even when the duty on the other side" <> upToLine more.dutyAt <> " is missed, because the permission has no last day:")
@@ -13290,7 +13290,7 @@ prettyCheckWarning = \ case
     ExitByRor {} | n.dated ->
       let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
       in
-      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
+      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then, and nothing ends this part of the contract first, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
       , ""
       , "  " <> n.exit
       , ""
