@@ -114,6 +114,7 @@ library
     Base.Pretty
     Base.Text
     Paths_jl4_core
+    L4.Analysis.Identity
     L4.Analysis.Skeleton
     L4.Annotation
     L4.Blawx.IR
@@ -297,6 +298,7 @@ test-suite jl4-core-test
     CyclesSpec
     DatetimeReadSpec
     InstantSpec
+    IdentitySpec
     ImportResolutionSpec
     ModuleNameCaseSpec
     TemporalContextSpec

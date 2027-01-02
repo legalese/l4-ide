@@ -1,0 +1,37 @@
+-- A rule calls another twice, once by way of a third. The weight that its WHEN
+-- names is that of the one trailer in both, so it is one condition (#1709).
+DECLARE Vehicle HAS
+  trailer IS A MAYBE NUMBER
+
+GIVEN v IS A Vehicle
+GIVETH A BOOLEAN
+`class B` v MEANS
+  CONSIDER v's trailer
+  WHEN NOTHING THEN TRUE
+  WHEN JUST mass THEN mass AT MOST 750
+
+GIVEN v IS A Vehicle
+      `has a permit` IS A BOOLEAN
+GIVETH A BOOLEAN
+`class C` v `has a permit` MEANS `has a permit` OR `class B` v
+
+-- never TRUE
+GIVEN v IS A Vehicle
+      `has a permit` IS A BOOLEAN
+GIVETH A BOOLEAN
+`class B only` v `has a permit` MEANS `class B` v AND NOT `class C` v `has a permit`
+
+-- class B adds nothing to class C
+GIVEN v IS A Vehicle
+      `has a permit` IS A BOOLEAN
+GIVETH A BOOLEAN
+`class D` v `has a permit` MEANS `class B` v OR `class C` v `has a permit`
+
+-- two vehicles are two conditions
+GIVEN v IS A Vehicle
+      w IS A Vehicle
+      `has a permit` IS A BOOLEAN
+GIVETH A BOOLEAN
+`one of two` v w `has a permit` MEANS `class B` v AND NOT `class C` w `has a permit`
+
+#EVAL `one of two` (Vehicle NOTHING) (Vehicle (JUST 800)) FALSE

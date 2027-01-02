@@ -353,6 +353,10 @@ data CheckError =
     -- the name the action bound (for its range), and why the @HENCE@ has none
     -- ('HeldBackWhy'). An unknown identifier of its own kind: it has the code
     -- of 'OutOfScopeError', and none of an implicit input to an @\@export@.
+  | ActionNameNotUnderHeading Name
+    -- ^ A name with a heading before it, in an action, that nothing answers to.
+    -- Of its own kind for the same reason: it is no input to an @\@export@, and
+    -- the service does not deploy a file that has one.
   | KindError Kind [Type' Name]
   | TypeMismatch ExpectationContext (Type' Resolved) (Type' Resolved) -- expected, given
   | DefaultedInputMismatch Text Resolved ExpectationContext (Type' Resolved) (Type' Resolved)
@@ -1618,6 +1622,7 @@ checkErrorCode :: CheckError -> Text
 checkErrorCode = \ case
   OutOfScopeError {}             -> "check/unknown-identifier"
   NameHasNoValueHere {}          -> "check/unknown-identifier"
+  ActionNameNotUnderHeading {}   -> "check/unknown-identifier"
   KindError {}                   -> "check/wrong-type-argument-count"
   TypeMismatch {}                -> "check/type-mismatch"
   DefaultedInputMismatch {}      -> "check/type-mismatch"
@@ -1860,6 +1865,7 @@ instance HasSrcRange CheckErrorContext where
 instance HasSrcRange CheckError where
   rangeOf (OutOfScopeError n _)             = rangeOf n
   rangeOf (NameHasNoValueHere n _ _)        = rangeOf n
+  rangeOf (ActionNameNotUnderHeading n)     = rangeOf n
   rangeOf (TypicallyOnComputedField n)      = rangeOf n
   rangeOf (RuleLeavesTypesOut n _ _)        = rangeOf n
   rangeOf (MeansOnAlternativeField _ n)     = rangeOf n

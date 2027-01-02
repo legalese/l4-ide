@@ -771,6 +771,8 @@ write that name in the action.
 
 `recip` above still follows the rule at the top of this section: a reference
 if something in scope is called `recip`, a placeholder otherwise.
+A name written with a heading before it, as in `` `Sale`.deliver ``, is never a placeholder.
+If nothing answers to it, because the heading or the name is misspelled, not all the headings above the definition are written, or the name is only a field of the action, the file is refused ([`check/unknown-identifier`](../errors/README.md#check-unknown-identifier)).
 
 A function cannot be compared, so naming one as an input of the action is an
 error: an event matches only a value equal to the one in the action, and two

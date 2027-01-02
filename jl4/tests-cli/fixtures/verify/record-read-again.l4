@@ -1,0 +1,70 @@
+-- Each rule reads the record, writes to it, and reads it again, and is TRUE
+-- where nothing was recorded before. The record is read by a rule of an
+-- imported file, by way of other rules, and by a rule with no inputs.
+IMPORT prelude
+IMPORT `record-read-again-lib`
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`by an imported rule` n MEANS
+      NOT `latest or` n EQUALS 7
+  AND (RECORD `x` IS 7) EQUALS 7
+  AND `latest or` n EQUALS 7
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is seven` n MEANS
+  CONSIDER `latest plus` n
+  WHEN NOTHING THEN FALSE
+  WHEN JUST k THEN k EQUALS 7
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`by a rule that calls it` n MEANS
+      NOT `is seven` n
+  AND (RECORD `x` IS 7) EQUALS 7
+  AND `is seven` n
+
+GIVEN o IS A MAYBE NUMBER
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`is the latest` o n MEANS
+  CONSIDER o
+  WHEN NOTHING THEN FALSE
+  WHEN JUST k THEN `latest or` n EQUALS k
+
+GIVEN o IS A MAYBE NUMBER
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`is the latest, by another rule` o n MEANS FALSE OR `is the latest` o n
+
+GIVEN o IS A MAYBE NUMBER
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`in one case of a rule` o n MEANS
+      NOT `is the latest` o n
+  AND (RECORD `x` IS 7) EQUALS 7
+  AND (`is the latest` o n OR FALSE)
+
+GIVEN o IS A MAYBE NUMBER
+      n IS A NUMBER
+GIVETH A BOOLEAN
+`in one case of two rules` o n MEANS
+      NOT `is the latest` o n
+  AND (RECORD `x` IS 7) EQUALS 7
+  AND `is the latest, by another rule` o n
+
+`the latest` MEANS fromMaybe 0 (RECALL `x`)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`by a rule with no inputs` n MEANS
+      NOT `the latest` EQUALS 7
+  AND (RECORD `x` IS 7) EQUALS 7
+  AND `the latest` EQUALS 7
+
+#EVAL `by an imported rule` 0
+#EVAL `by a rule that calls it` 0
+#EVAL `in one case of a rule` (JUST 7) 0
+#EVAL `in one case of two rules` (JUST 7) 0
+#EVAL `by a rule with no inputs` 0

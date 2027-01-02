@@ -1,0 +1,29 @@
+-- An input of a section is one value all through a run, like a rule's own, so a
+-- rule that asks for it and for its opposite can never be TRUE. Where a call
+-- supplies another value WITH it, the two are two, as the #EVALs show.
+§ `The limit`
+    GIVEN `the sum` IS A NUMBER
+
+GIVETH A BOOLEAN
+large MEANS `the sum` GREATER THAN 5
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`asked twice, by a rule` n MEANS large AND NOT large
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`asked twice, in place` n MEANS `the sum` GREATER THAN 5 AND NOT `the sum` GREATER THAN 5
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`with another value` n MEANS large AND NOT large WITH `the sum` IS n
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`with another value, in place` n MEANS `the sum` GREATER THAN 5 AND NOT large WITH `the sum` IS n
+
+#EVAL `asked twice, by a rule` WITH `the sum` IS 9, n IS 1
+#EVAL `asked twice, in place` WITH `the sum` IS 9, n IS 1
+#EVAL `with another value` WITH `the sum` IS 9, n IS 1
+#EVAL `with another value, in place` WITH `the sum` IS 9, n IS 1

@@ -63,6 +63,7 @@ module LSP.L4.Analysis.Verify
 import Base
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
+import Data.Functor ((<&>))
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Map.Strict as Map
@@ -71,16 +72,19 @@ import Optics (gplate, toListOf, traverseOf)
 
 import qualified LSP.L4.Rules as Rules
 
+import L4.Discharge (sectionBinders)
+import L4.Analysis.Identity (Reading, countingFrom, holdsFunction, newReading, steadyNames, tellNamesApart, wasToldApart)
 import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
+import L4.Prove.Lower (Input (..))
 import L4.Cycles (libraryFile)
 import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReachApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
-import L4.Viz.AtomKey (isEffectful, mkKeyEnv)
+import L4.Viz.AtomKey (rulesThat)
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
 
@@ -225,6 +229,9 @@ data DecisionReport = DecisionReport
   , drUnsettled :: Int
     -- ^ how many times the solver could not say whether some conditions can hold
     -- together
+  , drAlone     :: Int
+    -- ^ how many conditions may not have one value all through a run, so that
+    -- each is taken by itself wherever it stands
   , drRefusals  :: [Text]
     -- ^ the reason of each REFUSE that is written in it or in what it calls
   , drPlaceholders :: [Text]
@@ -274,6 +281,7 @@ instance Aeson.ToJSON DecisionReport where
         , "callsLeftOpaque" .= d.drUnfolding.leftOpaque
         , "findings" .= a.anFindings
         , "unsettled" .= d.drUnsettled
+        , "takenAlone" .= d.drAlone
         , "mayRefuse" .= d.drRefusals
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
@@ -295,7 +303,7 @@ analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
     -- a placeholder is a rule not yet written, and no refusal (ruling R7)
     let MkRefusals why later = reachOf decide
-    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) cfg source tc callees decide
+    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) cfg source tc (inputsOf decide) callees decide
     pure report { drRefusals = Set.toList why, drPlaceholders = Set.toList later }
  where
   modules = map (.module') (tc : Rules.transitiveDependencies tc)
@@ -311,9 +319,8 @@ analyseModule cfg solver source tc =
     Just z3 | cfg.coalesceAtoms ->
       Set.fromList <$> neverAnswers z3 cfg.effort program (decideName decide) (inputsOf decide) (conditionsIn sp)
     _ -> pure Set.empty
-  -- An atom that is told apart from another of the same term, by the
-  -- definitions it reads or as I/O, is not one to a solver. A REFUSE is
-  -- neither TRUE nor FALSE.
+  -- A condition that may not have one value all through a run is not one to a
+  -- solver. A REFUSE is neither TRUE nor FALSE.
   conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a), not (placeholder a) ]
   program = programOf tc
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
@@ -382,8 +389,8 @@ moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 analyseDecide
   :: Monad m
   => (Space -> m (Set Int)) -> (Set Int -> Space -> Ask m) -> Bool
-  -> VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> m DecisionReport
-analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide _ _ _ body0)
+  -> VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> [Input] -> Callees -> Decide Resolved -> m DecisionReport
+analyseDecide silentIn askAbout mayRefuse cfg source tc inputs callees decide@(MkDecide _ _ _ body0)
   | returned == Just TC.contractUnique = skipped (NoConditions True)
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
       Nothing
@@ -395,37 +402,40 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
         -- twice, and so is each that it uses
         | not (null (drop unfoldBudget (cosmos body))) ->
             skipped (Refused ("with its definitions put in place it has more than " <> tshow unfoldBudget <> " parts"))
-        | not isBoolean -> choosing (casesOf body0 body)
+        | not isBoolean -> uncurry choosing (runState (casesOf body0 body) start)
         -- counted before the skeleton is drawn, which would build all of it
         | not (normalFormWithin cfg.maxNodes body) -> tooBig
         | Transform.writtenAsClauses decide
-        , SAtom _ a <- (normal body).skel
+        , SAtom _ a <- (fst (normal body)).skel
         , Consider leafAnn _ _ <- a.expr
         , Just PmConsider {} <- view annPmSynthetic leafAnn ->
             skipped (Refused notBrokenDown)
-        | nodeCount cfg.maxNodes (normal body) > cfg.maxNodes -> tooBig
+        | nodeCount cfg.maxNodes (fst (normal body)) > cfg.maxNodes -> tooBig
         | otherwise -> deciding body
  where
   name = decideName decide
   returned = returnType tc body0
   isBoolean = returned == Just TC.booleanUnique
   constant = GR.literalBool body0
-  normal = skeletonOf (SkelOptions True (name <> "/normal") callees.effectful)
-  asWritten = skeletonOf (SkelOptions False (name <> "/written") callees.effectful)
-  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] [])
+  normal body = runState (drawnFrom True body) start
+  -- one reading goes through all that is drawn of the rule
+  start = newReading \u -> u `Set.member` given || callees.steady keeps u
+  keeps = not (callees.disturbs body0)
+  given = Set.fromList [ getUnique n | keeps, i <- inputs, not (callees.functionIn i.inType), n <- i.inNames ]
+  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 0 [] [])
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
   notBrokenDown =
     "its clauses match a pattern other than an enum value or a literal (JUST x, a list, and the like), so the whole rule is one condition and there is nothing in it to check"
   meaningsIn space
-    | cfg.coalesceAtoms = callMeanings cfg callees name space
-    | otherwise = noMeanings space
+    | cfg.coalesceAtoms = runState (callMeanings cfg callees space)
+    | otherwise = (noMeanings space,)
   -- a call is asked about as what it means
-  asked meanings space = space { spOrder = filter (`Map.notMember` meanings.cmDefs) space.spOrder }
+  asked meanings space = space { spOrder = filter (\v -> v `Map.notMember` meanings.cmDefs && v `Set.notMember` meanings.cmUnasked) space.spOrder }
   checking meanings space silent = settled (askAbout silent (asked meanings space)) (spaceOrder space)
   -- apart, no condition of the rule is one of another drawing of it
-  rewritten body space
-    | cfg.coalesceAtoms = rewriting asWritten body0 body space
+  rewritten draw body told space
+    | cfg.coalesceAtoms = rewriting draw body0 body told space
     | otherwise = \_ _ -> Nothing
   known meanings space silent = Known
     { knLabels = spaceLabels source space
@@ -435,21 +445,28 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
     , knMayRefuse = mayRefuse
     , knRuleAt = decideAt decide
     }
-  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] []
+  report meanings space analysis unclear =
+    DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear (Set.size (alone meanings space)) [] []
+  -- a call that is read through is its conditions
+  alone meanings space = Set.fromList
+    [ a.label | (v, a@Atom {key = KOccurrence {}}) <- Map.toList space.spAtoms, v `Map.notMember` meanings.cmDefs, not (isRefusal a) ]
 
   deciding body = do
-    let normalised = normal body
+    let (normalised, reading1) = normal body
         (bodyExpr, space1) = toBool (emptySpace cfg.coalesceAtoms) normalised
-        meanings = meaningsIn space1
-        writtenNode = asWritten body
+        (meanings, reading2) = meaningsIn space1 reading1
+        (told, reading3) = runState (tellNamesApart body) reading2
+        (writtenNode, reading4) = runState (skeletonOf False told) reading3
+        -- a condition of the rule as written is the same one in a copy of it
+        again e = evalState (skeletonOf False e) (countingFrom reading3 reading4)
         (writtenExpr, space) = toBool meanings.cmSpace writtenNode
     ((neverSaid, findings), unclear) <-
       if isJust constant
         then pure ((False, []), 0)
         else do
           silent <- silentIn (asked meanings space)
-          checking meanings space silent (analyseBody (known meanings space silent) (rewritten body space) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
-    pure $ report meanings Analysis
+          checking meanings space silent (analyseBody (known meanings space silent) (rewritten again body told space) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
+    pure $ report meanings space Analysis
       { anAtoms = length (atomsOf normalised)
       , anAtomClasses = length (spaceOrder space1)
       , anNodes = nodeCount cfg.maxNodes normalised
@@ -458,14 +475,14 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
       , anSilent = neverSaid
       } unclear
 
-  choosing cases
+  choosing cases reading0
       | null cases = skipped (NoConditions False)
       | sum (map (nodeCount cfg.maxNodes) tests) > cfg.maxNodes = tooBig
       | otherwise = do
           let space = meanings.cmSpace
           silent <- silentIn (asked meanings space)
           (findings, unclear) <- checking meanings space silent (neverReached (known meanings space silent) read')
-          pure $ report meanings Analysis
+          pure $ report meanings space Analysis
             { anAtoms = length (concatMap atomsOf tests)
             , anAtomClasses = length (spaceOrder space1)
             , anNodes = sum (map (nodeCount cfg.maxNodes) tests)
@@ -474,10 +491,14 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
             , anSilent = False
             } unclear
      where
-      drawn = map (fmap (\e -> (testStart e, asWritten e))) cases
-      tests = concatMap (map snd . toList) drawn
-      (read', space1) = runState (traverse (traverse (traverse (\n -> state (`toBool` n)))) drawn) (emptySpace cfg.coalesceAtoms)
-      meanings = meaningsIn space1
+      (drawnCases, reading1) = runState (traverse (traverse (\e -> (testStart e,) <$> skeletonOf False e)) cases) reading0
+      tests = concatMap (map snd . toList) drawnCases
+      (read', space1) = runState (traverse (traverse (traverse (\n -> state (`toBool` n)))) drawnCases) (emptySpace cfg.coalesceAtoms)
+      meanings = fst (meaningsIn space1 reading1)
+
+-- | A rule drawn: its names told apart, and then its skeleton.
+drawnFrom :: Bool -> Expr Resolved -> State Reading Node
+drawnFrom normalForm e = tellNamesApart e >>= skeletonOf normalForm
 
 ----------------------------------------------------------------------------
 -- Atoms and their variables
@@ -549,6 +570,10 @@ data CallMeanings = CallMeanings
     -- ^ a call atom's variable -> its meaning, unfolded all the way down
   , cmOpaque :: [Text]
     -- ^ call atoms that stayed opaque, each with the reason
+  , cmUnasked :: Set Int
+    -- ^ conditions of a called rule that read a name which is bound in it, such
+    -- as one from a @WHEN@. The solver is not asked about them: with them it took
+    -- ten seconds over one rule, and without them less than one.
   , cmListed :: Set Int
     -- ^ call atoms whose called rule is itself a constant
   , cmSpace  :: Space
@@ -559,13 +584,18 @@ data CallMeanings = CallMeanings
   }
 
 noMeanings :: Space -> CallMeanings
-noMeanings = CallMeanings Map.empty [] Set.empty
+noMeanings = CallMeanings Map.empty [] Set.empty Set.empty
 
-callMeanings :: VerifyConfig -> Callees -> Text -> Space -> CallMeanings
-callMeanings cfg callees name sp0 =
-  CallMeanings
+callMeanings :: VerifyConfig -> Callees -> Space -> State Reading CallMeanings
+callMeanings cfg callees sp0 = do
+  (attempts, finalSpace) <- foldM step ([], sp0 { spOrder = [] }) callVars
+  pure CallMeanings
     { cmDefs = Map.fromList [ (v, d) | (v, Right d) <- attempts ]
     , cmOpaque = [ label v <> ": " <> why | (v, Left why) <- attempts ]
+    , cmUnasked = Set.fromList
+        [ v
+        | (v, a) <- Map.toList finalSpace.spAtoms, v `Map.notMember` sp0.spAtoms
+        , any wasToldApart a.expr ]
     , cmListed = Set.fromList
         [ v
         | v <- callVars
@@ -582,13 +612,12 @@ callMeanings cfg callees name sp0 =
 
   -- Each caller atom in turn: its meaning drawn, its new atoms numbered right
   -- after it. The caller's own atoms keep their numbers.
-  (attempts, finalSpace) = foldl' step ([], sp0 { spOrder = [] }) callVars
   step (acc, sp) v =
     let sp' = sp { spOrder = v : sp.spOrder }
      in case Map.lookup v sp0.spAtoms >>= unfolded of
-          Nothing -> (acc, sp')
-          Just (Left why) -> (acc <> [(v, Left why)], sp')
-          Just (Right x) -> case meaningOf v x of
+          Nothing -> pure (acc, sp')
+          Just (Left why) -> pure (acc <> [(v, Left why)], sp')
+          Just (Right x) -> meaningOf x <&> \case
             Left why -> (acc <> [(v, Left why)], sp')
             Right node ->
               let (bx, sp'') = toBool sp' node
@@ -601,14 +630,12 @@ callMeanings cfg callees name sp0 =
       Right (x, _) -> Just (Right x)
       Left size -> Just (Left ("unfolding it grew past " <> tshow unfoldBudget <> " expression nodes (it reached " <> tshow size <> ")"))
 
-  meaningOf v x = case Transform.inlineLocalBindingsForDrawing x of
-    Nothing -> Left tooLongReason
-    Just x' ->
-      let tag = name <> "/call" <> tshow v
-          node = scopeAtoms tag x' (skeletonOf (SkelOptions False tag callees.effectful) x')
-       in if nodeCount cfg.maxNodes node > cfg.maxNodes
-            then Left ("its meaning has more than " <> tshow cfg.maxNodes <> " nodes (" <> cfg.surface.option "max-nodes" <> ")")
-            else Right node
+  meaningOf x = case Transform.inlineLocalBindingsForDrawing x of
+    Nothing -> pure (Left tooLongReason)
+    Just x' -> drawnFrom False x' <&> \node ->
+      if nodeCount cfg.maxNodes node > cfg.maxNodes
+        then Left ("its meaning has more than " <> tshow cfg.maxNodes <> " nodes (" <> cfg.surface.option "max-nodes" <> ")")
+        else Right node
 
   tooLongReason = "it calls a rule written as clauses too long to read through"
 
@@ -623,9 +650,16 @@ unfoldBudget = 200000
 data Callees = Callees
   { readable :: Map Unique Transform.Unfoldable
   , tooLong  :: Set Unique
-  , effectful :: Expr Resolved -> Bool
-    -- ^ whether a term reads or writes the ledger or the network, here or in a
-    -- rule of this module that it calls
+  , steady   :: Bool -> Unique -> Bool
+    -- ^ whether a name stands for one value, or one function, all through a run
+    -- ('steadyNames'), given whether the inputs of a section do
+  , disturbs :: Expr Resolved -> Bool
+    -- ^ whether an input need not keep its value in a rule with this body,
+    -- because an input is not worked out before it is needed: it writes to the
+    -- record, has a part worked out as if at another time, as @EVAL AS OF SYSTEM
+    -- TIME@ has, or supplies a section's input, here or in a rule that it names
+  , functionIn :: Type' Resolved -> Bool
+    -- ^ whether a value of this type can be a function, or hold one
   }
 
 -- | Every top-level DECIDE that returns a BOOLEAN, in this module and every
@@ -636,14 +670,28 @@ unfoldableRules tc0 =
   Callees
     { readable = Map.mapWithKey (\u (Transform.MkUnfoldable ps rhs) -> Transform.MkUnfoldable ps (zonkFor u rhs)) readsThrough
     , tooLong = Map.keysSet tooLongToRead
-    , effectful = isEffectful keys
+    , steady = \givens -> if givens then kept else unkept
+    , disturbs = \e -> any disturbing (cosmos e) || not (Set.disjoint disturbers (Transform.callees e))
+    , functionIn = holdsFunction (Map.unions (map fst roots))
     }
  where
-  keys = mkKeyEnv tc0.module'
+  modules = tc0 : Rules.transitiveDependencies tc0
+  roots = [ (m.entityInfo, root) | m <- modules, MkModule _ _ root <- [m.module'] ]
+  sectionInputs = foldMap (Map.keysSet . sectionBinders . (.module')) modules
+  kept = steadyNames roots sectionInputs True
+  unkept = steadyNames roots sectionInputs False
+  disturbers = rulesThat disturbing (map snd roots)
+  disturbing = \case
+    Record {} -> True
+    AppNamed _ _ _ order -> maybe True (any (< 0)) order
+    App _ r _ -> getUnique r `elem`
+      [ TC.evalAsOfSystemTimeUnique, TC.evalUnderValidTimeUnique, TC.evalUnderRulesEffectiveAtUnique, TC.evalUnderRulesEncodedAtUnique
+      , TC.everBetweenUnique, TC.alwaysBetweenUnique, TC.whenLastUnique, TC.whenNextUnique, TC.valueAtUnique ]
+    _ -> False
   (readsThrough, tooLongToRead) =
-    Map.partition (\(Transform.MkUnfoldable _ rhs) -> Transform.clausesReadThrough rhs) kept
-  candidates = concatMap fromModule (tc0 : Rules.transitiveDependencies tc0)
-  kept = Transform.pruneRecursive (Map.fromList [ (u, unf) | (u, (unf, _)) <- candidates ])
+    Map.partition (\(Transform.MkUnfoldable _ rhs) -> Transform.clausesReadThrough rhs) straight
+  candidates = concatMap fromModule modules
+  straight = Transform.pruneRecursive (Map.fromList [ (u, unf) | (u, (unf, _)) <- candidates ])
   owners = Map.fromList [ (u, m) | (u, (_, m)) <- candidates ]
   zonkFor u rhs = case Map.lookup u owners of
     Just m -> TC.applyFinalSubstitution m.substitution (moduleUriOf m) rhs
@@ -692,10 +740,11 @@ placeOf copies n = (, nodeCount maxBound n) <$> startOf n
 -- comes to hold a condition it did not have is 'Nothing' too.
 type Rewritten = Piece -> Bool -> Maybe ([Maybe (Formula Int)], Maybe (Formula Int))
 
--- | 'Rewritten', given how to draw a rule, the rule, and the rule with its local
--- definitions put in place, and the space that its conditions are in.
-rewriting :: (Expr Resolved -> Node) -> Expr Resolved -> Expr Resolved -> Space -> Rewritten
-rewriting draw body0 body space = \p value ->
+-- | 'Rewritten', given how to draw a rule, the rule, the rule with its local
+-- definitions put in place, that with its names told apart, and the space that
+-- its conditions are in.
+rewriting :: (Expr Resolved -> Node) -> Expr Resolved -> Expr Resolved -> Expr Resolved -> Space -> Rewritten
+rewriting draw body0 body told space = \p value ->
   let uses = Map.findWithDefault 0 p usedAt
       each | uses > manyUses = [Nothing]
            | otherwise = [ asFormula (fixed p value (== i)) | i <- [0 .. uses - 1] ]
@@ -730,7 +779,7 @@ rewriting draw body0 body space = \p value ->
      in if space'.spNext == space.spNext then Just formula else Nothing
   -- It stays where it is, beside what makes it TRUE or FALSE: a condition that
   -- is its own at each occurrence is known by how many are before it.
-  fixed p value chosen = evalState (go body) (0 :: Int)
+  fixed p value chosen = evalState (go told) (0 :: Int)
    where
     go e
       | Whole q <- p, writtenPart e == Just q = state \i -> (if chosen i then made e else e, i + 1)
@@ -960,9 +1009,13 @@ testStart test = writtenStart test <|> case test of
 -- | What a rule chooses between, given the rule as written and with its local
 -- definitions put in place. A function in it is read by itself, because what it
 -- is applied to is not known there. So is each local definition if one could
--- not be put in, because that one may use the others.
-casesOf :: Expr Resolved -> Expr Resolved -> [Cases (Expr Resolved)]
-casesOf written body = concatMap reading (body : if null (definitions body) then [] else definitions written)
+-- not be put in, because that one may use the others. The names in the cases are
+-- told apart first, because a case is read without what it stands under.
+casesOf :: Expr Resolved -> Expr Resolved -> State Reading [Cases (Expr Resolved)]
+casesOf written body = do
+  whole <- tellNamesApart body
+  byThemselves <- if null (definitions body) then pure [] else definitions <$> tellNamesApart written
+  pure (concatMap reading (whole : byThemselves))
  where
   reading e = concatMap choices (e : [ inner | Lam _ _ inner <- cosmos e ])
   definitions e =
@@ -1387,6 +1440,9 @@ verifyText style file vr =
       <> [ r.drName <> " reaches a rule not yet written (TBD): " <> Text.intercalate "; " (map oneLine r.drPlaceholders) | r <- reports, not (null r.drPlaceholders) ]
       <> [ vr.config.surface.option "fail-on-may-refuse" <> " is set, so the run fails." | mayRefuseFails vr ]
       <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
+      <> [ countOf r.drAlone "condition" <> " in " <> r.drName <> " read" <> (if r.drAlone == 1 then "s" else "") <> " the record or the clock, or use" <> (if r.drAlone == 1 then "s" else "")
+             <> " something that is not followed, so " <> (if r.drAlone == 1 then "it" else "each") <> " is taken by itself wherever it stands"
+         | vr.config.coalesceAtoms, r <- reports, r.drAlone > 0 ]
       <> [ (if vr.compared then "" else
               "each condition stands alone here, so that two about one number can exclude each other is not seen" <> (if vr.config.coalesceAtoms then " (install z3, or set Z3_EXE)" else "") <> "; ")
             <> "no findings is not a proof" <> maybe "" (\h -> " (" <> h <> ")") vr.config.surface.helpHint ]

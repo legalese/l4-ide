@@ -1,0 +1,171 @@
+-- A condition that reads the record can have another value each time that it is
+-- worked out, because the rule may write to the record in between. So can one
+-- on an input, or on a name, whose value reads the record. Each gives, for the
+-- inputs at the end, what it could not give if it were one condition.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+note n MEANS RECORD `x` IS n
+
+GIVEN big IS A BOOLEAN
+GIVETH A NUMBER
+`in two copies of a local rule` big MEANS
+  IF note 1 EQUALS 1
+  THEN pick FALSE (IF note 9 EQUALS 9 THEN pick TRUE 1 ELSE 2)
+  ELSE 3
+  WHERE
+    GIVEN k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick k z MEANS
+      CONSIDER (RECALL `x`)
+      WHEN NOTHING THEN 0
+      WHEN JUST m THEN
+        IF m > 5
+        THEN IF big AND k
+             THEN 33
+             ELSE 4
+        ELSE z
+
+GIVEN n IS A NUMBER
+GIVETH A MAYBE NUMBER
+`latest plus` n MEANS
+  CONSIDER (RECALL `x`)
+  WHEN NOTHING THEN NOTHING
+  WHEN JUST k THEN JUST (k + n)
+
+GIVEN big IS A BOOLEAN
+GIVETH A NUMBER
+`in two copies of a local rule that calls a rule` big MEANS
+  IF note 1 EQUALS 1
+  THEN pick FALSE (IF note 9 EQUALS 9 THEN pick TRUE 1 ELSE 2)
+  ELSE 3
+  WHERE
+    GIVEN k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick k z MEANS
+      CONSIDER `latest plus` 0
+      WHEN NOTHING THEN 0
+      WHEN JUST m THEN
+        IF m > 5
+        THEN IF big AND k
+             THEN 33
+             ELSE 4
+        ELSE z
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`latest or` n MEANS
+  CONSIDER (RECALL `x`)
+  WHEN NOTHING THEN n
+  WHEN JUST k THEN k
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in two tests` n MEANS
+  IF `latest or` n EQUALS 7
+  THEN 1
+  ELSE IF `latest or` n EQUALS 8
+       THEN 2
+       ELSE 3
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in two tests, in sight` n MEANS
+  IF (RECALL `x`) EQUALS (JUST 7)
+  THEN 1
+  ELSE IF (RECALL `x`) EQUALS (JUST 8)
+       THEN 2
+       ELSE 3
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`8, and then in two tests` n MEANS
+  IF (RECORD `x` IS 8) EQUALS 8 THEN `in two tests, in sight` n ELSE 0
+
+-- a condition that is part of another one, which reads the record
+GIVEN c IS A BOOLEAN
+GIVETH A BOOLEAN
+`nothing recorded, and` c MEANS (RECALL `x`) EQUALS NOTHING AND c
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`in a part of a condition` a b MEANS
+  (c AND a) OR `nothing recorded, and` c
+  WHERE
+    c MEANS a OR b
+
+-- the same without the record: a adds nothing
+GIVEN c IS A BOOLEAN
+GIVETH A BOOLEAN
+`no more than` c MEANS c
+
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+`in a part of a condition, with no record` a b MEANS
+  (c AND a) OR `no more than` c
+  WHERE
+    c MEANS a OR b
+
+-- what a WHEN names is read from the record again if a rule gave it
+GIVEN n IS A NUMBER
+GIVETH A MAYBE (MAYBE NUMBER)
+`recorded now` n MEANS JUST (RECALL `x`)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`named by a WHEN, from a rule` n MEANS
+  CONSIDER `recorded now` n
+  WHEN NOTHING THEN 0
+  WHEN JUST k THEN
+    IF k EQUALS NOTHING
+    THEN IF (RECORD `x` IS 7) EQUALS 7
+         THEN IF NOT k EQUALS NOTHING
+              THEN 1
+              ELSE 2
+         ELSE 3
+    ELSE 4
+
+-- and keeps its value if it came straight from the record, so the 1 is never
+-- reached; that is not said, because a name from the record is taken by itself
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`named by a WHEN, from the record` n MEANS
+  IF (RECORD `x` IS 1) EQUALS 1
+  THEN CONSIDER (RECALL `x`)
+       WHEN NOTHING THEN 0
+       WHEN JUST k THEN
+         IF k EQUALS 1
+         THEN IF (RECORD `x` IS 7) EQUALS 7
+              THEN IF NOT k EQUALS 1
+                   THEN 1
+                   ELSE 2
+              ELSE 3
+         ELSE 4
+  ELSE 5
+
+GIVEN p IS A MAYBE NUMBER
+GIVETH A NUMBER
+`on an input` p MEANS
+  IF p EQUALS NOTHING
+  THEN IF (RECORD `x` IS 7) EQUALS 7
+       THEN IF NOT p EQUALS NOTHING
+            THEN 1
+            ELSE 2
+       ELSE 3
+  ELSE 4
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`an input that reads the record` n MEANS `on an input` (RECALL `x`)
+
+#EVAL `in two copies of a local rule` TRUE
+#EVAL `in two copies of a local rule that calls a rule` TRUE
+#EVAL `in two tests` 8
+#EVAL `8, and then in two tests` 0
+#EVAL `in a part of a condition` FALSE FALSE
+#EVAL `named by a WHEN, from a rule` 0
+#EVAL `named by a WHEN, from the record` 0
+#EVAL `an input that reads the record` 0

@@ -231,6 +231,7 @@ spec = describe "diagnostic codes" do
   describe "type errors" do
     it "name an identifier nothing defines" do
       codesOf (fun "f" "`nothing by that name`") `shouldReturn` ["check/unknown-identifier"]
+      codesOf (T.unlines ["DECLARE Party IS ONE OF alice", "DECLARE Act IS ONE OF ping", "deal MEANS PARTY alice MUST `No such heading`.ping WITHIN 5"]) `shouldReturn` ["check/unknown-identifier"]
 
     it "name a wrong number of arguments" do
       codes <- codesOf (fun "f" "x" <> "#EVAL f 1 2\n")
