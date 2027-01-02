@@ -2,7 +2,7 @@
 
 **Status, 2 January 2027:** a proposal.
 Nothing in section 3 is built, and nobody has decided it.
-Every program quoted was run that day: `unstable` at 0742706c2f, `main` at its release 1.7.128 (45f065fd02), Haskell (GHC 9.10.3) and OCaml (5.2.1).
+Every program quoted was run that day: `unstable` at 0742706c2f (row s4 of the table at b83514abfa), `main` at its release 1.7.128 (45f065fd02), Haskell (GHC 9.10.3) and OCaml (5.2.1).
 What L4 would do "after" is what this page asks for, not something that was run.
 
 ## 1. The question and the answer
@@ -139,7 +139,7 @@ In the act of a duty L4 takes an unknown word as a new one, which any act meets.
 So if `ship` is left off a list, `MUST ship` would be met by `dance`.
 It is so today for any act that is not imported, and on `main` for one that only another section imports (#1721 is the same fault for a misspelling).
 With a list, then, a word that the file has and the list leaves out is refused when it is the whole act, and gets a warning elsewhere in an act or in a `WHEN`, with a message that names the file and the list.
-For the same reason `unstable` should take the `IMPORT` under a heading (#1488) only together with a refusal of such an act.
+For the same reason the `IMPORT` under a heading (#1488) should come to `unstable` together with a refusal of such an act.
 
 **Why this wording.**
 It reads as a sentence, and `IMPORT` and `FROM` are both L4 words already.
@@ -169,6 +169,20 @@ Inside one file `unstable` refuses such a `LET`; across files a refusal would cl
 Such a `LET` stands in 8 files of Commons, at 13 places: ten times over a field of an imported record, twice over a library function (`maximum` and `minimum`) and once over an alternative of a type.
 A field is read from the record that a rule is given, so nobody expects a `LET` to change it, and the warning must leave fields alone.
 At the other three places no imported rule called after `IN` reads the word, so the warning would not speak in Commons at all.
+
+**An `IMPORT` in one section wins there, without a message.**
+`main` has this (#1488), and Meng decided on 2 January 2027 that `unstable` takes it over.
+An `IMPORT` under a heading counts in that section and the sections below it.
+There its word comes before the same word from outside: from the top of the file, from a section around it, or from your own definitions elsewhere in the file.
+A word from outside that has another type stays, and the type decides.
+So with `schedule-2027` at the top and `schedule-2026` in a section for the work of 2026, `` `hourly rate` `` is 400 in that section and 450 elsewhere, and the bill is 5020.
+The questions in section 8 stand beside it like this.
+
+- **Question 1 is still open.** A section's import helps where each year has a section of its own.
+  Where one rule needs both words it does not: with both lines of the bill in that section, both take 400, and `main` answers 4920 and says nothing.
+  With (a) the author can write which rate each line means.
+- **Question 2 is about one level, `main`'s rule about two.** Your own word and an imported one at the top of a file, or in one and the same section, are refused on `main` too.
+  Between two levels the nearer word wins, and there an import even comes before your own word in another section.
 
 **Two words told apart by type stay allowed.**
 Where one file's `rate` is a number and the other's a text, L4 takes the one that fits, and refuses if both do.
@@ -211,6 +225,7 @@ The last column names the programs, which are small and are not in the repositor
 | One file imported by two ways                     | one meaning: 6               | one meaning: 6             | 6                        | 6                        | 6                             | r12, h12, m12      |
 | A word passed on by another file                  | 6                            | 6                          | unknown; 6 if it says so | unknown; 6 if it says so | 6                             | r11, h11, m11      |
 | An `IMPORT` under a heading, one in each section  | refused                      | 50 and 70                  | -                        | -                        | as `main`                     | g09                |
+| One at the top, one in the section, same word     | refused                      | the section's: 4920        | -                        | -                        | as `main`                     | s4                 |
 | Two files declare one section input (#1584)       | refused; by full name `TRUE` | `TRUE` (no section inputs) | -                        | -                        | as `unstable`, or list        | r13, g06           |
 | A duty to do an act that is not imported          | any act meets it             | any act meets it           | -                        | -                        | refused if a list left it out | h04, g11           |
 
