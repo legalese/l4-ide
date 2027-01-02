@@ -70,6 +70,7 @@ fine MEANS
 ### Where FEEL differs
 
 - D9. What has no form in FEEL stands there as L4 text, with a blocking note, and, with [exceptions](../../doc/exports/dmn-bpmn.md#what-doesnt-survive), neither engine then loads the file.
+  Each rule that uses one holding such text, directly or through others, has a blocking note too, `D-USES-NONFEEL`: where the text is a table's default, KIE loads the file, gives `null` there and goes on, and the rule that reads it can say "no" for "yes".
   Among others: recursion, a `WHERE` with inputs, `LET` in an arm, `IS ONE OF` with `HAS`, `filter`, `map`, sets, functions on text, `DATE_YEAR`, `EXPONENT`, a `MAYBE` in a `MAYBE`, a call with `WITH`, a rule of an imported file (its constants are copied).
   Ours also, though FEEL could say it: a `CONSIDER` in a larger expression, or on a `MAYBE` with `OTHERWISE`; a computed field of a list's members or of an inner record; a call, with values, of a rule that can stop or refuse (#1286).
 - D10. FEEL has only `null` for "no answer", and a condition takes it as false.

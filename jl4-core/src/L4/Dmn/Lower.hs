@@ -3779,8 +3779,9 @@ dmnNote c sev el rng msg lostWhat =
 -- (spec §7): Camunda refuses to parse the whole file, and so does KIE to load
 -- it, with two exceptions, one each way. KIE loads a file whose only such
 -- text is a table's defaultOutputEntry and answers null for it, reported as
--- success; a rule that calls or reads that one goes on with the null, has no
--- note of its own, and can answer wrongly ("no" for "yes", measured 2027-01-02).
+-- success; a rule that calls or reads that one goes on with the null, and
+-- can answer wrongly ("no" for "yes", measured 2027-01-02); 'usesNonFeelNotes'
+-- puts a note on each of those.
 -- Camunda parses a file whose only such text reads as a FEEL name (a
 -- bare `TBD`, the prelude's refusal, which is not a closed constant and so is
 -- not copied), answers the other decisions, and for that one evaluates the
@@ -5437,13 +5438,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
       <> [ (u, rawL4 [e]) | (_, entries) <- hydrators, (u, e) <- entries ]
    where
     rawL4 es = [ e.feText | e <- es, e.feFragment == L4Verbatim ]
-    exprs = \case
-      LogicLiteral e  -> [e]
-      LogicContext es -> [ ce.ceExpr | ce <- es ]
-      LogicTable t    ->
-           [ c.icExpr | c <- t.dtInputs ]
-        <> [ r.drOutput | r <- t.dtRules ]
-        <> maybeToList t.dtOutput.ocDefault
+    exprs = logicExprs
 
   -- D-TYPICALLY: LOSSY, one per @TYPICALLY@ the model reaches. DMN carries
   -- none of them.
@@ -7117,7 +7112,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   phase4Notes :: [FidelityNote]
   phase4Notes =
     populationNotes <> paramTypeNotes <> paramAsInputNotes
-      <> partialNotes <> stopNotes <> omittedReaderNotes <> bigWholeNotes <> refuseNotes <> bkmNotes <> bkmConsumerNotes
+      <> partialNotes <> stopNotes <> omittedReaderNotes <> usesNonFeelNotes <> bigWholeNotes <> refuseNotes <> bkmNotes <> bkmConsumerNotes
 
   allDecideByUnique :: Map Unique (Decide Resolved)
   allDecideByUnique =
@@ -7452,6 +7447,64 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                             <> mapMaybe (`Map.lookup` m) (filter (/= u) rs)]
             ]
       in if Map.size m' == Map.size m then m' else grow m'
+
+  -- A rule that uses one whose logic holds L4 text, directly or through others.
+  -- The note on that other rule is not enough: KIE loads a file whose only such
+  -- text is a table's default, answers null there, and goes on, so this rule
+  -- can answer "no" where L4 says "yes" (measured 2027-01-02). It is read off
+  -- the emitted model, so it covers every position the text can stand in and
+  -- every edge, a decision's as a function's. The walk stops at the first such
+  -- rule on a path: what lies behind that one is its own note's business.
+  usesNonFeelNotes =
+    [ dmnNote "D-USES-NONFEEL" Blocking el (Map.lookup el rangeById)
+        (tick nm <> steps
+           <> Text.intercalate ", " (map tick (take 3 names))
+           <> (if length names > 3 then " and " <> tshow (length names - 3) <> " more" else "")
+           <> ", whose logic holds L4 text that is not FEEL (see the note there), which no engine \
+              \can evaluate. Where an engine loads the file all the same, it answers there null, \
+              \or what the caller supplies under the name that the text reads as, and goes on, so \
+              \the answer of " <> tick nm <> " may be null or wrong, with no error")
+        "a right answer from this rule on an engine that loads the file"
+    | (el, (nm, _, _)) <- useNodes
+    , found@((d0, _) : _) <- [nearest el]
+    , let steps = if all ((== 1) . fst) found then " uses "
+                  else if d0 == 1 then " uses, directly or through other rules, "
+                  else " uses, through other rules, "
+    , let names = map snd found
+    ]
+   where
+    useNodes :: [(Text, (Text, Bool, [Text]))]
+    useNodes =
+      [ (d.dcnId, ( if Set.member d.dcnId hydratorIdSet then d.dcnName <> " (hydrated)" else d.dcnName
+                  , holdsL4 d.dcnLogic
+                  , [t | RequiredDecision t <- d.dcnRequirements] <> concatMap known d.dcnKnowledgeReqs))
+      | NodeDecision d <- nodes ]
+      <> [ (b.bkmId, (b.bkmName, holdsL4 b.bkmLogic, concatMap known b.bkmKnowledgeReqs))
+         | NodeBkm b <- nodes ]
+    known = \case
+      RequiredBkm t     -> [t]
+      RequiredService t -> concat [sv.dsvOutputs | NodeService sv <- nodes, sv.dsvId == t]
+    holdsL4 l = any ((== L4Verbatim) . (.feFragment)) (logicExprs l)
+    hydratorIdSet = Set.fromList (map (.dcnId) hydratorNodes)
+    rangeById = Map.fromList
+      [ (i, rng)
+      | d <- decides
+      , Just i <- [Map.lookup (getUnique (decideResolved d)) decideByUnique]
+      , Just rng <- [(getAnno d).range]
+      ]
+    byId = Map.fromList useNodes
+    -- The rules with L4 text that a rule reaches, nearest first, with the
+    -- number of steps.
+    nearest :: Text -> [(Int, Text)]
+    nearest start = walk 1 (Set.singleton start) (targetsOf start)
+     where
+      walk _ _ [] = []
+      walk n seen ts =
+        let new = nubOrd (filter (`Set.notMember` seen) ts)
+            (hits, on) = partition (\t -> maybe False (\(_, h, _) -> h) (Map.lookup t byId)) new
+        in [(n, nm) | t <- hits, Just (nm, _, _) <- [Map.lookup t byId]]
+             <> walk (n + 1 :: Int) (seen <> Set.fromList new) (concatMap targetsOf on)
+    targetsOf t = maybe [] (\(_, _, ts) -> ts) (Map.lookup t byId)
 
   -- Camunda holds a whole number in 64 bits, signed, and hands back a larger
   -- one as another number. Only a number written in the rule can be named here;
@@ -8516,6 +8569,16 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
 -- source name that already spells @foo_2@ can no longer be handed out twice.)
 assignIds :: Text -> [Text] -> [Text]
 assignIds prefix names = uniquifyIn (map ((prefix <>) . sanitiseId) names)
+
+-- | Every FEEL expression of a decision's or a function's logic, in order.
+logicExprs :: DecisionLogic -> [FeelExpr]
+logicExprs = \case
+  LogicLiteral e  -> [e]
+  LogicContext es -> [ce.ceExpr | ce <- es]
+  LogicTable t    ->
+       [c.icExpr | c <- t.dtInputs]
+    <> [r.drOutput | r <- t.dtRules]
+    <> maybeToList t.dtOutput.ocDefault
 
 -- | Small counts spelled as words, as a fidelity note's prose wants them.
 englishCount :: Int -> Text

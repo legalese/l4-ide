@@ -20,6 +20,12 @@ fidelity report — DMN 1.3 (XML), camunda flavor
   [D-PARTIAL] lossy — decision_reporting_duty  (main.l4:49:1-64:111)
       `reporting duty` could not be certified total (TERMINATES at main.l4:49:1-64:111: self-recursion could not be certified structurally terminating (no parameter position decreases through a FOLLOWED BY pattern on every recursive call)), so it is not un-lifted. Its deontic body is lowered to a verdict decision table (see D-VERDICT), which always answers one row, and no raw-L4 call site of it remains in the artifact; what could not be certified is the L4 source itself — the HENCE self-recursion may not terminate — and the artifact does not carry that recursion
       lost: the certainty that the SOURCE obligation spine terminates: the verdict table answers regardless, and the L4 recursion it summarises is what could not be certified
+  [D-USES-NONFEEL] blocking — decision_invoked_joint_duty  (main.l4:75:1-77:56)
+      `invoked joint duty` uses `joint duty`, whose logic holds L4 text that is not FEEL (see the note there), which no engine can evaluate. Where an engine loads the file all the same, it answers there null, or what the caller supplies under the name that the text reads as, and goes on, so the answer of `invoked joint duty` may be null or wrong, with no error
+      lost: a right answer from this rule on an engine that loads the file
+  [D-USES-NONFEEL] blocking — decision_invoked_bare_duty  (main.l4:83:1-84:38)
+      `invoked bare duty` uses `bare duty`, whose logic holds L4 text that is not FEEL (see the note there), which no engine can evaluate. Where an engine loads the file all the same, it answers there null, or what the caller supplies under the name that the text reads as, and goes on, so the answer of `invoked bare duty` may be null or wrong, with no error
+      lost: a right answer from this rule on an engine that loads the file
   [D-FLAVOR-NOSERVICE] advisory — service_deontic_verdict
       the decisionService `deontic_verdict` (§ `deontic verdict`) is emitted as GROUPING only: no call site invokes it, and on this flavor none could — the `camunda` flavor never emits the knowledgeRequirement→decisionService edge an invocation needs (§13.4/§13.5)
       lost: nothing: an uninvoked grouping service is inert on both engines (probe D1)

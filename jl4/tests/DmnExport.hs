@@ -3322,7 +3322,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         length (inputsNamed "n" drg) `shouldBe` 1
         case (decisionNamed "size" drg).dcnLogic of
           LogicTable t -> map (.drOutput.feText) t.dtRules <> [e.feText | Just e <- [t.dtOutput.ocDefault]]
-            `shouldSatisfy` elem "twice + twice_as_a_function(n: 3)"
+            `shouldSatisfy` elem "twice(n: n) + twice(n: 3)"
           _ -> expectationFailure "expected a table for `size`"
 
       -- A call of a rule that is a decision only because it is marked goes to
@@ -4135,6 +4135,39 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         blockingOn "decision_cap" (drgOf (giveth <> "cap MEANS 9223372036854775809\n"))
           `shouldBe` ["D-BIGWHOLE"]
       blockingOn "decision_cap" (drgOf "cap MEANS 9223372036854775807\n") `shouldBe` []
+
+    -- KIE loads a file whose only L4 text is a table's default, answers null
+    -- there and goes on, so every rule that uses that one can be wrong too.
+    describe "a rule that uses one with no FEEL form" $ do
+      let noFeel = "GIVEN n IS A NUMBER\n\
+                   \GIVETH A NUMBER\n\
+                   \raw n MEANS IF n GREATER THAN 5 THEN 1 ELSE LET v BE n TIMES 2 IN v PLUS v\n\
+                   \GIVEN n IS A NUMBER\n\
+                   \GIVETH A NUMBER\n\
+                   \plain n MEANS n PLUS 1\n"
+          rule nm gives body = "GIVEN n IS A NUMBER, m IS A NUMBER\nGIVETH A " <> gives <> "\n" <> nm <> " n m MEANS " <> body <> "\n"
+          used drg = [ (n.element, n.message) | n <- (dmnReport drg).notes, n.code == "D-USES-NONFEEL", n.severity == Blocking ]
+          saying part = any (Text.isInfixOf part . snd)
+
+      it "notes a rule that reads it as a decision" $ do
+        let ns = used (drgOf (noFeel <> rule "asks" "STRING" "IF raw n AT LEAST 1 THEN \"yes\" ELSE \"no\""))
+        map fst ns `shouldBe` ["decision_asks"]
+        ns `shouldSatisfy` saying "`asks` uses `raw`, whose logic holds L4 text that is not FEEL"
+
+      it "notes a rule that calls it as a function" $ do
+        let ns = used (drgOf (noFeel <> rule "asks" "STRING" "IF raw (m PLUS 1) AT LEAST 1 THEN \"yes\" ELSE \"no\""))
+        map fst ns `shouldBe` ["decision_asks"]
+        ns `shouldSatisfy` saying "`asks` uses `raw (as a function)`"
+
+      it "notes a rule two steps away, once, and a function on the way" $ do
+        let ns = used (drgOf (noFeel <> rule "mid" "NUMBER" "raw n PLUS raw m"
+                                     <> rule "asks" "NUMBER" "mid m n PLUS mid n m PLUS mid m n"))
+        Set.size (Set.fromList (map fst ns)) `shouldBe` length ns
+        ns `shouldSatisfy` any (Text.isPrefixOf "bkm_mid" . fst)
+        ns `shouldSatisfy` saying "`asks` uses, through other rules, `raw"
+
+      it "says nothing of the rule itself, or of one that does not use it" $ do
+        used (drgOf (noFeel <> rule "asks" "NUMBER" "plain n PLUS plain m")) `shouldBe` []
 
     it "keeps the brackets round a comparison that is compared" $ do
       let d = decisionNamed "s" (drgOf
