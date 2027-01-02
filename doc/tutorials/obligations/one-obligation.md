@@ -4,7 +4,7 @@ Who must do what, by when, and what follows — written as one rule, then played
 
 **Prerequisites:** [Your First L4 File](../getting-started/first-l4-file.md) — enough to read a rule, run a file with `l4 run`, and recognise `DECLARE`, `MEANS` and `#EVAL`. No programming is assumed, and every rule this page uses is written out on this page.
 
-**Complete example:** [one-obligation.l4](one-obligation.l4), which holds every example below that runs today, in the order the page presents them.
+**Complete example:** [one-obligation.l4](one-obligation.l4), which holds the examples below that count in plain numbers, in the order the page presents them. [Say Days](#say-days) has two companion files of its own.
 
 ---
 
@@ -89,7 +89,10 @@ Line by line:
 
 `DEONTIC` is the word L4 uses for the kind of thing an obligation is, in the same place a rule that gives a number says `GIVETH A NUMBER`. The two names after it say whose acts and which acts the obligation is about.
 
-`WITHIN 7` is seven of whatever unit you are counting in. L4 does not know whether 7 means days, weeks or hours; it only knows that deadlines and the times of events are measured in the same unit, from the same starting point. On this page, the unit is days and the month starts at day 0.
+`WITHIN 7` is seven of whatever unit you are counting in.
+Written as a plain number, it does not say whether 7 means days or weeks; L4 only knows that the deadline and the times of events are measured in the same unit, from the same starting point.
+You can also write the unit into the rule, as in `WITHIN 7 days`: [Say Days](#say-days) shows how.
+Until then, the unit on this page is days, and the month starts at day 0.
 
 ---
 
@@ -232,6 +235,109 @@ Result:
 ```
 
 Not the payment the clause asked for, so it is passed over like the inspection was, and Alice has two days left to make the right one. That is what writing the figure into the act bought you. [What Follows](what-follows.md) shows the other way to write an act — as a shape that accepts any amount and then decides whether it was enough.
+
+---
+
+## Say Days
+
+Step 1 read the clause as "within seven days", and the rule can say so too.
+The examples of this section are in [one-obligation-in-days.l4](one-obligation-in-days.l4).
+(The words for days are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.)
+To try them in your own file, put these two lines at the very top:
+
+```l4
+IMPORT daydate
+IMPORT periods
+```
+
+`periods` gives you the words `days`, `weeks`, `months` and `years`, and `daydate` gives you dates.
+Then write the clause again, with the unit:
+
+```l4
+GIVETH A DEONTIC Actor Action
+`the rent is due, in days` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 7 days
+    HENCE  FULFILLED
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid within seven days"
+```
+
+A rule that names a unit needs a `#TRACE` that starts at a date, written `YMD` year month day, and each event then has a date too.
+The clock starts on 1 June 2026, and Alice pays on 6 June:
+
+```l4
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 6)
+```
+
+```
+Result:
+  FULFILLED
+```
+
+She pays on 10 June:
+
+```l4
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT (YMD 2026 6 10)
+```
+
+```
+Result:
+  DEONTIC BREACHED:
+    BREACH
+    BY Alice
+    BECAUSE "the rent was not paid within seven days"
+    AT 2026-06-08, Monday
+```
+
+The date shown is the deadline she missed, not the day she paid.
+Payment on 8 June would have been in time; she is late from 9 June.
+
+And nothing has happened yet:
+
+```l4
+#TRACE `the rent is due, in days` AT (YMD 2026 6 1) WITH
+```
+
+```
+Result:
+  PARTY Alice MUST Pay Alice `Ms Ng` 1500 BEFORE 2026-06-08, Monday HENCE FULFILLED LEST (BREACH BY Alice BECAUSE "the rent was not paid within seven days")
+```
+
+Two things have changed on the screen.
+Where the plain number gave `AT 7`, the breach now gives a date with its weekday.
+And where the open obligation said `WITHIN 7`, it now says `BEFORE 2026-06-08`, the last day on which Alice can still pay.
+The `NOTE` about the clock is gone too, because a date needs none.
+
+The lease itself says "by the seventh day of the month", which is not the same.
+Seven days from 1 June end on 8 June, because 1 June itself is not counted.
+If the lease means the seventh of the month, name the date: `BEFORE (YMD 2026 6 7)` in place of `WITHIN 7 days` accepts a payment on 7 June, and a payment on 8 June is a breach.
+
+Start this rule at `AT 0`, with its events at plain numbers, and L4 stops at the first event: 0 is not a day on any calendar, and the message tells you to start the trace at a date.
+(With no events yet, it prints the rule back and does not complain.)
+
+Which should you write?
+A plain number is enough for an exercise.
+For a real contract, name the unit, because the units are not interchangeable: on a trace that starts on 1 July 2026, `WITHIN 1 month` runs to 1 August and `WITHIN 30 days` only to 31 July.
+
+`periods` has no `hours` or `minutes`.
+On a trace that starts at a number, your file can define such a word itself:
+
+```l4
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n hours MEANS n
+```
+
+L4 then reads `WITHIN 72 hours` as `WITHIN 72`.
+The word is there for the reader.
+It is only a name: L4 does not check that the trace counts hours.
+On a trace that starts at a date, the same line would mean 72 days, and L4 would not warn you.
+[one-obligation-in-hours.l4](one-obligation-in-hours.l4) is a whole example, and it needs no `IMPORT`.
+Do not define `months` in this way, because a month is not a fixed number of days.
+Weeks, months and years are explained in [Calendar periods](../../reference/regulative/periods.md), and dated traces in [Traces on the calendar](../../reference/regulative/dated-traces.md).
 
 ---
 
