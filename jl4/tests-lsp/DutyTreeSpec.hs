@@ -520,6 +520,79 @@ spec = describe "l4/dutyTree" do
     map (at ["owing", "due"]) (stagesOf tree) `shouldBe` [Number 5, Number 10, Number 10, Null]
     map (at ["moves", "0", "did"]) (stagesOf tree) `shouldBe` [Null, "taken", "refused", "taken"]
 
+  describe "a WITH that gives a section's input beside the rule's own" do
+    let sections = ["\xA7 Terms", "  GIVEN period IS A NUMBER", "        instead IS A DEONTIC Party Act", ""]
+        -- its own inputs are not in the order that a call below has them in
+        delivery =
+          [ "GIVEN next IS A DEONTIC Party Act"
+          , "      days IS A NUMBER"
+          , "GIVETH DEONTIC Party Act"
+          , "`the delivery` next days MEANS PARTY Seller MUST deliver WITHIN days HENCE next LEST instead"
+          , "" ]
+        duty tree path = (at (path <> ["party"]) tree, at (path <> ["action"]) tree, at (path <> ["site"]) tree)
+        owed s = (at ["owing", "party"] s, at ["owing", "action"] s, at ["owing", "site"] s)
+
+    it "draws what each name was given, in whatever order the WITH has them" do
+      tree <- traced (sections <> delivery <>
+        [ "GIVETH DEONTIC Party Act"
+        , "`the sale` MEANS"
+        , "  `the delivery` WITH"
+        , "    instead IS (PARTY Seller MUST pay back WITHIN 3)"
+        , "    days IS 4"
+        , "    next IS (PARTY Buyer MUST pay price WITHIN 2)"
+        , ""
+        , "#TRACE `the sale` AT 0 WITH"
+        , "  PARTY Seller DOES deliver AT 1" ])
+      at ["root", "args"] tree `shouldBe`
+        toJSON ["PARTY Buyer MUST pay price WITHIN 2", "4", "WITH instead IS PARTY Seller MUST pay back WITHIN 3" :: Text]
+      let hence = duty tree ["root", "body", "hence", "body"]
+          lest = duty tree ["root", "body", "lest", "body"]
+      map (at ["inputs"]) [ at ["root", "body", side, "body"] tree | side <- ["hence", "lest"] ]
+        `shouldBe` [toJSON ["price" :: Text], toJSON ["back" :: Text]]
+      owed (stagesOf tree !! 1) `shouldBe` hence
+      hence `shouldNotBe` lest
+
+    it "reads the section's input in the rules that a rule calls, and in no argument beside it" do
+      tree <- traced (sections <> delivery <>
+        [ "GIVETH DEONTIC Party Act"
+        , "`the payment` MEANS PARTY Buyer MUST pay price WITHIN period LEST instead"
+        , ""
+        , "GIVEN after IS A DEONTIC Party Act"
+        , "GIVETH DEONTIC Party Act"
+        , "`the terms` after MEANS `the delivery` after period"
+        , ""
+        , "GIVETH DEONTIC Party Act"
+        , "`the sale` MEANS"
+        , "  `the terms` WITH period IS 4, after IS `the payment`, instead IS (PARTY Seller MUST deliver WITHIN 3)"
+        , ""
+        , "#TRACE `the sale` WITH period IS 6, instead IS (PARTY Buyer MUST pay back WITHIN 8) AT 0 WITH"
+        , "  PARTY Seller DOES deliver AT 1"
+        , "  PARTY Seller DOES deliver AT 9" ])
+      let called = at ["root", "body", "body"] tree
+          payment = at ["hence", "body", "body", "body"] called
+      map (at ["owing", "due"]) (stagesOf tree) `shouldBe` [Number 4, Number 7, Number 15, Number 15, Null]
+      map (owed . (stagesOf tree !!)) [0, 1, 2]
+        `shouldBe` [duty called [], duty payment [], duty payment ["lest", "body"]]
+      at ["lest", "body", "action"] called `shouldBe` "deliver"
+      at ["lest", "body", "site"] called `shouldNotBe` at ["site"] called
+
+    it "says by its name what an act was done with, and what the clock counts" do
+      tree <- traced (take 2 sections <>
+        [ ""
+        , "GIVEN d IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`the day` d MEANS d PLUS period"
+        , ""
+        , "GIVEN full IS A NUMBER"
+        , "GIVETH AN Act"
+        , "`pay less` full MEANS pay (full MINUS period)"
+        , ""
+        , "#TRACE (PARTY Buyer MUST pay x WITHIN 5) AT (`the day` WITH period IS 3, d IS (DATE_SERIAL (DATE_FROM_DMY 1 2 2026))) WITH"
+        , "  PARTY Buyer DOES (`pay less` WITH period IS 2, full IS 9) AT (`the day` WITH period IS 4, d IS (DATE_SERIAL (DATE_FROM_DMY 1 2 2026)))" ])
+      at ["clock", "kind"] tree `shouldBe` "date"
+      [ (at ["name"] i, at ["value"] i) | i <- items (at ["event", "inputs"] (last (stagesOf tree))) ]
+        `shouldBe` [("full", "9"), ("period", "2")]
+
   it "counts a #TRACE that starts at a date in days" do
     tree <- traced (theSale ["PARTY Buyer MUST pay amount WITHIN 5", "LEST PARTY Seller MAY deliver WITHIN 3"] <> ["", "#TRACE `the sale` AT (DATE_FROM_DMY 1 2 2026) WITH"])
     at ["clock", "kind"] tree `shouldBe` "date"

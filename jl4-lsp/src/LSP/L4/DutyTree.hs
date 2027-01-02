@@ -495,12 +495,36 @@ actOf a = case a.action of
   PatApp _ c ps -> partsOf c ps
   p -> (shown p, [])
 
--- | A call as the name and its arguments in the rule's order.
-callOf :: Expr Resolved -> Maybe (Resolved, [Expr Resolved])
+-- | A call: of what, its arguments in the order of the rule's own inputs, and
+-- what it gives to an input of a section, which the rule reads without taking
+-- it: that has no place among the rule's own, and goes by its name.
+data Call = Call
+  { of'       :: Resolved
+  , args      :: [Expr Resolved]
+  , toSection :: [(Resolved, Expr Resolved)]
+  }
+
+callOf :: Expr Resolved -> Maybe Call
 callOf = \ case
-  App _ f as -> Just (f, as)
-  AppNamed _ f nes order -> Just (f, [ e | (_, MkNamedExpr _ _ e) <- sortOn fst (zip (fromMaybe [0 ..] order) nes) ])
+  App _ f as -> Just (Call f as [])
+  AppNamed _ f nes order ->
+    let (ofSection, own) = List.partition ((== implicitSupplyIndex) . fst) (zip (fromMaybe [0 ..] order) nes)
+     in Just Call
+          { of' = f
+          , args = [ e | (_, MkNamedExpr _ _ e) <- sortOn fst own ]
+          , toSection = [ (n, e) | (_, MkNamedExpr _ n e) <- ofSection ] }
   _ -> Nothing
+
+-- | What a call gives, to each name in the rule that it is given to.
+givenTo :: Decide Resolved -> Call -> Map Unique (Expr Resolved)
+givenTo (MkDecide _ _ (MkAppForm _ _ ps _) _) c =
+  Map.fromList (zip (map getUnique ps) c.args <> [ (getUnique n, e) | (n, e) <- c.toSection ])
+
+-- | The arguments of a call as written, those for a section's inputs last and
+-- with their names.
+argsShown :: Call -> [Text]
+argsShown c = map shown c.args
+  <> [ "WITH " <> Text.intercalate ", " [ nameOf n <> " IS " <> shown e | (n, e) <- c.toSection ] | not (null c.toSection) ]
 
 -- | The cases of an IF, a BRANCH or a CONSIDER.
 data Cased = Cased
@@ -575,9 +599,9 @@ data Scope = Scope
     -- ^ what those were given, and where that stands
   }
 
--- | What a rule's names for what it takes stand for in a call of it.
-givenIn :: Scope -> Decide Resolved -> [Expr Resolved] -> Map Unique (Scope, Expr Resolved)
-givenIn scope (MkDecide _ _ (MkAppForm _ _ ps _) _) as = Map.fromList (zip (map getUnique ps) (map (scope,) as))
+-- | What the names in a rule stand for in a call of it, and where that stands.
+givenIn :: Scope -> Decide Resolved -> Call -> Map Unique (Scope, Expr Resolved)
+givenIn scope r c = (scope,) <$> givenTo r c
 
 -- | How many duties the calls of a tree may write out. A rule called from many
 -- places is written out in each, so a file can name far more than it writes.
@@ -585,12 +609,12 @@ dutiesDrawn :: Int
 dutiesDrawn = 400
 
 -- | A contract as written, with the rules it calls in place: a rule's own, in
--- a call with these arguments if one is known, or one that is no rule's.
-treeOf :: Rules -> Maybe (Decide Resolved) -> [Expr Resolved] -> Expr Resolved -> Node
-treeOf program mrule args e0 = evalState (go start e0) (Building 0 dutiesDrawn Map.empty)
+-- this call if one is known, or one that is no rule's.
+treeOf :: Rules -> Maybe (Decide Resolved) -> Maybe Call -> Expr Resolved -> Node
+treeOf program mrule mcall e0 = evalState (go start e0) (Building 0 dutiesDrawn Map.empty)
  where
   start = case mrule of
-    Just r@(MkDecide _ _ (MkAppForm _ n _ _) _) -> Scope [getUnique n] Map.empty (givenIn outside r args)
+    Just r@(MkDecide _ _ (MkAppForm _ n _ _) _) -> Scope [getUnique n] Map.empty (foldMap (givenIn outside r) mcall)
     Nothing -> outside
   outside = Scope [] Map.empty Map.empty
 
@@ -623,30 +647,32 @@ treeOf program mrule args e0 = evalState (go start e0) (Building 0 dutiesDrawn M
           i <- fresh
           Cases i c.considers <$> for c.lanes \ l ->
             Lane l.word l.test (Aeson.toJSON . fst <$> (guardOf program =<< l.guard')) <$> go scope l.goesOn
-      | Just (f, as) <- callOf e -> called scope e f as
+      | Just c <- callOf e -> called scope e c
       | otherwise -> other e
 
   other e = (\ i -> Other i (shown e)) <$> fresh
 
-  called scope e f as
+  called scope e c
     | u == TC.fulfilUnique = Fulfilled <$> fresh
-    | null as, Just (where', what) <- Map.lookup u scope.given = writtenOut (go where' what)
+    | null c.args, Just (where', what) <- Map.lookup u scope.given = writtenOut (go where' what)
     | Just r@(MkDecide _ _ _ b) <- rule =
         if u `elem` scope.inside
-          then Again <$> fresh <*> numberOf u <*> pure (nameOf f) <*> pure (map shown as)
+          then Again <$> fresh <*> numberOf u <*> pure (nameOf c.of') <*> pure (argsShown c)
           else writtenOut (go Scope
             { inside = u : scope.inside
             , own = if Map.member u scope.own then scope.own else Map.empty
-            , given = givenIn scope r as <> if Map.member u scope.own then scope.given else Map.empty } b)
+              -- what the caller was given stays: a section's input is read as
+              -- many calls down as there are, and no other name is met there
+            , given = givenIn scope r c <> scope.given } b)
     | otherwise = other e
    where
-    u = getUnique f
+    u = getUnique c.of'
     rule = Map.lookup u scope.own <|> (snd <$> Map.lookup u program.rules)
     writtenOut body = do
       i <- fresh
       n <- numberOf u
       left <- gets (.room)
-      Called i n (nameOf f) (map shown as) <$> if left <= 0 then pure Nothing else Just <$> body
+      Called i n (nameOf c.of') (argsShown c) <$> if left <= 0 then pure Nothing else Just <$> body
 
 -- | A BECAUSE: the text itself, when it is written out.
 reasonOf :: Expr Resolved -> Text
@@ -686,11 +712,11 @@ clockKind program mtrace
 
   from :: Set Unique -> Map Unique (Expr Resolved) -> Expr Resolved -> Set Text
   from seen given = \ case
-    e | Just (f, as) <- callOf e, let u = getUnique f ->
+    e | Just c <- callOf e, let {u = getUnique c.of'; as = c.args} ->
         if | Just k <- Map.lookup u makers -> Set.singleton k
            | Just g <- Map.lookup u given -> from seen (Map.delete u given) g
-           | Just (_, MkDecide _ _ (MkAppForm _ _ ps _) b) <- Map.lookup u program.rules, not (Set.member u seen) ->
-               from (Set.insert u seen) (Map.fromList (zip (map getUnique ps) as) <> given) b
+           | Just (_, r@(MkDecide _ _ _ b)) <- Map.lookup u program.rules, not (Set.member u seen) ->
+               from (Set.insert u seen) (givenTo r c <> given) b
            -- between two dates there is a number of days
            | u == TC.minusUnique, [a, b] <- as, let k = from seen given a -> if Set.null (from seen given b) then k else Set.empty
            | numeric u -> foldMap (from seen given) as
@@ -703,13 +729,13 @@ clockKind program mtrace
     e -> foldMap (from seen given) (Optics.toListOf (Optics.gplate @(Expr Resolved)) e)
 
   fieldOf seen given f e = case callOf e of
-    Just (r, as)
+    Just c
       | Just g <- Map.lookup u given -> fieldOf seen (Map.delete u given) f g
-      | Just (_, MkDecide _ _ (MkAppForm _ _ ps _) b) <- Map.lookup u program.rules, not (Set.member u seen) ->
-          fieldOf (Set.insert u seen) (Map.fromList (zip (map getUnique ps) as) <> given) f b
-      | Just i <- List.elemIndex (Just (getUnique f)) (fieldsOf u), a : _ <- drop i as -> Just (from seen given a)
+      | Just (_, r@(MkDecide _ _ _ b)) <- Map.lookup u program.rules, not (Set.member u seen) ->
+          fieldOf (Set.insert u seen) (givenTo r c <> given) f b
+      | Just i <- List.elemIndex (Just (getUnique f)) (fieldsOf u), a : _ <- drop i c.args -> Just (from seen given a)
      where
-      u = getUnique r
+      u = getUnique c.of'
     _ -> Nothing
 
   -- what is worked out from numbers alone: of what, that can be a date too
@@ -761,15 +787,17 @@ wayOf program number holds e0 = evalStateT (go id outside e0) 0
           Just i | l : _ <- drop i c.lanes ->
             Took i <$> lift (traverse (maybe (pure mempty) (boxes around) . (.guard')) (take (i + 1) c.lanes)) <*> go (around . l.inCase) scope l.goesOn
           _ -> pure Unsaid
-      | Just (f, as) <- callOf e, let u = getUnique f ->
-          if | null as, Just (where', what) <- Map.lookup u scope.given -> go around where' what
+      | Just c <- callOf e, let u = getUnique c.of' ->
+          if | null c.args, Just (where', what) <- Map.lookup u scope.given -> go around where' what
              | Just r <- Map.lookup u scope.own <|> Map.lookup u program.inner <|> (snd <$> Map.lookup u program.rules) -> do
                  n <- get
                  modify' (+ 1)
                  let r'@(MkDecide _ _ (MkAppForm _ _ ps _) b) = renewed n r
-                 if n >= callsFollowed || length ps /= length as
+                 -- a section's input keeps its name in every rule that reads it,
+                 -- so a LET of it would be read by the arguments beside it too
+                 if n >= callsFollowed || length ps /= length c.args || not (null c.toSection)
                    then pure Unsaid
-                   else go (around . LetIn emptyAnno (zipWith standsFor ps as)) scope {given = givenIn scope r' as <> scope.given} b
+                   else go (around . LetIn emptyAnno (zipWith standsFor ps c.args)) scope {given = givenIn scope r' c <> scope.given} b
              | otherwise -> pure Unsaid
     _ -> pure Unsaid
 
@@ -1015,9 +1043,11 @@ stagesOf program rig0 docEnv index tr = do
 
   happened = \ case
     Event _ ev -> case callOf ev.action of
-      Just (f, as) ->
-        let (action, values) = partsOf f as
-         in Happened {party = Just (shown ev.party), action, inputs = zipWith Input (inputNames f <> repeat Nothing) values}
+      Just c ->
+        let (action, values) = partsOf c.of' c.args
+         in Happened
+              { party = Just (shown ev.party), action
+              , inputs = zipWith Input (inputNames c.of' <> repeat Nothing) values <> [ Input (Just (nameOf n)) (shown e) | (n, e) <- c.toSection ] }
       Nothing -> Happened {party = Just (shown ev.party), action = shown ev.action, inputs = []}
     e -> Happened {party = Nothing, action = shown e, inputs = []}
 
@@ -1198,7 +1228,7 @@ dutyTree evalConfig version loaded params = case (named, asked) of
         Nothing -> isJust o.range && (o.range >>= \ r -> Map.lookup r places) == params.trace ]
   bare n = if "`" `Text.isPrefixOf` n then n else "`" <> n <> "`"
 
-  ruleOf tr = callOf tr.trContract >>= \ (f, _) -> snd <$> Map.lookup (getUnique f) program.rules
+  ruleOf tr = callOf tr.trContract >>= \ c -> snd <$> Map.lookup (getUnique c.of') program.rules
   uniqueOf = getUnique . nameIn
   tracesOfRule r = [ t | t@(_, tr) <- numbered, fmap uniqueOf (ruleOf tr) == Just (uniqueOf r) ]
 
@@ -1222,8 +1252,8 @@ dutyTree evalConfig version loaded params = case (named, asked) of
       , file = mrule >>= rangeOf >>= elsewhere program
       , clock = Clock {kind = clockKind program (snd <$> chosen), zone}
       , root = case mrule of
-          Just r@(MkDecide _ _ _ b) -> treeOf program (Just r) (maybe [] snd (chosen >>= callOf . (.trContract) . snd)) b
-          Nothing -> treeOf program Nothing [] contract
+          Just r@(MkDecide _ _ _ b) -> treeOf program (Just r) (chosen >>= callOf . (.trContract) . snd) b
+          Nothing -> treeOf program Nothing Nothing contract
       , traces = [ TraceRef {index = i, line = lineOfTrace t} | (i, t) <- own ]
       , run
       }
