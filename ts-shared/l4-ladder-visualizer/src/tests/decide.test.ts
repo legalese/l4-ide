@@ -393,6 +393,44 @@ const ifsOf = (body: DutyNode, says = 'c') => {
   return { root }
 }
 
+describe('a condition that evaluation can stop at', () => {
+  // `n > 1 AND (CONSIDER c WHEN red THEN ...)`, with no branch for blue
+  const stops = 'L4 has no answer for this case: blue'
+  const body = and(1, [
+    ubool(2, 2, 'n > 1'),
+    or(3, [ubool(4, 4, 'red'), ubool(5, 5, stops)]),
+  ])
+  const cases: Cases = {
+    kind: 'cases',
+    id: ids++,
+    of: null,
+    line: 1,
+    lanes: [
+      {
+        keyword: 'IF',
+        condition: 'n > 1 AND (CONSIDER c ...)',
+        ladder: { ...guard(body), refusals: [{ unique: 5, reason: stops }] },
+        body: duty('pay'),
+      },
+      { keyword: 'ELSE', condition: null, ladder: null, body: duty('sing') },
+    ],
+  } as Cases
+
+  it('is one box, as the case without a branch takes no answer', () => {
+    expect([...guardsOf(cases)[0]!.says.values()]).toEqual([
+      'n > 1 AND (CONSIDER c ...)',
+    ])
+  })
+
+  it('comes to an end where the reader goes on in one of the cases', () => {
+    // with `red` answered No, only the case without a branch would be left to make it TRUE
+    const first = withLane(cases, 0, new Map([['red', false]]))
+    expect(first && laneBy(cases, first)).toBe(0)
+    const second = withLane(cases, 1)
+    expect(second && laneBy(cases, second)).toBe(1)
+  })
+})
+
 describe('an edit of the rule', () => {
   it('keeps the answers to what still stands and says the same', () => {
     const rule = (second: string, extra: boolean) => {

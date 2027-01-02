@@ -47,8 +47,11 @@ export const isBox = (e: IRExpr) => e.$type === 'UBoolVar' || e.$type === 'App'
 
 function guardOf(lane: Cases['lanes'][number]): Guard {
   const drawn = lane.ladder && forDisplay(fromVizFunDecl(lane.ladder).fn)
-  // what depends on a CONSIDER of its own changes its size with what is known: it is one box
-  const fixed = drawn && !JSON.stringify(drawn.body).includes('"consider"')
+  // what depends on a CONSIDER of its own changes its size with what is known, and a leaf that
+  // evaluation stops at (a REFUSE, a case that a CONSIDER has no branch for) takes no answer: a
+  // condition with either is one box
+  const fixed =
+    drawn && !/"(consider|refuses)":/.test(JSON.stringify(drawn.body))
   const fn: FunDecl = fixed
     ? drawn
     : forDisplay({
