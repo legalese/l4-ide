@@ -183,7 +183,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), JoinNote (..), JoinResult (..), MemberOf (..), NamedParty (..), NormKey (..), Scrutiny (..), StepOutcome (..))
 import L4.EvaluateLazy.ContractFrame (Lifecycle (..))
-import L4.EvaluateLazy.Endings (isAnyone)
+import L4.EvaluateLazy.Endings (anyoneRef, isAnyone)
 import L4.EvaluateLazy.Exceptions (LimitStopped (..))
 import L4.EvaluateLazy.PartyKey (maximumPartyParts, partyKey)
 import L4.EvaluateLazy.Machine (pattern ValFulfilled, anchorInstant, eventTimeExpr, eventsInRunOrder, lifecycleArmedUnique, lifecycleClockUnique, lifecycleGroupFromUnique, lifecycleGroupWithinUnique, lifecycleOf, lifecycleOutlastsGroupUnique)
@@ -2398,9 +2398,7 @@ confirmAct kind ref steps verdict = case (kind, verdict) of
       Just WrongParty -> Untried partyNotTaken
       Just why        -> PassedOver why
       Nothing         -> chosenReason n
-    -- each obligation's reason, by its key: the last of its steps that gives one
-    latest :: Map.Map StepRef (NormKey, PassOver)
-    latest = Map.fromList [ (stepRefOf k, (k, why)) | s <- steps, Just k <- [s.dsNorm], Just why <- [passOverReason s] ]
+    latest = passOverReasons steps
     chosenReason n =
       let atSite = [ (k, why) | (k, why) <- Map.elems latest, k.nkSite == n.lnSite ]
           own = case n.lnBearer of
@@ -2424,23 +2422,80 @@ partyNotTaken = "the act was built with this obligation's own party, and the run
 
 -- | 'confirmAct' for an act that is not a candidate: one proposed from
 -- outside, whose obligation nobody named in advance (the operational
--- ledger's @appendIf@, OPERATIONAL-LOWERING-SPEC §3.2). The same rule —
--- an 'Advancing' whose steps took nothing is 'PassedOver' — with the
--- reason read from the first step that carries one, in the machine's
--- order, since there is no candidate site or bearer to narrow it by.
--- Under an @RAND@ or an @EVERY@ that first reason can be another norm's,
--- which 'confirmAct' avoids by the candidate's site; a caller with a
--- candidate in hand should use 'confirmAct'.
+-- ledger's @appendIf@, OPERATIONAL-LOWERING-SPEC §3.2). An 'Advancing' is
+-- 'PassedOver' when no obligation took the act ('actTaken'), with the reason of
+-- the one that came closest to taking it ('closestReason'), since there is no
+-- candidate to say which obligation is asked.
+--
+-- A lapse that the act's run shows does not count as the act being taken,
+-- whoever's the duty was. So an act that nobody asked for is passed over
+-- although another's deadline went by before it, and so is an act that comes
+-- after its own deadline, as it is where the ledger could read that deadline and
+-- wrote a row for it first (legalese/l4-ide#1700). The position after the act is
+-- the one after the lapse all the same. A lapse that breaches or fulfils the
+-- contract stays the verdict: where the deadline could not be read there is no
+-- row of its own to say so.
 confirmProposed :: [DeonticStep] -> Verdict -> Verdict
 confirmProposed steps verdict = case verdict of
-  Advancing _ | not (eventTaken steps) ->
-    PassedOver (fromMaybe NoTaker (listToMaybe (mapMaybe passOverReason steps)))
+  Advancing _ | not (actTaken steps) -> PassedOver (closestReason steps)
   _ -> verdict
 
--- | Did any of these steps take the event: match it, expire on it, breach
--- on it, or conclude an @EVERY@ join? 'confirmAct' and 'confirmProposed'
--- both read pass-over as "none did". A 'Joined' step does not count; see
--- 'confirmAct'.
+-- | Why nobody took the act, when it is not known which obligation it was meant
+-- for. Each obligation says why it did not take it, and the answer is the one the
+-- sender can use most. The machine compares the party first, so every reason but
+-- "not this party's" is said by an obligation of the sender, or by a line for any
+-- party (@UNTIL ANY PARTY DOES terminate@).
+--
+-- First come the duties and permissions for an act that they name, the sender's own
+-- and, for its own act, a line for any party: one whose @PROVIDED@ came out false,
+-- then one whose window is not open yet, then one of the sender's for another act. A
+-- condition comes before a window, because the log does not say whether the window of
+-- the first is open, and an act put right now costs less than one put off until the
+-- time of another duty is over. Then the sender's bans, in the same order: a ban's
+-- window or condition is nothing to wait for or to meet. Then what names no act, of
+-- the sender's: it matches every act, and a lasting duty has such lines only to keep
+-- its time. Then "not this party's", and last what is left of the lines for any party.
+--
+-- The order the obligations are written in does not count; of two windows, the one
+-- that opens first is named (legalese/l4-ide#1700).
+closestReason :: [DeonticStep] -> PassOver
+closestReason steps = case sortOn fst [ (farness k why, why) | (k, why) <- Map.elems (passOverReasons steps) ] of
+  (_, why) : _ -> why
+  []           -> NoTaker
+  where
+    farness :: NormKey -> PassOver -> (Int, Int, Rational)
+    farness k why = (rank k why, kind why, case why of { TooEarly open -> open; _ -> 0 })
+    rank :: NormKey -> PassOver -> Int
+    rank k why
+      | why `elem` [WrongParty, NoTaker]              = 3
+      | forAnyParty k, not namesAct || why == WrongAct = 4
+      | not namesAct                                  = 2
+      | k.nkModal == DMustNot                         = 1
+      | otherwise                                     = 0
+      where namesAct = isJust k.nkActionHead
+    kind :: PassOver -> Int
+    kind = \ case { GuardFalse -> 0; TooEarly _ -> 1; WrongAct -> 2; WrongParty -> 3; NoTaker -> 4 }
+    forAnyParty k = any (== Just anyPartyText) [k.nkBearer, k.nkBearerName, k.nkBearerSource]
+    anyPartyText = prettyLayout (App emptyAnno anyoneRef [] :: Expr Resolved)
+
+-- | Each obligation's reason for passing the act over, by its key: the last of
+-- its steps that gives one, which is the one for the last event ('confirmAct').
+passOverReasons :: [DeonticStep] -> Map.Map StepRef (NormKey, PassOver)
+passOverReasons steps = Map.fromList
+  [ (stepRefOf k, (k, why)) | s <- steps, Just k <- [s.dsNorm], Just why <- [passOverReason s] ]
+
+-- | Did an obligation take the act? The machine takes an event off the trace in
+-- one place only (@Contract10@), and logs it there as 'Matched', also when what
+-- takes it is a continuation that began at a lapse the act's own run showed.
+actTaken :: [DeonticStep] -> Bool
+actTaken = any \ s -> case s.dsOutcome of
+  Matched _ -> True
+  _         -> False
+
+-- | Did the event change anything: did any of these steps match it, expire on it,
+-- breach on it, or conclude an @EVERY@ join? That is more than an act being taken
+-- ('actTaken'): time passes with an act too. 'confirmAct' reads pass-over as
+-- "none did". A 'Joined' step does not count; see 'confirmAct'.
 eventTaken :: [DeonticStep] -> Bool
 eventTaken = any \ s -> case s.dsOutcome of
   Matched _       -> True

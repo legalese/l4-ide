@@ -203,6 +203,21 @@ Unlike an answer to an evaluation request, it is not a `200`: nothing was append
 
 A row holds the act (`event`), the two times (`at` and `txTime`, see [The clock](#the-clock)), the `verdict`, the head the proposer says it decided against (`decidedAgainst`), the retry key, and the `ruleVersion`, which is the deployment version the row was appended under.
 The `verdict` is one of four: `discharging` (the contract ended fulfilled), `breaching` (it ended in breach, naming the party), `advancing` (it moved to another position) and `passed over` (no obligation in force took the act, and `because` says why).
+`because` gives the reason of the sender's own obligation: its `PROVIDED` came out false, or else its window had not opened yet, or else it is about another act.
+A duty or a permission of the sender answers before a ban.
+A line that ends a part at anybody's act (`UNTIL ANY PARTY DOES terminate`) counts as the sender's own for that act.
+"Not this party's to do" means that no obligation of the sender was open.
+
+A deadline that passed before the act does not make the act `advancing`, whoever had to meet it: an act that no obligation took is `passed over`, even if the contract stands elsewhere after it because of that deadline.
+Most deadlines have a tick row of their own, under `ticks`.
+A deadline that the ledger does not know yet (see [The routes](#the-routes)) has none, and neither have those beyond the first 16 that fall due in one request.
+The row of a `passed over` act does not mention such a deadline: ask for the position after the act, which shows what is owed now, a remedy that has begun included.
+If such a deadline ends the contract, the act's own verdict says so: `breaching`, naming who missed it, or `discharging`.
+If such a deadline led to a record, the record is under `commits` in the reply to the act, although the act did not make it.
+
+Versions before the change for [legalese/l4-ide#1700](https://github.com/legalese/l4-ide/issues/1700) wrote `advancing` for such a `passed over` act, and could give the reason of another party's obligation.
+Rows are never rewritten, so an older instance can hold both kinds.
+A client that took `advancing` as the sign that a deadline had passed unseen should ask for the position after each act instead; the other fields of the reply are as they were.
 Every act that evaluates is appended with its verdict, a breach included, because the record of a breach is part of the history.
 No per-deployment list of acts to refuse is built.
 
