@@ -179,6 +179,19 @@ A clause whose pattern is a new name, such as `DECIDE warm other IS FALSE`, matc
 The decision graph draws a `CONSIDER` as one box, labelled with the `CONSIDER`, and a rule written as clauses is that same box, with the same label.
 A `CONSIDER` that means the same but is written another way, such as `WHEN Red THEN b` in place of the nested `CONSIDER` on `b`, is a box with another label.
 
+The decision graph draws a check with [`elem`](../libraries/prelude.md) as the phrase it reads:
+
+| The list is                                                                  | The box says               | Beside the box |
+| ---------------------------------------------------------------------------- | -------------------------- | -------------- |
+| written out: `elem colour (LIST Red, Green)`                                 | `colour is one of`         | each item      |
+| a rule of its own: `elem colour warm`, with `DECIDE warm IS LIST Red, Green` | `colour is one of warm`    | each item      |
+| defined in a `WHERE` in the same way                                         | `colour is one of warm`    | each item      |
+| anything else, such as an input: `elem colour allowed`                       | `colour is one of allowed` | nothing        |
+
+A list of more than six items shows the first five; click **and N more** to see the rest.
+The check is one question: click the box, or any of its items, to answer it.
+When the list is a rule in an imported file, VS Code shows its items and the web editor only its name.
+
 **Clauses too long to read.**
 Clauses that come to more than 20,000 parts when written out as their CONSIDER are not drawn or planned.
 This is reached most easily by a table over optional inputs whose clauses take values apart with JUST: each such clause is written out again under every answer to the inputs after it.
@@ -193,8 +206,9 @@ These clauses are too long to draw: written out as the CONSIDER they stand for, 
 A rule written as clauses is also refused when its picture would come to more than 300 boxes.
 Clauses that read as one `CONSIDER` are one box, however many rows they have, so this is reached by clauses that read as something else.
 One way is a first clause that gives an input a new name, such as `DECIDE rule m a b IS …` for a rule whose `GIVEN` calls its first input `n`: L4 reads that as a test of the input, with the clauses after it as the other answer, and draws its result, which can be long.
-The query plan reaches the limit sooner than the picture does, because the service simplifies the picture first, and an `OR` of `AND`s, rewritten as an `AND` of `OR`s, can grow far past its own size.
-An `OR` of six `AND`s of two inputs each, as the result of such a first clause, is drawn in VS Code, and its query plan is refused with this message:
+The query plan is made from the picture of the rule as it is written, so it is refused when that picture is.
+The simplified picture, which the decision graph can show in its place, reaches the limit sooner, because an `OR` of `AND`s, rewritten as an `AND` of `OR`s, can grow far past its own size.
+An `OR` of six `AND`s of two inputs each, as the result of such a first clause, is drawn and planned as it is written, and its simplified picture is refused with this message:
 
 ```
 These clauses would draw a ladder of more than 300 boxes, too many to show. Split the rule into smaller groups of clauses, or into named sub-rules.

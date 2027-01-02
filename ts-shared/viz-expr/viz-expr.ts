@@ -112,11 +112,23 @@ export const IRNode = Schema.Struct({
      IR node for Ladder viz
 ********************************/
 
+/** A leaf that evaluation can only refuse at, and the reason it refuses with: a
+ *  `REFUSE "…"`, or the bare name of a rule that always refuses. */
+export interface LeafRefusal {
+  /** The leaf's `name.unique`, which every box of that leaf in the drawing has. */
+  readonly unique: Unique
+  readonly reason: string
+}
+
 export interface FunDecl extends IRNode {
   readonly $type: 'FunDecl'
   readonly name: Name
   readonly params: readonly Name[] // TODO: Will worry about adding type info later
   readonly body: IRExpr
+  /** The leaves of `body`, and of the expansions in it, that evaluation can only refuse at.
+   *  Such a leaf is not a question: it has no value and takes no answer. Absent when the
+   *  drawing has none, and from older servers. */
+  readonly refusals?: readonly LeafRefusal[]
   /** The DECIDE's head as written, its arguments in place (`a \`is before\` b`),
    *  on one line; an input only the GIVEN names follows as `OF input`. Absent from older
    *  servers. */
@@ -289,7 +301,8 @@ export interface UBoolVar extends IRNode {
  * about it, in words taken from the source as written, never evaluated. The leaf's value, its
  * name and its `atomId` are those of the call; the note changes only how it is drawn.
  * `items` is present when the list is written out (in the call, or in the DECIDE of a name);
- * `list` when it is a name or an expression, as written.
+ * `list` when it is a name or an expression, as written. Only the editor's ladder has it:
+ * the one in the service's query plan has the call as it prints.
  */
 export interface MemberPhrase {
   /** The first argument, as written, on one line. */
@@ -349,12 +362,18 @@ export const App = Schema.Struct({
 //   args: Schema.Array(NamedExpr),
 // }).annotations({ identifier: 'AppNamed' })
 
+export const LeafRefusal = Schema.Struct({
+  unique: Schema.Number,
+  reason: Schema.String,
+}).annotations({ identifier: 'LeafRefusal' })
+
 export const FunDecl = Schema.Struct({
   $type: Schema.tag('FunDecl'),
   id: IRId,
   name: Name,
   params: Schema.Array(Name),
   body: IRExpr,
+  refusals: Schema.optional(Schema.Array(LeafRefusal)),
   head: Schema.optional(Schema.String),
   line: Schema.optional(Schema.Number),
 }).annotations({ identifier: 'FunDecl' })
@@ -449,7 +468,7 @@ export const UBoolVar: Schema.Schema<UBoolVar> = Schema.Struct({
   expansion: Schema.optional(
     Schema.suspend((): Schema.Schema<IRExpr> => IRExpr)
   ),
-  /** See `MemberPhrase`. Optional, so a reply without it decodes as before. */
+  /** See `MemberPhrase`. Optional: most leaves have none. */
   phrase: Schema.optional(
     Schema.Struct({
       member: Schema.String,

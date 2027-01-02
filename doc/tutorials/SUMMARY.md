@@ -62,6 +62,7 @@
   - [l4 render](getting-started/l4-cli/render.md)
   - [l4 nlg](getting-started/l4-cli/nlg.md)
   - [l4 lts](getting-started/l4-cli/lts.md)
+  - [l4 explore](getting-started/l4-cli/explore.md)
   - [l4 state-graph](getting-started/l4-cli/state-graph.md)
   - [l4 install](getting-started/l4-cli/install.md)
   - [l4 deploy](getting-started/l4-cli/deploy.md)

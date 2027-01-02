@@ -15,6 +15,9 @@ module EvalLimits (
   withThreadLimits,
   currentAllocationLimit,
   limitHitMessage,
+  Deadline,
+  deadlineIn,
+  beforeDeadline,
 ) where
 
 import Backend.Api (LimitHit (..))
@@ -25,6 +28,7 @@ import System.IO.Unsafe (unsafePerformIO)
 import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import GHC.Clock (getMonotonicTime)
 import GHC.Conc (setAllocationCounter, getAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import Options (Options (..))
@@ -126,3 +130,18 @@ currentAllocationLimit = readIORef allocationLimitRef
 allocationLimitRef :: IORef (Maybe Int64)
 allocationLimitRef = unsafePerformIO (newIORef Nothing)
 {-# NOINLINE allocationLimitRef #-}
+
+-- | When the time of a request is up, for a request that does its work in parts.
+newtype Deadline = Deadline Double
+
+-- | A deadline this many seconds from now.
+deadlineIn :: Int -> IO Deadline
+deadlineIn seconds = Deadline . (+ fromIntegral seconds) <$> getMonotonicTime
+
+-- | Run an action until the deadline, and no longer: 'Nothing' when it did not finish,
+-- or when the deadline had passed before it began.
+beforeDeadline :: Deadline -> IO a -> IO (Maybe a)
+beforeDeadline (Deadline end) act = do
+  now <- getMonotonicTime
+  -- 'timeout' takes a negative time for no limit at all.
+  timeout (max 0 (ceiling ((end - now) * 1_000_000))) act

@@ -8,6 +8,7 @@ module TestData (
   constantFunction,
   constantJL4,
   qualifiesJL4,
+  watchedNamesJL4,
   recordJL4,
   maybeParamJL4,
   maybeSynonymJL4,
@@ -25,6 +26,9 @@ module TestData (
   importedRecordDeclJL4,
   importedRecordMainJL4,
   dnfBlowupJL4,
+  longBranchJL4,
+  nestedConditionsJL4,
+  badOrderJL4,
   considerPlanJL4,
   twinLeavesJL4,
   missingBooleanJL4,
@@ -275,6 +279,22 @@ GIVETH A BOOLEAN
 DECIDE compute_qualifies IF walks AND eats AND drinks
 |]
 
+-- | A rule that looks a name up in a list another rule writes out.
+watchedNamesJL4 :: Text
+watchedNamesJL4 =
+  [l4|
+IMPORT prelude
+
+GIVETH A LIST OF STRING
+DECIDE `watched names` IS LIST "Ada Example", "Bo Example"
+
+@export default may this person go ahead
+GIVEN name IS A STRING
+      `is new` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE eligible IF `is new` AND elem name `watched names`
+|]
+
 -- | A decision with TWIN atoms: one compound leaf written twice.
 --
 -- @n GREATER THAN 5@ is not a bare boolean binder, so each occurrence goes
@@ -300,10 +320,8 @@ DECIDE twins IF (n GREATER THAN 5 AND p) OR (n GREATER THAN 5 AND q)
 -- | @(x0 AND x1) OR (x2 AND x3) OR …@ over @n@ boolean parameters, as an
 -- @\@export@.
 --
--- Small in the source and enormous in the ladder: reaching the AND/OR normal
--- form a ladder draws distributes OR over AND, so this expands to 2^(n/2)
--- clauses. Used to pin the @maxLadderNodes@ refusal on the HTTP surface, where
--- it matters most — @\/ladder@ is an unauthenticated, CORS-open GET.
+-- Drawn as it is written, a ladder of 3n/2 + 1 boxes. Multiplied out, which is how
+-- the service once drew it, 2^(n/2) clauses.
 dnfBlowupJL4 :: Int -> Text
 dnfBlowupJL4 n =
   Text.unlines
@@ -317,17 +335,59 @@ dnfBlowupJL4 n =
  where
   param k = "x" <> Text.pack (show (k :: Int))
 
+-- | A @BRANCH@ of @n@ rows over @n@ conditions, as an @\@export@: a row is drawn
+-- with the conditions of the rows before it negated, so the ladder has about n^2
+-- nodes. Used to pin the @maxLadderNodes@ refusal on the HTTP surface.
+longBranchJL4 :: Int -> Text
+longBranchJL4 n =
+  Text.unlines
+    [ "@export blowup"
+    , "GIVEN " <> Text.intercalate "\n      " [x <> " IS A BOOLEAN" | x <- "y" : map param [1 .. n]]
+    , "GIVETH A BOOLEAN"
+    , "DECIDE blowup IF BRANCH " <> Text.unwords ["IF " <> param k <> " THEN y" | k <- [1 .. n]] <> " OTHERWISE y"
+    ]
+ where
+  param k = "x" <> Text.pack (show (k :: Int))
+
+-- | An @IF@ whose condition is an @IF@ whose condition is an @IF@, @n@ deep, as an
+-- @\@export@. Each condition is drawn twice, for its two answers. Used to pin the
+-- limit on the time of drawing a rule.
+nestedConditionsJL4 :: Int -> Text
+nestedConditionsJL4 n =
+  Text.unlines
+    [ "@export blowup"
+    , "GIVEN a IS A BOOLEAN"
+    , "      b IS A BOOLEAN"
+    , "      c IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE blowup IF " <> iterate (\g -> "(IF " <> g <> " THEN b ELSE c)") "a" !! n
+    ]
+
+-- | @(a1 OR a2 OR …) AND ((a1 AND b1) OR (a2 AND b2) OR …)@ with @n@ pairs, as an
+-- @\@export@: a small ladder, and a large decision diagram, because the rule names
+-- every @a@ before the first @b@.
+badOrderJL4 :: Int -> Text
+badOrderJL4 n =
+  Text.unlines
+    [ "@export blowup"
+    , "GIVEN " <> Text.intercalate "\n      " [p <> num k <> " IS A BOOLEAN" | p <- ["a", "b"], k <- [1 .. n]]
+    , "GIVETH A BOOLEAN"
+    , "DECIDE blowup IF (" <> Text.intercalate " OR " ["a" <> num k | k <- [1 .. n]] <> ") AND ("
+        <> Text.intercalate " OR " ["(a" <> num k <> " AND b" <> num k <> ")" | k <- [1 .. n]] <> ")"
+    ]
+ where
+  num k = Text.pack (show (k :: Int))
+
 -- | A boolean function that @CONSIDER@s an enumeration of @n@ kinds, each
 -- branch an @OR@ of three string tests, as an @\@export@.
 --
--- Cheap to build the cached decision structure of, and slow for a query
--- plan: the plan is read off a normal form in which each branch carries its
--- own tests together with the choice of its kind, and the time of a plan
--- grows with @n@ (about 40 ms a kind, measured 2026-12-22). Used to pin
--- that computing a plan is held to @--eval-timeout@, which the build of the
--- cache has its own limit for and the plan itself did not. The shape is that
--- of a classifier in the public miles-card encoding, whose plan the service
--- could not finish within its limit.
+-- Cheap to build the cached decision structure of, and slow for a query plan: a
+-- plan works the whole rule out again for both answers to each condition, and a
+-- rule of @n@ kinds has @4n@ of them (0.7 s at 40 kinds, 1.7 s at 64 and 3.6 s at
+-- 80, measured 2027-01-02). Used to pin that computing a plan is held to
+-- @--eval-timeout@, which the build of the cache has its own limit for and the plan
+-- itself did not. The shape is that of a classifier in the public miles-card
+-- encoding, whose plan the service could not finish within its limit.
 considerPlanJL4 :: Int -> Text
 considerPlanJL4 n =
   Text.unlines $
@@ -1402,8 +1462,7 @@ rowsClauseGroupJL4 k =
     <> "DECIDE rule n IS FALSE\n"
 
 -- | A drafter's chain of @n@ LETs that each use the one before twice. Written
--- out it doubles for each LET, and its conjunctive normal form, which is what
--- the ladder draws, grows faster than that.
+-- out it doubles for each LET.
 letChainJL4 :: Int -> Text
 letChainJL4 n =
   "@export doubling let chain\nGIVEN x IS A BOOLEAN\n      y IS A BOOLEAN\nGIVETH A BOOLEAN\nDECIDE rule IS\n"
@@ -1590,9 +1649,9 @@ eligible adult MEANS adult AND `the fee is paid`
 |]
 
 -- | A refusal inside a disjunction of conjunctions. Evaluation of
--- @(adult AND r) OR resident@ with adult FALSE never reaches @r@; simplified,
--- as the service draws a ladder, it is @(adult OR resident) AND (r OR resident)@,
--- which does. So a ladder with a refusing leaf is drawn again unsimplified.
+-- @(adult AND r) OR resident@ with adult FALSE never reaches @r@; multiplied out it
+-- is @(adult OR resident) AND (r OR resident)@, which does. The service draws the
+-- rule as it is written.
 refusingDistributedJL4 :: Text
 refusingDistributedJL4 =
   [l4|
@@ -1779,9 +1838,8 @@ longNumberClausesJL4 k width =
 -- | A group whose first clause names every input as the @GIVEN@ does, so it
 -- matches every input and the group is that clause's body: a disjunction of @k@
 -- conjunctions of two inputs. (The second clause is never used, and the
--- checker says so.) The service simplifies the ladder into conjunctive normal
--- form, which has @2^k@ disjunctions of @k@ inputs: 193 boxes for 5, and 449
--- for 6.
+-- checker says so.) It is drawn with three boxes a pair and one for the OR: 298
+-- for 99 pairs, and 301 for 100.
 dnfClauseJL4 :: Int -> Text
 dnfClauseJL4 k = dnfRule k True
 

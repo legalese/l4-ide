@@ -175,6 +175,7 @@ test-suite jl4-service-test
     ImportUnderHeadingSpec
     IntegrationSpec
     L4Source
+    LadderTruthSpec
     LedgerMcpSpec
     LedgerRoutesSpec
     LedgerStoreSpec
@@ -219,6 +220,7 @@ test-suite jl4-service-test
     jl4-query-plan,
     jl4-service,
     lsp-types,
+    mtl,
     optparse-applicative,
     process,
     QuickCheck,

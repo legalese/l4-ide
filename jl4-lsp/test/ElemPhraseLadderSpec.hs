@@ -1,10 +1,10 @@
 {-# LANGUAGE DataKinds, ExplicitNamespaces, OverloadedRecordDot, TupleSections #-}
 -- | A call of the prelude's @elem@ is drawn as one box that says what it asks as a
 -- phrase: the member, "is one of", and the list or its items. The wire carries
--- the phrase as a note on the call's box (@phrase@), which is still the call:
--- its label and its atom are what they were, so the query plan, the form and
--- the service see no change. Both editor ladders (the language server's and the
--- browser's) carry it alike.
+-- the phrase as a note on the call's box (@phrase@), which is still the call,
+-- with the call's label and atom. Both editor ladders (the language server's
+-- and the browser's) carry it alike. The service's ladder does not: it has the
+-- call as it prints.
 module ElemPhraseLadderSpec (spec) where
 
 import Control.Monad.Except (runExceptT)
@@ -102,6 +102,14 @@ spec = describe "a call of the prelude's elem" $ do
       phrases <- phrasesOf name source
       length phrases `shouldBe` 2
       map snd (take 1 phrases) `shouldBe` map snd (drop 1 phrases)
+
+  it "is not in the service's ladder, which has the call as it prints" $
+    for_ elemFixtures \ (stem, source, label, _) -> do
+      (ver, tc) <- checkSource ("elem-" <> stem) source
+      d <- maybe (fail "no rule") pure (ruleNamed tc rule)
+      (info, _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure
+        (Ladder.doVisualize d (Ladder.mkVizConfig ver tc.module' tc.substitution False))
+      [ (n.label, p) | V.UBoolVar _ n _ _ _ _ _ p <- leavesIn info.funDecl.body, "elem" `T.isPrefixOf` n.label ] `shouldBe` [(label, Nothing)]
 
   it "keeps a field of the call's own input as written, in a call drawn open" $ do
     phrases <- phrasesIn "r" True "in-call-field" kFieldOfInput
@@ -207,6 +215,25 @@ spec = describe "a call of the prelude's elem" $ do
         Left err -> expectationFailure err
         Right g -> [ () | V.UBoolVar _ _ _ _ _ _ _ (Just _) <- leavesIn g.body ] `shouldBe` []
 
+  describe "a name from an imported file that always refuses" $ do
+    let refusing = [("TBD", "TBD: this rule has not been written yet"), ("`not our case`", "TBD: this rule has not been written yet")]
+
+    it "is marked in the editor's ladder as a box that is not a question, and still is after a refresh" $ do
+      (ver, tc) <- checkTree "refusing-import" kRefusingImport
+      args <- lensArgsFor "payable" tc ver
+      (drawn, store) <- request tc ver args Nothing
+      fmap (refusalsOf . (.funDecl)) drawn `shouldBe` Just refusing
+      (again, _) <- request tc ver [] store
+      fmap (refusalsOf . (.funDecl)) again `shouldBe` Just refusing
+
+    -- `l4 coverage` draws with such a config, and the web editor with its own module
+    -- only.
+    it "is not marked where the caller gave no imports" $ do
+      (ver, tc) <- checkTree "refusing-import-plain" kRefusingImport
+      for_ (editorLadders ver tc) \ ladder -> do
+        f <- either (fail . T.unpack) pure (ladder "payable")
+        refusalsOf f `shouldBe` []
+
   describe "a list named from an imported file" $ do
     it "has its items and its name, as a list of the same file has" $ do
       (ver, tc) <- checkTree "elem-imported-list" (treeOf fiveFounders kImportedList)
@@ -305,7 +332,7 @@ editorLadders ver tc =
   [ \ name -> case ruleNamed tc name of
       Nothing -> Left ("no rule " <> name)
       Just d -> either (Left . Ladder.prettyPrintVizError) (Right . (.funDecl) . fst)
-        (Ladder.doVisualize d (Ladder.mkVizConfig ver tc.module' tc.substitution False))
+        (Ladder.doVisualize d (Ladder.withMemberPhrases (Ladder.mkVizConfig ver tc.module' tc.substitution False)))
   , \ name -> either (Left . Core.prettyPrintVizError) (Right . (.funDecl))
       (Core.visualizeByName (toNormalizedUri ver._uri) "" 0 tc.module' tc.substitution False name)
   ]
@@ -316,7 +343,7 @@ openLadder :: VersionedTextDocumentIdentifier -> TypeCheckResult -> T.Text -> Ei
 openLadder ver tc name = case ruleNamed tc name of
   Nothing -> Left ("no rule " <> name)
   Just d -> either (Left . Ladder.prettyPrintVizError) (Right . (.funDecl) . fst)
-    (Ladder.doVisualize d (Ladder.withCallExpansions (Ladder.mkVizConfig ver tc.module' tc.substitution False)))
+    (Ladder.doVisualize d (Ladder.withCallExpansions (Ladder.withMemberPhrases (Ladder.mkVizConfig ver tc.module' tc.substitution False))))
 
 ruleNamed :: TypeCheckResult -> T.Text -> Maybe (Decide Resolved)
 ruleNamed tc name = case [ d | d <- topDecides, nameOf d == name ] of
@@ -639,6 +666,11 @@ lensArgsFor wanted tc verId = do
 itemsIn :: V.RenderAsLadderInfo -> [Maybe [T.Text]]
 itemsIn info = [ p.items | V.UBoolVar _ _ _ _ _ _ _ (Just p) <- leavesIn info.funDecl.body ]
 
+-- | What the editor is told about the boxes that evaluation can only refuse at: the
+-- label of each, and the reason.
+refusalsOf :: V.FunDecl -> [(T.Text, T.Text)]
+refusalsOf f = [ (n.label, r.reason) | r <- f.refusals, V.UBoolVar _ n _ _ _ _ _ _ <- leavesIn f.body, n.unique == r.unique ]
+
 -- | The phrase of each box of the rule with this name, as the editor draws it
 -- ('request'): the language server's ladder, as the handler configures it.
 editorPhrases :: T.Text -> VersionedTextDocumentIdentifier -> TypeCheckResult -> IO [V.MemberPhrase]
@@ -691,6 +723,26 @@ entryHeader =
   , "    nationality                 IS A Nationality"
   , "    `holds a return ticket`     IS A BOOLEAN"
   , ""
+  ]
+
+-- | A rule with the prelude's placeholder in it, and with a rule of an imported file
+-- that names that placeholder.
+kRefusingImport :: [(String, T.Text)]
+kRefusingImport =
+  [ ("cases", T.unlines
+      [ "IMPORT prelude"
+      , ""
+      , "GIVETH A BOOLEAN"
+      , "`not our case` MEANS TBD"
+      ])
+  , ("entry", T.unlines
+      [ "IMPORT prelude"
+      , "IMPORT cases"
+      , ""
+      , "GIVEN a IS A BOOLEAN"
+      , "GIVETH A BOOLEAN"
+      , "DECIDE payable IF a AND (TBD OR `not our case`)"
+      ])
   ]
 
 kImportedList :: T.Text

@@ -221,6 +221,11 @@ What is different when files are done together:
 - A warning about looking for an imported module, such as a second copy of a library that was passed over, is printed under the first file that meets it and not again. Errors are printed under every file they affect.
 - When `--eval-timeout` or `--max-eval-memory-mb` stops an evaluation, nothing more is evaluated, in that file or any after it. Files done before then keep their results. The command still checks the rest of the list, but the file where it happened and every file after it fail, and say why.
 
+## The list headed "Norm log"
+
+If a file asks whether a duty was ever failed or is still outstanding (`EVER FAILED`, `OUTSTANDING` and [the like](../../../reference/regulative/norm-log-read.md)), the result of each `#TRACE` has a list under it, headed `Norm log:`.
+It shows the record that the question is answered from: when each duty began (`armed`), and what became of it. It is not an error.
+
 ## When there are no results
 
 - **The file, or a file it imports, has an error.** Nothing runs until it is fixed, unless the only error, anywhere in that chain of imports, is an `IMPORT` that finds no module. [An imported module has errors](../../../reference/errors/README.md#import-module-has-errors) helps you find it.

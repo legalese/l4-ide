@@ -32,6 +32,7 @@ module L4.Ledger.Replay
   , Replayed (..)
   , EventOutcome (..)
   , replay
+  , replayOpening
   , positionAt
   , liftEvents
   , traceModule
@@ -56,6 +57,7 @@ import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), execEvalModuleWithEnv)
 import L4.EvaluateLazy.DeonticStep (DeonticStep)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..), extractImportNames)
+import L4.Ledger.Calendar (calendarRefusal)
 import L4.Ledger.Row
 import L4.Lts.List (TraceReport, reportFrom)
 import L4.Lts.Marking (Blame (..), contextOf)
@@ -162,8 +164,25 @@ data Checked = MkChecked
 -- evaluator did with it; see the module header. The whole of it runs under
 -- the time bound (microseconds), and past it is 'Undecided'.
 replay :: EvalConfig -> Int -> Deployment -> [Row] -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
-replay cfg bound dep rows mextra =
-  bounded bound case check cfg dep (map rowEventAt rows) mextra of
+replay cfg bound dep rows mextra = replayChecked (check cfg dep (map rowEventAt rows) mextra) bound mextra
+
+-- | 'replay' of an opening that is not in the store yet. It also refuses, as
+-- 'Malformed', a contract with a part that counts by the calendar
+-- ("L4.Ledger.Calendar"), which the clock of a kept contract can never run.
+--
+-- Only the making of an instance asks this. An instance that an earlier build
+-- made of such a contract is replayed by 'replay', so its position, and every
+-- event before the part that the clock cannot run, are answered as they were.
+replayOpening :: EvalConfig -> Int -> Deployment -> Row -> IO (Either Failure Replayed)
+replayOpening cfg bound dep opening = replayChecked (checkWith runsOnThisClock cfg dep [rowEventAt opening] Nothing) bound Nothing
+  where
+    runsOnThisClock src r tr = maybe (Right ()) (Left . Malformed) (calendarRefusal src r tr.trContract)
+
+-- | The body of 'replay' and of 'replayOpening', which differ in what they ask
+-- of the checked module.
+replayChecked :: Either Failure (IO (Either Failure Checked)) -> Int -> Maybe (RowEvent, Rational) -> IO (Either Failure Replayed)
+replayChecked checked bound mextra =
+  bounded bound case checked of
     Left f -> pure (Left f)
     Right mk -> mk >>= \ case
       Left f -> pure (Left f)
@@ -254,10 +273,17 @@ liftEvents dep evs = do
 
 -- | Type-check the generated module, and in 'IO' evaluate its imports.
 check :: EvalConfig -> Deployment -> [(RowEvent, Rational)] -> Maybe (RowEvent, Rational) -> Either Failure (IO (Either Failure Checked))
-check cfg dep evs mextra = do
+check = checkWith \ _ _ _ -> Right ()
+
+-- | 'check', with one more question put to the checked module before anything
+-- is evaluated: the generated source, the module, and the ledger's own trace.
+checkWith :: (Text -> TypeCheckWithDepsResult -> Trace -> Either Failure ()) -> EvalConfig -> Deployment -> [(RowEvent, Rational)] -> Maybe (RowEvent, Rational) -> Either Failure (IO (Either Failure Checked))
+checkWith ask' cfg dep evs mextra = do
   let allEvs = evs <> maybeToList mextra
   r <- typecheck dep allEvs
   full <- ourTrace r (length allEvs - 1)
+  src <- first Malformed (traceModule dep allEvs)
+  ask' src r full
   let rowsEvents = case mextra of
         Just _  -> take (length full.trEvents - 1) full.trEvents
         Nothing -> full.trEvents

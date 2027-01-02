@@ -1,0 +1,77 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: act-under-unknown-heading.l4
+  Hidden: no
+  Range: 20:34-20:61
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find an act or a value called
+
+      `The contract`.Salle.ship
+
+    A name with a heading before it says where the thing is defined, so it cannot be
+    a new name, which would stand for whatever is done. Check the spelling, and write
+    every heading above the definition, from the outermost.
+
+File: act-under-unknown-heading.l4
+  Hidden: no
+  Range: 23:34-23:61
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find an act or a value called
+
+      `The contract`.Sale.shipp
+
+    A name with a heading before it says where the thing is defined, so it cannot be
+    a new name, which would stand for whatever is done. Check the spelling, and write
+    every heading above the definition, from the outermost.
+
+File: act-under-unknown-heading.l4
+  Hidden: no
+  Range: 26:34-26:45
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find an act or a value called
+
+      Sale.ship
+
+    A name with a heading before it says where the thing is defined, so it cannot be
+    a new name, which would stand for whatever is done. Check the spelling, and write
+    every heading above the definition, from the outermost.
+
+File: act-under-unknown-heading.l4
+  Hidden: no
+  Range: 29:35-29:62
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find an act or a value called
+
+      `The contract`.Salle.ship
+
+    A name with a heading before it says where the thing is defined, so it cannot be
+    a new name, which would stand for whatever is done. Check the spelling, and write
+    every heading above the definition, from the outermost.
+
+File: act-under-unknown-heading.l4
+  Hidden: no
+  Range: 36:37-36:71
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find an act or a value called
+
+      `The contract`.Price.`the price`
+
+    A name with a heading before it says where the thing is defined, so it cannot be
+    a new name, which would stand for whatever is done. Check the spelling, and write
+    every heading above the definition, from the outermost.
