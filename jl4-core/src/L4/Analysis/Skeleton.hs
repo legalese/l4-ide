@@ -187,7 +187,7 @@ skeletonOf normalForm = top . carameliseExprByUnique
     n <- draw e
     pure case n.start of
       Just _ -> n
-      Nothing -> n { start = writtenStart e, part = Whole <$> writtenPart e, look = writtenStart e <|> n.look }
+      Nothing -> n { start = writtenStart e, part = (Whole <$> writtenPart e) <|> n.part, look = writtenStart e <|> n.look }
 
   draw :: Expr Resolved -> State Reading Node
   draw e = case e of
@@ -220,11 +220,12 @@ skeletonOf normalForm = top . carameliseExprByUnique
   guarded e rows = do
     canonical <- traverse (go . fst) rows.grRows
     let (starts, restStarts) = GR.rowStarts (writtenStart e) e
-        -- a row that nobody wrote, as one of a rule written as clauses, is where
-        -- its answer is
-        asRow i b n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
+        -- A row that nobody wrote, as one of a rule written as clauses, is where
+        -- its answer is. Where that is the rows of the next input, nobody wrote it
+        -- either: it is its one row, if it has only one.
+        asRow i b answer n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
           Just p -> n { part = (`AnswerOf` i) <$> writtenPart e, look = Just p }
-          Nothing -> n { part = Whole <$> writtenPart b, look = n.look <|> writtenStart b }
+          Nothing -> n { part = (Whole <$> writtenPart b) <|> answer, look = n.look <|> writtenStart b }
         guardAt i = copyOf (canonical !! i)
         negatedAt j = negateNode (unseen (guardAt j))
         prefixFor i
@@ -233,18 +234,18 @@ skeletonOf normalForm = top . carameliseExprByUnique
         allNegated = map negatedAt [0 .. length canonical - 1]
         row i (_, b) = case GR.literalBool b of
           Just False -> pure Nothing
-          Just True -> pure (Just (asRow i b (conj (prefixFor i <> [guardAt i]))))
+          Just True -> pure (Just (asRow i b Nothing (conj (prefixFor i <> [guardAt i]))))
           Nothing -> do
             b' <- go b
-            pure (Just (asRow i b (conj (prefixFor i <> [guardAt i, b']))))
+            pure (Just (asRow i b b'.part (conj (prefixFor i <> [guardAt i, b']))))
         fallback = case rows.grOtherwise of
           Nothing -> pure Nothing
           Just b0 -> case GR.literalBool b0 of
             Just False -> pure Nothing
-            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 (conj allNegated)))
+            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 Nothing (conj allNegated)))
             Nothing -> do
               b' <- go b0
-              pure (Just (asRow (length canonical) b0 (conj (allNegated <> [b']))))
+              pure (Just (asRow (length canonical) b0 b'.part (conj (allNegated <> [b']))))
     rs <- sequence (zipWith row [0 ..] rows.grRows)
     fb <- fallback
     pure case catMaybes (rs <> [fb]) of

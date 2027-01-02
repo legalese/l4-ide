@@ -744,6 +744,7 @@ comparedFindingsTable =
       [ ("`the band of`", "never-reached"), ("`the desk for`", "never-reached"), ("`the discount`", "never-reached")
       , ("`the most a lawyer is paid of`", "never-reached"), ("`the nested fee`", "never-reached")
       , ("`the sign for`", "never-reached") ])
+  , ("clauses-read-twice", [("`a case that is never met`", "never-reached"), ("`an alternative that is never met`", "dead-branch")])
   , ("clause-table", [("`either rule by hand`", "dead-branch"), ("`either rule`", "dead-branch")])
   , ("definitions-in-a-chain", [])
   , ("numbers",
@@ -784,7 +785,8 @@ evaluatedTable =
 -- | The results of the files whose rules have a part that seems to do nothing.
 neededTable :: [(String, [String])]
 neededTable =
-  [ ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
+  [ ("clauses-read-twice", ["TRUE", "FALSE", "TRUE", "TRUE", "1", "3"])
+  , ("time-outside-the-day", ["TRUE", "TRUE", "TRUE", "FALSE", "FALSE", "TRUE", "\"leap second\"", "23", "60", "TRUE"])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs

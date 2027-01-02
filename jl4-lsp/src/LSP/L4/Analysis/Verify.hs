@@ -1034,13 +1034,15 @@ casesOf written body = do
 -- does was taken by a case before it. An @OTHERWISE@ no input gets to is not
 -- one of them: it is how a rule says that its cases are all there are.
 --
--- A local definition that is used twice is read twice. Its case is never
--- reached only if no use of it gets there, and is then reported once.
+-- A local definition that is used twice is read twice, and so is a clause that
+-- there is more than one way to get to. Its case is never reached only if no
+-- use of it gets there, and is then reported once. A case whose place in the
+-- text cannot be told may be reached in another copy, so nothing is said of it.
 neverReached :: Known -> [Cases (Maybe SrcPos, Formula Int)] -> Checks [Finding]
 neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 ..] cases0)
  where
-  reported met = nubOrdOn (\f -> maybe (Left f.findingSite) Right f.findingWrittenAt)
-    [ f | (start, Just f) <- met, maybe True (`Set.notMember` reached) start ]
+  reported met = nubOrdOn (.findingWrittenAt)
+    [ f | (Just start, Just f) <- met, start `Set.notMember` reached ]
    where reached = Set.fromList [ start | (Just start, Nothing) <- met ]
 
   -- where each test met is written, and what is wrong with it there
@@ -1069,10 +1071,11 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 --
 -- A finding on a part of a local definition that is used twice, or of a guard
 -- that what is left to the cases after it depends on too, counts only if the
--- part is needed at none of those places, and is then reported once. The
--- places are not only those drawn: a definition can be used inside what is
--- read as one condition too. So each such finding is tried on the rule itself
--- ('tried').
+-- part is needed at none of those places, and is then reported once. So it is
+-- with the last clauses of a rule written as clauses: they are read again in
+-- each way of getting to them. The places are not only those drawn: a
+-- definition can be used inside what is read as one condition too. So each such
+-- finding is tried on the rule itself ('tried').
 analyseBody :: Known -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
 analyseBody kn rewritten normal written = do
     whole <- sat BDQ.heldTrue body
@@ -1094,7 +1097,7 @@ analyseBody kn rewritten normal written = do
   body = normal.dBody
 
   counted met = do
-    let found = nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPlace)) [ fe | Wrong fe <- met ]
+    let found = nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPart)) (nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPlace)) [ fe | Wrong fe <- met ])
         needed = Map.fromListWith (flip (<>)) [ (p, [check]) | Needed (Just p) check <- met ]
         holding = Set.fromList [ p | CanHold (Just p) <- met ]
     flip filterM found \(f, _) -> case f.findingPlace of
@@ -1109,22 +1112,29 @@ analyseBody kn rewritten normal written = do
   -- c) can where the source has it once, the rule may need it once, and the
   -- finding says so. It does not say that the rule does: that the two differ is
   -- known of the conditions, and not that an input makes them so.
+  --
+  -- Of a part whose place in the text cannot be told it is not known where else
+  -- it is used, so nothing is said of it.
   tried = fmap catMaybes . traverse \(f, e) -> case takenOut f of
     Nothing -> pure (Just (f, e))
-    Just (each, everywhere) -> do
-      goes <- unchanged everywhere
-      repeated <- if goes || f.findingKind == "dead-branch" then pure False else allChecks (map unchanged each)
-      pure case (goes, repeated) of
-        (True, _) -> Just (f, e)
-        (_, True) -> Just (f { findingOnce = True, findingMessage = onceOnly <> f.findingConstants }, e)
-        _ -> Nothing
+    Just Nothing -> pure Nothing
+    Just (Just (piece, value)) -> case rewritten piece value of
+     Nothing -> pure (Just (f, e))
+     Just (each, everywhere) -> do
+       goes <- unchanged everywhere
+       repeated <- if goes || f.findingKind == "dead-branch" then pure False else allChecks (map unchanged each)
+       pure case (goes, repeated) of
+         (True, _) -> Just (f, e)
+         (_, True) -> Just (f { findingOnce = True, findingMessage = onceOnly <> f.findingConstants }, e)
+         _ -> Nothing
   onceOnly = answering kn "any one of the places that use it can do without it, but the rule may still need it once"
-  -- what it is when it is not there: TRUE beside an AND, FALSE beside an OR
+  -- for a finding that says a part can go, the part, if its place can be told,
+  -- and what it is when it is not there: TRUE beside an AND, FALSE beside an OR
   takenOut f
     | f.findingKind == "dead-branch" = made False
     | f.findingKind == "vacuous-guard", isJust f.findingWrittenAt = made (".and[" `Text.isInfixOf` lastStep f.findingSite)
     | otherwise = Nothing
-   where made value = f.findingPart >>= \(p, same) -> rewritten p (value == same)
+   where made value = Just (second (value ==) <$> f.findingPart)
   lastStep = ("." <>) . snd . Text.breakOnEnd "."
   -- a condition that the rule did not have before is not known to be anything
   unchanged = \case
@@ -1191,6 +1201,21 @@ analyseBody kn rewritten normal written = do
       FOr xs -> concat [ under ctx (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
       _ -> []
     unsat ctx e = not <$> sat ctx e
+    -- A limb that can never hold, or, where nobody wrote it as one, as the
+    -- clauses after one that is left, those within it that somebody did.
+    deadParts site e
+      | Map.member site pieces =
+          [ finding "dead-branch" False site e (answering kn "can never hold here; the rule reads the same without it") ]
+      | otherwise = within e
+     where
+      within = \case
+        FAnd es -> concat [ deadWithin (site <> ".and[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es ]
+        FOr es -> concat [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
+        _ -> []
+    deadWithin site = \case
+      e@FAnd {} | Map.notMember site pieces -> deadParts site e
+      FOr es -> concat [ deadParts (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] es, interesting x ]
+      _ -> []
     -- the findings, where every check holds; the checks are made in order, and
     -- only until one fails
     when' checks fs = (\ok -> if ok then fs else []) <$> allChecks checks
@@ -1255,10 +1280,7 @@ analyseBody kn rewritten normal written = do
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
         ((if isDead then covered else met arm covered) <>) <$>
           if isDead
-            then pure
-              [ finding "dead-branch" False arm ei
-                  (answering kn "can never hold here; the rule reads the same without it")
-              | normalised ]
+            then pure (if normalised then deadParts arm ei else [])
             else go nv ctx arm ei
       FImplies scope req -> sat ctx scope >>= \case
         False -> pure
