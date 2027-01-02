@@ -19,12 +19,12 @@ An outcome is the evaluator's `ReductionOutcome` with its message dropped: a val
 Two cases that agree on every input are one case, so the inputs always settle.
 This is Padoa's test for definability; where it fails, the two cases are shown.
 
-| Question                                     | The sentence, with                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------ |
-| 3. what is settled, given what I know        | the cases that fit what is known, and no facts                     |
-| 3. are the facts that I name enough          | every case, and those facts                                        |
-| 1. the smallest sets, and what never matters | every case; the smallest sets that settle                          |
-| 2. the order of asking                       | a tree: at each leaf, the facts asked settle the rule on its cases |
+| Question                                      | The sentence, with                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------ |
+| 3. what is settled, given what I know         | the cases that fit what is known, and no facts                     |
+| 3. are the facts that I name enough           | every case, and those facts                                        |
+| 1. the minimal sets, and what is never needed | every case; the sets that settle and can lose no fact              |
+| 2. the order of asking                        | a tree: at each leaf, the facts asked settle the rule on its cases |
 
 What is known is a list of expressions with their outcomes; the author's constraint (`--assuming`) is one more entry.
 
@@ -35,12 +35,13 @@ The facts are finitely many, as the inputs of a rule are.
 1. **More never unsettles** (property test, Lean): more facts, finer facts, fewer cases, or a coarser outcome of the rule.
    Coarser facts can unsettle: a fact that refuses for one of two reasons may be enough with its reasons and not without them.
 2. **Duality** (property test, Lean): a set settles exactly when it meets, for every two cases that differ in the rule, the set of facts on which they differ.
-   So the smallest settling sets are the smallest hitting sets, and a fact is in no minimal settling set exactly when it is in no minimal difference set.
+   So the minimal settling sets are the minimal hitting sets (a set is minimal when no fact can be taken out of it, and smallest when none has fewer facts), and a fact is in no minimal settling set exactly when it is in no minimal difference set.
    Where all the facts together settle the rule, a fact is in every settling set exactly when two cases that differ in the rule differ in it alone.
    Without that condition no set settles, and "in every set" is true of every fact and says nothing.
 3. **Independent inputs** (Lean, the main claim; property test against the planner's diagram): if the facts are the inputs, and what can occur is a condition on each input by itself, the one minimal set is the inputs in which two cases that differ in the rule can differ alone.
    For yes-or-no inputs they are the variables on which the reduced diagram branches.
    Several minimal sets come only from a constraint that joins inputs, or from a fact drawn from others.
+   Then a fact that is in no minimal set is never needed, and can still save a question: a fact that says which of three others decides the case is in none, and asking it first takes two questions where the three take three.
    So `--given` on an input keeps this law, and `--given` on a drawn fact, or `--assuming`, can break it.
 4. **Trees** (Lean, property test): in a sound tree a branch sorts cases only by something that the facts asked so far settle on the cases at that branch, and at every leaf the facts asked settle the rule on the leaf's cases.
    Whoever answers the questions as a case does then ends at that case's leaf, with its outcome.
@@ -49,7 +50,9 @@ The facts are finitely many, as the inputs of a rule are.
 5. **Engines agree** (property test): two engines answer one question alike, and every two cases shown are such a pair to the evaluator.
 
 The laws are about functions and sets: Lean needs no model of the evaluator.
-Laws 1 to 4 were first written without their conditions; stating them in Lean found the conditions, and that law 1 was false as it stood.
+Laws 1 to 4 are proved there, for facts and rules as functions, but for the sentence on the diagram in law 3; each condition has an example that meets it and one that refutes the law without it.
+Nothing is proved of the Haskell or of an engine.
+Three sentences of the first version were false, and stating or proving the laws found them: that a coarser outcome never unsettles, that a bound on the questions holds for every order, and that a fact in no minimal set never matters.
 
 ## 3. Facts, conditions and answers
 
@@ -78,16 +81,17 @@ data Engine m e o c = Engine
   , restsOn :: [Text] }                        -- what each None of this engine rests on
 orElse   :: Monad m => Engine m e o c -> Engine m e o c -> Engine m e o c
 given    :: Monad m => Engine m e o c -> e -> Map e o -> Set e -> m (Settled o c)                   -- question 3
-smallest :: Monad m => Engine m e o c -> e -> Map e o -> [e] -> Limit -> m (Sets e c)               -- question 1
+minimal  :: Monad m => Engine m e o c -> e -> Map e o -> [e] -> Limit -> m (Sets e c)               -- question 1
 order    :: Monad m => Engine m e o c -> e -> Map e o -> [e] -> Map e [o] -> Limit -> m (Order e o) -- question 2
 ```
 
 Both primitives take a list: a solver answers a batch in one run, as `Together.hs` and `l4 coverage` do with `push` and `pop`.
-`smallest` first asks, in one batch, for each fact whether the others settle the rule.
+`minimal` first asks, in one batch, for each fact whether the others settle the rule.
 The facts asked about are the inputs, with or without more, so together they settle the rule, and law 2 applies.
 The pairs found give the facts in every set; if those settle, they are the only minimal set (law 2): the whole answer for independent inputs, in one more question.
-Otherwise it takes the smallest hitting sets of the difference sets so far, asks whether each settles, narrows each new pair, and ends when every minimal hitting set settles.
-`order` asks whether there is a tree of depth d, for d from 0, and returns the tree, or the depth it proved is needed and the size of the smallest set.
+Otherwise it takes the minimal hitting sets of the difference sets so far, asks whether each settles, narrows each new pair, and ends when every minimal hitting set settles.
+`order` is given all the facts, and not only those of the minimal sets (law 3).
+It asks whether there is a tree of depth d, for d from 0, and returns the tree, or the depth it proved is needed and the size of the smallest set.
 Ties go to the order in which the rule lists its inputs.
 Where the shortest is not proved, `order` returns the facts of the smallest set in the order in which the rule lists them, each branch ending where the rule is settled.
 That tree is sound (law 4), needs no rule of thumb, and is printed as one order that works and not as the shortest.
@@ -130,7 +134,7 @@ Enough in every case, with nothing to spare
   1. the doctor's finding; the consultation record                       (the smallest)
   2. the doctor's finding; whether a committee exists; whether the committee was consulted;
      whether the worker was consulted
-No other set. Needed in both: the doctor's finding. Never matters: nothing.
+No other set. Needed in both: the doctor's finding. Never needed: nothing.
 
 Fewest questions: 2 in the worst case
   the doctor's finding?
@@ -155,7 +159,7 @@ $ l4 settles sickday.l4 --decision `sick pay for the day`
 
 Enough in every case, with nothing to spare
   1. the certificate; the first day of sickness; the day claimed; the daily wage
-No other set. Never matters: the department.
+No other set. Never needed: the department.
 
 Fewest questions: 4 in the worst case, among orders that sort answers by the rule's own conditions
   the certificate?
@@ -168,7 +172,7 @@ Fewest questions: 4 in the worst case, among orders that sort answers by the rul
 
 The sets, depths, trees and verdicts are as measured; the wording is the design's.
 `--given FACT=VALUE` gives what is known, and is answered as `--on` is.
-JSON, one object: `facts`, `as_at`, `engine`, `rests_on`, `enough`, `complete`, `in_every_set`, `never_matters`, `pairs`, `order`, `not_worked_out`; an outcome is `{"gives": v}`, `{"refuses": reason}` or `{"raises": message}`.
+JSON, one object: `facts`, `as_at`, `engine`, `rests_on`, `enough`, `complete`, `in_every_set`, `never_needed`, `pairs`, `order`, `not_worked_out`; an outcome is `{"gives": v}`, `{"refuses": reason}` or `{"raises": message}`.
 Names: `l4 settles`, since to a lawyer `settle` is to compromise a claim; `--decision` as in `l4 coverage`.
 
 ## 7. What may be claimed
@@ -179,7 +183,7 @@ Names: `l4 settles`, since to a lawyer `settle` is to compromise a claim; `--dec
 | "enough in every case"                                                             | every case worked out, or `unsat` under both readings; `rests_on` printed |
 | "nothing to spare"                                                                 | a pair for the set less each fact                                         |
 | "the smallest"                                                                     | that one "enough", and law 2 over pairs the evaluator ran                 |
-| "no other set", "never matters"                                                    | the loop of §4 ran to its end                                             |
+| "no other set", "never needed"                                                     | the loop of §4 ran to its end                                             |
 | "fewest questions: n"                                                              | the search below n ran to its end, with a branch for every answer         |
 | "fewest questions: n, among orders that sort answers by the rule's own conditions" | the search below n ran to its end, sorting by those conditions            |
 
@@ -196,7 +200,7 @@ Question 2 is exact to about six facts through a solver (5 facts and 4 condition
 On 20 inputs it stopped at 1500 questions with "at least 2, at most 18", and on the South Australian land tax scale from Commons (9 fields; sets in 10 questions, 1.4 s) at 2500 with "at least 6, at most 9".
 The three Commons rules were drawn with a fixed seed and are small: the yes-or-no one had three limbs.
 On BGB § 193 (a date, a list of dates, a yes-or-no), five questions put by hand through `l4 prove` took 1.2 s.
-What helps a lawyer there is what drops out on an answer: no declaration is due, and the holidays never matter.
+What helps a lawyer there is what drops out on an answer: no declaration is due, and the holidays are not needed.
 Where everything matters, question 1 says so in one line and question 2 says little.
 
 ## 8. Left out on purpose
@@ -221,11 +225,11 @@ Admitted: the two readings of a refusal (§5), which cost exactness only for a f
 ## 10. Tests
 
 - Laws 1 to 4 on generated functions, with an engine that is a Haskell table.
-- **The definition as oracle:** every subset asked outright, on every rule of at most 10 facts. It caught the third reader's first loop, which stopped early and called three needed facts "never matters".
+- **The definition as oracle:** every subset asked outright, on every rule of at most 10 facts. It caught the third reader's first loop, which stopped early and called three needed facts never needed.
 - Law 5 on generated L4 rules, Cases against solver; and against `l4 prove` on rules that always give a value.
 - **An amount:** `order` on the sick-pay-for-the-day rule must end. A's leaf, "the answer is one value", never ends there.
 - **Three kinds:** a rule with a `REFUSE` and a division by an input: two refusals agree, a refusal and an error differ. A read the kind off `Ends`, which holds none. B took the two for one, from a script of an older lowering (`l4_pay`, `l4def_pay`) that `l4 prove` does not run at this commit; the `l4` on `PATH`, which A used, still wrote it.
-- **An input that is never read never matters**, on the BGB months rule. B's second copy gets no answer there even with every name renamed, and renaming the input symbols alone, as written, leaves the rule's value one name in both copies.
+- **An input that is never read is never needed**, on the BGB months rule. B's second copy gets no answer there even with every name renamed, and renaming the input symbols alone, as written, leaves the rule's value one name in both copies.
 - "Cannot occur" for a region with no case; no pair shown that does not replay; readable cases first (`inPlainValues`: the solver offered a rate of −1); the order over four conditions in under 2 s (A: 37 s, a process for each question).
 
 ## 11. What was taken from where
