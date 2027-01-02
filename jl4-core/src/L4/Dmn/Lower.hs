@@ -6247,8 +6247,6 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
       <> [feelIdentText (nm <> " hydrated") | (_, nm, _) <- hydratedInstances]
       <> map feelBaseName namedLast
   varResolved = uniquifyIn varFolded
-  (numberedFeelNames, varRest) = splitAt (length numberedTerms) varResolved
-  inputFeelNames = ofFreeTerms numberedFeelNames
 
   -- The FEEL name of a decide before the names are told apart. A function is
   -- called, `f(x: 1)`, and there Camunda 8.7.6 reads a lower-case `or` or `and`
@@ -6270,6 +6268,8 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
     capital = Text.toUpper (Text.take 1 base) <> Text.drop 1 base
   feelNamesOfModule = Set.fromList (map (feelIdentText . nameOf) (toList modul))
 
+  (numberedFeelNames, varRest) = splitAt (length numberedTerms) varResolved
+  inputFeelNames = ofFreeTerms numberedFeelNames
   (plainDecideFeelNames, varRest2) = splitAt (length namedFirst) varRest
   (namedLast, namedFirst) =
     partition (\d -> isBkmDecide d || Set.member (getUnique (decideResolved d)) offeredRules) decides
@@ -7271,6 +7271,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
             | null withFunction = ""
             | otherwise = "; a call that gives " <> Text.intercalate ", " (map tick withFunction)
                 <> " another value uses the function beside it (see D-BKM)"
+    , let noFunction = filter (`notElem` withFunction) owners
     , let joiners = nubOrd [owner | (_, _, owner, ou) <- members, not (Set.member ou unliftedSet)]
     , let sharedName = Map.findWithDefault (feelIdentText nm) canonical feelNameOfInput
       -- the numbers that the older exports gave are not known here; one that is
@@ -7299,7 +7300,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                   <> " became the model input " <> tick elemId
                   <> "; each call of the decision that the model carries gives it that same \
                      \input, so no value is lost, but the decision can no longer be applied to different \
-                     \subjects within this model" <> besideText
+                     \subjects within this model"
               , "the decision as a function: L4 can apply it to any value; the DMN model \
                 \reads one global value"
               )
@@ -7308,10 +7309,15 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                   <> " decisions (" <> Text.intercalate ", " (map tick owners)
                   <> ") became the one shared model input " <> tick elemId
                   <> "; each call of one of them that the model carries gives it that same \
-                     \input, so no value is lost, but those decisions can no longer be applied to different \
-                     \subjects within this model" <> besideText <> joinText
-              , "the decisions as functions: L4 can apply them to any value; the DMN model \
-                \reads one global value"
+                     \input, so no value is lost, but "
+                  <> (if null withFunction then "those decisions" else Text.intercalate ", " (map tick noFunction))
+                  <> " can no longer be applied to different subjects within this model"
+                  <> besideText <> joinText
+              , if null withFunction
+                  then "the decisions as functions: L4 can apply them to any value; the DMN model \
+                       \reads one global value"
+                  else Text.intercalate ", " (map tick noFunction) <> " as a function: L4 can apply it to \
+                       \any value; the DMN model reads one global value"
               )
     ]
    where
@@ -7630,7 +7636,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- says why, and this note says what that costs.
   bkmNotes =
     [ dmnNote "D-BKM" Advisory did Nothing
-        ("`" <> nm <> "` can be asked for by name, as before, and answers for the inputs of \
+        ("`" <> nm <> "` can be asked for by name and answers for the inputs of \
           \the model. A rule that gives it a value of its own"
            <> (if null callerNames
                  then ""

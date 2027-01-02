@@ -60,7 +60,7 @@ fine MEANS
   So `all (GIVEN q YIELD adult q) people` is `every q_elem in people satisfies adult_as_a_function(p: q_elem)`.
   If the source has a name that reads like the function's when only letters and digits count, the function is `adult (as a function 2)`, and so on.
   The FEEL name of a function begins with a capital where the L4 name begins with a lower-case `or` or `and`, `Original_price_as_a_function(n: n)`, because Camunda 8.7.6 reads the `or` of a called name as the operator and refuses the file; if the module has that name, a number is added.
-  A rule to which its callers give two or more different argument lists is the function `adult` and no decision, as before: no one set of inputs is its own, and nobody can ask for it by name.
+  A rule to which its callers give two or more different argument lists, the caller's own input counting as one, is the function `adult` and no decision, as before: no one set of inputs is its own, and nobody can ask for it by name.
   A rule marked `@export` is a decision even then, because its author offers it as a question, and the function stands beside it.
   The rest of the model is what it is without the mark: the ids and names of such a rule are given out last, its callers use the function, no service takes it in, and it shares an input of the same name only if the type is the same.
   A decision keeps its own logic in three cases: in the Markdown form, which has no functions; for a rule about an obligation, whose table the process export reads (D18); and where the function's text has no FEEL form.

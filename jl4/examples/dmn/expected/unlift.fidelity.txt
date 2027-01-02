@@ -57,7 +57,7 @@ fidelity report — DMN 1.3 (XML), camunda flavor
       the GIVEN parameter `gross` of `net payout` became the model input `input_gross`, which each call that gives that same input reads; a call that gives `net payout` another value uses the function beside it (see D-BKM), so no value is lost
       lost: nothing for a caller of the model: the input is asked for once, and the function takes any other value
   [D-BKM] advisory — bkm_net_payout_as_a_function
-      `net payout` can be asked for by name, as before, and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `payout a`, `payout b`) uses the function `net payout (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
+      `net payout` can be asked for by name and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `payout a`, `payout b`) uses the function `net payout (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
       lost: nothing for a caller of the model; the rule has two elements where L4 has one
   [D-BKM] advisory — bkm_scaled_amount
       `scaled amount` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `low estimate`, `high estimate`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller

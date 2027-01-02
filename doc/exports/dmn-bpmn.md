@@ -131,7 +131,7 @@ A rule that gives it anything else, such as an input of another name, a field, a
 The function holds the rule's logic, and the decision is one call of it, so the two cannot differ.
 A function whose L4 name begins with a lower-case `or` or `and`, such as `original price`, has a name that begins with a capital, `Original_price_as_a_function`, because Camunda 8.7.6 would read the `or` as an operator and refuse the whole file; its `label` keeps the L4 name.
 Every rule to which such a function hands its own inputs has a function beside it too.
-The exception is a rule that is called with two or more different sets of values, as `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
+The exception is a rule that is called with two or more different sets of values, the caller's own input counting as one of them, as `adult age` and `adult bob`, or `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
 Mark the rule `@export` to make it a decision too, or write a rule that calls it for your case.
 The mark adds that decision, and the inputs that it needs, and leaves the rest of the model as it was, so no decision service of the model includes it: ask for it by its own name.
 If you export again and a caller used to send a numbered copy of an input, such as `txn_2`, look at the `D-PARAM-AS-INPUT` notes of the new report: a rule that can refuse now shares the input that it hands to another rule, only that one (`txn`) is read, and a value sent under the old name has no effect.

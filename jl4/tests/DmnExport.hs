@@ -3146,7 +3146,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         -- and the report says so, in plain words
         let ns = notesOf "D-BKM" drg
         map (.severity) ns `shouldBe` [Advisory]
-        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`net` can be asked for by name, as before"
+        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`net` can be asked for by name and answers"
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "uses the function `net (as a function)`"
         (firstNote ns).lost `shouldSatisfy` (not . Text.isInfixOf "nobody can ask")
         [n.code | n <- notesOf "D-LITERALEXPR" drg, n.element == net.dcnId] `shouldBe` []

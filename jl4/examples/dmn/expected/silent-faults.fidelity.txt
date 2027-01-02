@@ -48,7 +48,7 @@ fidelity report — DMN 1.3 (XML), camunda flavor
       L4 stops in `remainder` where MODULO is given a number that is not whole, or the divisor `heads` is zero, and an engine then answers null for it, which reads as false in every condition. No call site consumes it (it is a DRG root), so no guard can fence the null
       lost: the stop: L4 gives no answer there, and the model's null can be taken for one
   [D-BKM] advisory — bkm_net_income_as_a_function
-      `net income` can be asked for by name, as before, and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `qualifies`) uses the function `net income (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
+      `net income` can be asked for by name and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `qualifies`) uses the function `net income (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
       lost: nothing for a caller of the model; the rule has two elements where L4 has one
   [D-BKM] advisory — bkm_adult
       `adult` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `may buy`, `all adults`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
