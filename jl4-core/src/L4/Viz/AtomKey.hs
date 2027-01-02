@@ -94,6 +94,7 @@ module L4.Viz.AtomKey
   , withTypeExpander
   , withLocalsInScope
   , isEffectful
+  , rulesThat
   , fieldReads
   , binderPaths
   , unmappedMarker
@@ -179,7 +180,7 @@ mkKeyEnv (MkModule _ uri root) =
     , paths = numberPaths [b | b@(u, _, _) <- sectionBinders [] root, not (Set.member u termLocal)]
     , modules = nameModules [u.moduleUri | r <- toList root, let u = getUnique r, u.moduleUri /= uri]
     , expandType = id
-    , effectfulRules = effectfulRulesOf root
+    , effectfulRules = rulesThat touchesWorld [root]
     }
   where
     -- Every binder inside an expression, less those a WHERE binds directly (a
@@ -227,16 +228,18 @@ touchesWorld = \case
   Post {} -> True
   _ -> False
 
--- | The rules of the module whose body touches the ledger or the network, or
--- names (at any arity) a rule that does: a fixpoint over the call graph.
-effectfulRulesOf :: Section Resolved -> Set Unique
-effectfulRulesOf root = grow direct
+-- | The rules in these sections whose body holds an expression like this, or
+-- names (at any arity) a rule that does: a fixpoint over the call graph. A rule
+-- of another module is among them only if that module's sections are given too.
+rulesThat :: (Expr Resolved -> Bool) -> [Section Resolved] -> Set Unique
+rulesThat holds roots = grow direct
   where
     bodies =
       [ (getUnique n, body)
-      | MkDecide _ _ (MkAppForm _ n _ _) body <- toListOf (gplate @(Decide Resolved)) root
+      | root <- roots
+      , MkDecide _ _ (MkAppForm _ n _ _) body <- toListOf (gplate @(Decide Resolved)) root
       ]
-    direct = Set.fromList [u | (u, body) <- bodies, anyOf cosmosExpr touchesWorld body]
+    direct = Set.fromList [u | (u, body) <- bodies, anyOf cosmosExpr holds body]
     calls = [(u, Set.fromList [getUnique r | r <- toList body]) | (u, body) <- bodies]
     grow known =
       let known' = known <> Set.fromList [u | (u, named) <- calls, not (Set.disjoint named known)]

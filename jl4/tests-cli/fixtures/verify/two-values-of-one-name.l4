@@ -1,0 +1,164 @@
+-- A local rule is used twice, once in an input of its own call, or for two
+-- values. What it names in itself (by a WHEN, or in a definition that calls
+-- itself) then stands for two values, and a condition on it is two conditions
+-- (#1717, #1718). Each rule gives, for the inputs at the end, what it could not
+-- give if they were one.
+GIVEN a IS A MAYBE NUMBER
+      b IS A MAYBE NUMBER
+      big IS A BOOLEAN
+GIVETH A NUMBER
+`named by a WHEN` a b big MEANS
+  pick a FALSE (pick b TRUE 1)
+  WHERE
+    GIVEN y IS A MAYBE NUMBER
+          k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick y k z MEANS
+      CONSIDER y
+      WHEN NOTHING THEN 0
+      WHEN JUST m THEN
+        IF m > 5
+        THEN IF big AND k
+             THEN 33
+             ELSE 4
+        ELSE z
+
+GIVEN a IS A MAYBE NUMBER
+      b IS A MAYBE NUMBER
+      c IS A BOOLEAN
+      big IS A BOOLEAN
+GIVETH A NUMBER
+`named by a WHEN, with an input that is never TRUE` a b c big MEANS
+  pick a (c AND NOT c) (pick b c 1)
+  WHERE
+    GIVEN y IS A MAYBE NUMBER
+          k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick y k z MEANS
+      CONSIDER y
+      WHEN NOTHING THEN 0
+      WHEN JUST m THEN
+        IF m > 5
+        THEN IF big AND k
+             THEN 33
+             ELSE 4
+        ELSE z
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      big IS A BOOLEAN
+GIVETH A NUMBER
+`named by a definition that calls itself` a b big MEANS
+  pick a FALSE (pick b TRUE 1)
+  WHERE
+    GIVEN y IS A NUMBER
+          k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick y k z MEANS
+      IF down 3 > 5
+      THEN IF big AND k
+           THEN 33
+           ELSE 4
+      ELSE z
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A NUMBER
+        down n MEANS IF n < 1 THEN y ELSE down (n - 1)
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      big IS A BOOLEAN
+GIVETH A NUMBER
+`named by a definition that calls itself, in one test` a b big MEANS
+  pick a TRUE (pick b FALSE (IF NOT big THEN 1 ELSE 2))
+  WHERE
+    GIVEN y IS A NUMBER
+          k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick y k z MEANS
+      IF (IF k THEN down 3 > 5 ELSE ((NOT (down 3 > 5)) OR big))
+      THEN z
+      ELSE 0
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A NUMBER
+        down n MEANS IF n < 1 THEN y ELSE down (n - 1)
+
+GIVEN a IS A MAYBE NUMBER
+      b IS A MAYBE NUMBER
+      big IS A BOOLEAN
+GIVETH A NUMBER
+`named by a WHEN on a definition that calls itself` a b big MEANS
+  pick a TRUE (pick b FALSE (IF NOT big THEN 1 ELSE 2))
+  WHERE
+    GIVEN y IS A MAYBE NUMBER
+          k IS A BOOLEAN
+          z IS A NUMBER
+    GIVETH A NUMBER
+    pick y k z MEANS
+      CONSIDER down 3
+      WHEN NOTHING THEN 0
+      WHEN JUST m THEN
+        IF (IF k THEN m > 5 ELSE ((NOT (m > 5)) OR big))
+        THEN z
+        ELSE 0
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A MAYBE NUMBER
+        down n MEANS IF n < 1 THEN y ELSE down (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+small n MEANS n AT MOST 5
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+`handed to a rule` a b MEANS
+  h a AND NOT h b
+  WHERE
+    GIVEN y IS A NUMBER
+    GIVETH A BOOLEAN
+    h y MEANS
+      small (down 3)
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A NUMBER
+        down n MEANS IF n < 1 THEN y ELSE down (n - 1)
+
+DECLARE Box HAS
+  size IS A MAYBE NUMBER
+
+GIVEN n IS A Box
+GIVETH A BOOLEAN
+`small box` n MEANS
+  CONSIDER n's size
+  WHEN NOTHING THEN FALSE
+  WHEN JUST k THEN k AT MOST 5
+
+GIVEN a IS A Box
+      b IS A Box
+GIVETH A BOOLEAN
+`handed to a rule with a WHEN` a b MEANS
+  h a AND NOT h b
+  WHERE
+    GIVEN y IS A Box
+    GIVETH A BOOLEAN
+    h y MEANS
+      `small box` (down 3)
+      WHERE
+        GIVEN n IS A NUMBER
+        GIVETH A Box
+        down n MEANS IF n < 1 THEN y ELSE down (n - 1)
+
+#EVAL `named by a WHEN` (JUST 1) (JUST 9) TRUE
+#EVAL `named by a WHEN, with an input that is never TRUE` (JUST 1) (JUST 9) TRUE TRUE
+#EVAL `named by a definition that calls itself` 1 9 TRUE
+#EVAL `named by a definition that calls itself, in one test` 9 1 FALSE
+#EVAL `named by a WHEN on a definition that calls itself` (JUST 9) (JUST 1) FALSE
+#EVAL `handed to a rule` 1 9
+#EVAL `handed to a rule with a WHEN` (Box (JUST 1)) (Box (JUST 9))

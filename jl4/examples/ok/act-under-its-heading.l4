@@ -1,0 +1,26 @@
+-- An act written with its heading before it is that act and no other: the first
+-- trace leaves the duty open, and the second fulfils it. With the heading
+-- misspelled the file is refused: see not-ok/tc/act-under-unknown-heading.l4.
+
+DECLARE Person IS ONE OF Seller, Buyer
+
+DECLARE Act HAS `what is done` IS A STRING
+
+§ `Sale`
+
+ship MEANS Act WITH `what is done` IS "ship"
+
+dance MEANS Act WITH `what is done` IS "dance"
+
+§ `Duties`
+
+GIVETH A DEONTIC Person Act
+`the duty` MEANS PARTY Seller MUST `Sale`.ship WITHIN 5
+
+§ `Traces`
+
+#TRACE `the duty` AT 0 WITH
+  PARTY Seller DOES `Sale`.dance AT 2
+
+#TRACE `the duty` AT 0 WITH
+  PARTY Seller DOES `Sale`.ship AT 2

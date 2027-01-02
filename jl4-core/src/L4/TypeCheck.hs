@@ -9361,7 +9361,18 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
     _ -> actionNameReading n >>= \ case
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
-      ReadsAsBinder           -> asBinder
+      -- A name that nothing answers to is a new name, which any value meets and
+      -- which stands for it. Not so a name with a heading before it: that says
+      -- where the thing is defined. Read as a new name, @MUST \`Salle\`.ship@,
+      -- for a heading @Sale@ misspelled, was met by any act at all, with no
+      -- message (legalese\/l4-ide#1720).
+      ReadsAsBinder
+        | QualifiedName {} <- rawName n -> do
+            addError (ActionNameNotUnderHeading n)
+            u <- newUnique
+            patTy <- fresh (NormalName "p")
+            pure (PatVar (mkAnno [mkHoleWithSrcRange n]) (OutOfScope u n), patTy, [])
+        | otherwise -> asBinder
       ReadsAsLexicalReference -> keepAsPlaceholder pos (functionsOnly pos asReference)
       ReadsAsOuterReference
         -- R5: a notice, never a request. Argument position only — a bare
@@ -11822,6 +11833,15 @@ prettyCheckError (NameHasNoValueHere n b why)             =
       HeldBackKept  -> ("when somebody does the act", "runs when nobody did it")
       HeldBackGroup -> ("for each member who does the act", "runs once for the whole group")
       HeldBackEndings -> ("when that act ends the part", "can also follow another of the acts in its UNTIL")
+prettyCheckError (ActionNameNotUnderHeading n)              =
+  [ "I could not find an act or a value called"
+  , ""
+  , "  " <> prettyLayout n
+  , ""
+  , "A name with a heading before it says where the thing is defined, so it cannot be"
+  , "a new name, which would stand for whatever is done. Check the spelling, and write"
+  , "every heading above the definition, from the outermost."
+  ]
 prettyCheckError (KindError k ts)                          =
   [ "This type is given the wrong number of inputs."
   , "I expected " <> Text.textShow k <> ", but I found " <> Text.textShow (length ts) <> "."

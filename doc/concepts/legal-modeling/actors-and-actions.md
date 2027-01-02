@@ -132,7 +132,9 @@ pingpong MEANS
 ### The action can be written out in the obligation
 
 So far the action in an obligation has been a name (`eat`) or a call to a rule (`send Alice Bob`, section 5).
-It can also be the action's own constructor, applied to its fields, written where the obligation names the act.
+An action defined under a heading can be written with the heading before it, as in `` `Sale`.ship ``: L4 then looks for that action, and refuses the file if there is none.
+A single word that nothing defines is a new name, and as the whole action it stands for anything the party does, so check its spelling.
+The action can also be written as its own constructor, applied to its fields, where the obligation names the act.
 The performer is the first actor field, as in section 3, and the same check applies.
 
 ```l4

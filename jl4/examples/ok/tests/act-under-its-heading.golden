@@ -1,0 +1,8 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+act-under-its-heading.l4:22:1-23:38:
+  PARTY Seller MUST Sale.ship WITHIN 3 HENCE FULFILLED
+  NOTE: the clock stands at 2
+act-under-its-heading.l4:25:1-26:37:
+  FULFILLED
