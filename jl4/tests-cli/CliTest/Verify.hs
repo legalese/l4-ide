@@ -344,12 +344,14 @@ spec bin = describe "l4 verify" $ do
     placesOf "`is open`" `shouldBe` [("dead-branch", 28, 13)]
     -- a row is placed at its own test, not at the one that it comes after
     placesOf "`is let in`" `shouldBe` [("dead-branch", 37, 5)]
-    take 1 (placesOf "`may enter`") `shouldBe` [("dead-branch", 56, 6)]
     take 1 (placesOf "`is ready`") `shouldBe` [("dead-branch", 66, 10)]
-    placesOf "`is over the limit`" `shouldBe` [("dead-branch", 47, 10)]
-    -- and the last row of a BRANCH at its OTHERWISE
-    placesOf "`is in the band`" `shouldBe` [("dead-branch", 75, 5)]
-    placesOf "`is in the inner band`" `shouldBe` [("dead-branch", 86, 9)]
+    -- a solver finds the ones below
+    whereZ3 $ do
+      take 1 (placesOf "`may enter`") `shouldBe` [("dead-branch", 56, 6)]
+      placesOf "`is over the limit`" `shouldBe` [("dead-branch", 47, 10)]
+      -- and the last row of a BRANCH at its OTHERWISE
+      placesOf "`is in the band`" `shouldBe` [("dead-branch", 75, 5)]
+      placesOf "`is in the inner band`" `shouldBe` [("dead-branch", 86, 9)]
     (_, text, _) <- l4 ["verify", verifyFixture "written-more-than-once", "--decision", "`may drive`"]
     any ((== ["dead", "branch", "11:12", "age", "LESS", "THAN", "18"]) . words) (lines text) `shouldBe` True
 
@@ -362,11 +364,16 @@ spec bin = describe "l4 verify" $ do
     let needed = "any one of the places that use it can do without it, but the rule may still need it once"
     messagesOf env "`both qualify`" `shouldBe` [needed]
     messagesOf env "`needed nowhere, unknown`" `shouldBe` [needed]
-    messagesOf env "`needed nowhere`" `shouldBe` ["already implied by the conditions beside it, so it excludes nothing"]
+    -- a solver finds this one
+    whereZ3 $ messagesOf env "`needed nowhere`" `shouldBe` ["already implied by the conditions beside it, so it excludes nothing"]
     forM_ ["`tested and answered`", "`used for each item`", "`passed by name`", "`dead in one place`"] \nm ->
       messagesOf env nm `shouldBe` []
     (_, text, _) <- l4 ["verify", verifyFixture "needed-once"]
-    [ take 3 (words l) | l <- lines text, take 1 (words l) `elem` [["repeated"], ["redundant"]] ]
+    let rows = [ take 3 (words l) | l <- lines text, take 1 (words l) `elem` [["repeated"], ["redundant"]] ]
+    filter ((== ["repeated"]) . take 1) rows
+      `shouldBe` [["repeated", "12:31", "c"], ["repeated", "70:22", "NOT"]]
+    -- the redundant row is the one a solver finds
+    whereZ3 $ rows
       `shouldBe` [["repeated", "12:31", "c"], ["redundant", "51:15", "x"], ["repeated", "70:22", "NOT"]]
     -- and in every decision of the older file where a definition is used twice
     (_, twice) <- verifyJson [verifyFixture "definition-used-twice"]

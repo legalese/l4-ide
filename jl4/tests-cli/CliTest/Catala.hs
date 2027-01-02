@@ -170,7 +170,7 @@ spec bin = do
 
     -- ... and does not say that where a solver is there and its memory limit
     -- cannot be read: the program written would be another one.
-    it "stops where Z3_MEMORY_MB is no number of megabytes, and writes no program" $ do
+    it "stops where Z3_MEMORY_MB is no number of megabytes, and writes no program" $ withZ3 $ do
       Output code sout serr <- runL4WithEnvExtra [("Z3_MEMORY_MB", "2g")] bin
                                  ["export", "catala", "examples/catala/bands.l4"]
       code `shouldBe` ExitFailure 1

@@ -10742,7 +10742,8 @@ spec bin = do
     it "joins a field read and the same read written as its selector applied" $ do
       env <- jsonEnvelope bin ["verify", verifyFieldReadsFixture, "--format", "json"]
       let found = findingsByDecision env
-      lookup "`either spelling contradicts`" found `shouldBe` Just ["unsat"]
+      -- a solver finds this one; the computed ones below are found without it
+      whereZ3 $ lookup "`either spelling contradicts`" found `shouldBe` Just ["unsat"]
       lookup "`two people`" found `shouldBe` Just []
       lookup "`computed, projection first`" found `shouldBe` Just ["unsat"]
       lookup "`computed, projection only`" found `shouldBe` Just ["unsat"]
@@ -10790,7 +10791,7 @@ spec bin = do
           objField summ "callsLeftOpaque" `shouldBe` Just (Number 1)
         Nothing -> expectationFailure "expected a summary"
       -- the call left as it is does not hide the contradiction: z3 still compares it with the exception it is made of
-      lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just ["unsat"]
+      whereZ3 $ lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just ["unsat"]
       Output _ sout _ <- runL4 bin ["verify", verifyUnfoldCallsFixture, "--max-nodes", "5"]
       sout `shouldSatisfy` ("not read through in `the arrow is broken`: `the offence is made out`" `isInfixOf`)
 
@@ -11219,7 +11220,9 @@ spec bin = do
         -- it says why: the imported file's parse error, which names that file
         (sout <> serr) `shouldSatisfy` ("helper.l4" `isInfixOf`)
         (sout <> serr) `shouldSatisfy` ("parse/unexpected-PLUS" `isInfixOf`)
-        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        -- without a solver, l4 prove says that too, beside the refusal of the file
+        (if cmd == "prove" then whereZ3 else id) $
+          (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("BadDependency" `isInfixOf`)
 
@@ -11227,7 +11230,8 @@ spec bin = do
         Output code sout serr <- runL4 bin [cmd, fixtureDir </> "analysis-imports" </> "missing" </> "main.l4"]
         code `shouldBe` ExitFailure 1
         (sout <> serr) `shouldSatisfy` ("no such module" `isInfixOf`)
-        (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
+        (if cmd == "prove" then whereZ3 else id) $
+          (sout <> serr) `shouldNotSatisfy` ("no SMT solver found" `isInfixOf`)
         (sout <> serr) `shouldNotSatisfy` ("could not be evaluated" `isInfixOf`)
 
   OpenFisca.spec bin
