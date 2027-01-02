@@ -586,9 +586,12 @@ Catalogued during the lanes' hunts; none is a silent wrong answer at
 - **`trace=full` NUL rendering** — trace envelopes differ on embedded NUL; the
   trace sub-matrix is not a gate (62/165 trace-identical is expected, the JS trace
   pool is a one-node stub).
-- **§-section first-export drop** — the first `@export` in a `§`-sectioned file is
-  emitted as a helper (frontend/schema quirk). Worked around by convention: probes
-  lead with a sacrificial export.
+- **§-section first-export drop** — explained and gone (2027-01-02, legalese/l4-ide#1747).
+  It had nothing to do with the `§`: the probes wrote `@export` between the `GIVETH`
+  and the `DECIDE`, where it went to the next rule, so the first rule was never
+  exported. An `@export` goes above the `GIVEN`; in the other place it now draws a
+  warning. The two string probes are written that way and have lost their sacrificial
+  export. Checked with `l4 list-exports`; the harness was not run again.
 - **Invalid-enum event party (deontic)** — service 422s an event whose party fails
   enum validation; the WASM interpreter fabricates a residual OBLIGATION. The one
   remaining fabricate-vs-refuse gap in the deontic path.
