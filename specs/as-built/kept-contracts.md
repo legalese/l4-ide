@@ -101,6 +101,8 @@ Their `d3-atomic.l4` is not read on `main` (`RECALL ALL`, `COMMIT`).
 
 ## Part 2: a check of the store before a new version
 
+This part was rewritten on 2027-01-02 with the change to the check that B17 describes (#1633), and checked by its tests and by runs of a `jl4-service` built with that change.
+
 A restart compiles every stored deployment with the program that starts.
 `jl4-service --check-store DIR` does it beforehand, with the new program on the store in use, and starts no service.
 
@@ -113,19 +115,28 @@ sum	failed	I found a problem while checking the definition of `x`: The second in
 
 - B13. One line for each deployment, by name, on standard output, the log on standard error; `--json` gives one document.
   The limits are those of a restart (`--compile-timeout`, `--max-compile-memory-mb`).
-- B14. Exit status 0: none failed; 1: one failed; 2: no such folder, or a wrong command line.
+- B14. Exit status 0: none failed; 1: one failed, because it does not compile or by B17; 2: no such folder, or a wrong command line.
   A folder with no deployment is `0 deployments` and 0, also one deployment's own folder, named by mistake.
 - B15. The store is the same afterwards, byte for byte.
 - B16. A stored file with an `IMPORT` below a heading still starts, but would be refused if deployed again: `ok`, and the line says so.
 - B17. `ok` should mean that what worked still works.
-  Ours means only that a restart would take it (#1633), and a restart
-  - takes a file that reads a name which is gone: after `base fee` was renamed in an imported file, `fee` was `ok`, and after the restart each call was an error (422);
-  - leaves out a function that the new program refuses, and serves the rest: `two`, with two functions, was `ok`, `1 function`, and the other was then 404; neither the line nor `--json` says that one is missing;
-  - does not try the instances: with `deliver` renamed, `sale` was `ok`, and its instance answered only 503.
+  A restart takes more than that (#1633), so the check looks further.
+  - A restart leaves out a function that the new program refuses, and serves the rest.
+    `failed`, by name and with the reasons, if the metadata cache lists the function as served; also if it is neither served nor refused now, or if a function of the same name in another file would answer.
+    With no cache, a refused function is `failed`, and the line says that it is not recorded whether it was served before.
+  - A restart takes a file that reads a name which nothing declares, and a call that needs the name is an error (422).
+    `failed`, with the name, the file and the functions that may fail for it: in the same file, those with a call that reads the name; in a file that imports it, those that read anything it defines or have an input whose type has a part from it, because such a file is not evaluated there.
+    Whether a function looks at the input is not worked out: a version that tried missed two cases, and called them `ok`.
+    The ledger refuses a contract file with such a name whole, and with an imported one stops only at the name, so the contracts are named by that.
+  - If the cache shows that the name was not declared before either, that is a note, and `ok`.
+    It shows that only where the compile publishes the name as an extra input of the functions of its file; where it cannot tell, `failed`, and the line says so.
+    A name that no published function and no contract needs is a note, and `ok`.
+  - A restart does not try the instances, and neither does the check yet: with `deliver` renamed, `sale` was `ok`, and its instance answered only 503.
 
-The record names nobody who ruled this.
+What fails and what is a note was decided by Claude 2027-01-02, pending Meng's review.
+The record names nobody who ruled the rest.
 It needs nothing that `main` lacks; `main` too takes a file with an unknown name.
-Tests: `jl4-service/test/CheckStoreSpec.hs`, which writes its own stores.
+Tests: `jl4-service/test/CheckStoreSpec.hs`, which writes its own stores, and calls the functions after a restart to see that every one that fails is named.
 
 ## The design record
 

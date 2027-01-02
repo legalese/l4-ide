@@ -1,6 +1,7 @@
 module Compiler (
   compileBundle,
   compileStoredBundle,
+  checkStoredBundle,
   computeVersion,
   toDecl,
 ) where
@@ -26,6 +27,7 @@ import Data.Foldable (toList)
 import Data.List (sortBy)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Data.Maybe (listToMaybe)
 import Data.Ord (comparing)
 import qualified Data.Set as Set
 import Data.Text (Text)
@@ -35,6 +37,7 @@ import Data.Time (getCurrentTime)
 import L4.Export (ExportedFunction (..), ExportedParam (..), expandRequired, getExportedFunctions, enrichReturnTypes, extractImplicitAssumeParams, honouredDefault, isRequiredInput)
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
+import L4.Ledger.Replay (Deployment (..))
 import L4.Print (prettyTypeForDisplay)
 import L4.Refusal (planDecline)
 import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), Name, LifecyclePoint, getActual, lifecyclePointNoun, lifecyclePointWords, rawName, rawNameToText)
@@ -42,6 +45,7 @@ import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import Logging (Logger, logInfo, logWarn)
 import Ledger (ledgerDeployment)
 import qualified LSP.L4.Rules as Rules
+import UndeclaredReach (CheckedFile (..), UndeclaredName, undeclaredNamesReached)
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 import System.FilePath (normalise, takeBaseName, takeDirectory, takeExtension, takeFileName)
 import Control.Applicative ((<|>))
@@ -146,7 +150,8 @@ compileBundle
   -> Text  -- ^ deployment ID for logging
   -> Map FilePath Text
   -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
-compileBundle = compileBundleWith False
+compileBundle logger deployId sources =
+  withoutUndeclared <$> compileBundleWith False logger deployId sources
 
 -- | 'compileBundle' for a deployment that the service restores from its store,
 -- at start-up or on first use. A deployment stored by an earlier build may
@@ -160,14 +165,32 @@ compileStoredBundle
   -> Text  -- ^ deployment ID for logging
   -> Map FilePath Text
   -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
-compileStoredBundle = compileBundleWith True
+compileStoredBundle logger deployId sources =
+  withoutUndeclared <$> checkStoredBundle logger deployId sources
+
+-- | What is kept of a compile: everything but the list that 'checkStoredBundle'
+-- gives.
+withoutUndeclared :: Either Text (a, b, c) -> Either Text (a, b)
+withoutUndeclared = fmap \ (fns, meta, _) -> (fns, meta)
+
+-- | 'compileStoredBundle', and beside it every name that a file of the
+-- deployment reads and never declares, with the functions and the contracts that
+-- need it ('undeclaredNamesReached'), for @--check-store@. The list is not worked
+-- out until it is read, and holds every checked module until then, so nothing
+-- that keeps a deployment may keep it.
+checkStoredBundle
+  :: Logger
+  -> Text
+  -> Map FilePath Text
+  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata, [UndeclaredName]))
+checkStoredBundle = compileBundleWith True
 
 compileBundleWith
   :: Bool  -- ^ let an IMPORT below a § heading through ('compileStoredBundle')
   -> Logger
   -> Text
   -> Map FilePath Text
-  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
+  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata, [UndeclaredName]))
 compileBundleWith allowUnderHeadings logger deployId sources = do
   let l4Files = Map.toList $ Map.filterWithKey (\k _ -> takeExtension k == ".l4") sources
   if null l4Files
@@ -222,7 +245,7 @@ compileBundleWith allowUnderHeadings logger deployId sources = do
             | (path, a) <- ignored
             ]
 
-      let allFunctionsWithFile = [ (fp, fn) | (fp, Right (fns, _, _)) <- results, fn <- fns ]
+      let allFunctionsWithFile = [ (fp, fn) | (fp, Right (fns, _, _, _)) <- results, fn <- fns ]
           allFunctions = map snd allFunctionsWithFile
           errors = [err | (_, Left err) <- results] <> ignoredErrors
           -- A refused export whose name a served export also answers to (in
@@ -233,18 +256,35 @@ compileBundleWith allowUnderHeadings logger deployId sources = do
           servedNames = Set.fromList [sanitizeFunctionName fn.fnImpl.name | fn <- allFunctions]
           refused =
             [ r { reNameServed = sanitizeFunctionName r.reName `Set.member` servedNames }
-            | (_, Right (_, rs, _)) <- results
+            | (_, Right (_, rs, _, _)) <- results
             , r <- rs
             ]
           -- Whether every refusal in the deployment is of a contract rule's
           -- result, a DEONTIC itself ('processTypecheckedFile').
-          onlyContracts = and [c | (_, Right (_, _, c)) <- results]
+          onlyContracts = and [c | (_, Right (_, _, c, _)) <- results]
           -- Whether the instance ledger would run the bundle as it stands,
           -- which removing an @export does not change: it runs the one .l4
           -- file that no other imports, and refuses a bundle with two such
           -- files, two that share an import name, or none
           -- ('ledgerDeployment', asked here and not copied).
-          ledgerRuns = isRight (ledgerDeployment deployId "" sources)
+          ledgerProgram = ledgerDeployment deployId "" sources
+          ledgerRuns = isRight ledgerProgram
+          -- The file whose contracts it runs: the one that is no import of the
+          -- program it runs.
+          contractFile = case ledgerProgram of
+            Right program -> listToMaybe
+              [path | path <- allPaths, Text.pack (takeBaseName path) `notElem` map fst program.deploymentImports]
+            Left _ -> Nothing
+          undeclared = undeclaredNamesReached contractFile
+            [ CheckedFile
+                { cfPath = path
+                , cfCheck = tcResult
+                , cfUndeclared = Jl4.undeclaredNamesOf moduleContext unresolved tcResult
+                , cfExports = exports
+                }
+            | (path, Right (_, _, _, exports)) <- results
+            , Just (Just tcResult) <- [Map.lookup path tcMap]
+            ]
 
       -- Any file that failed to compile (a parse or type error) fails the
       -- whole deploy. Previously this only rejected when NO file produced
@@ -276,7 +316,7 @@ compileBundleWith allowUnderHeadings logger deployId sources = do
             ]
           pure $ Left $ Text.intercalate "\n" $
             [ Text.intercalate "; " (concatMap (.reReasons) rs)
-            | (_, Right (_, rs@(_ : _), _)) <- results
+            | (_, Right (_, rs@(_ : _), _, _)) <- results
             ]
             <> [ledgerHint | onlyContracts, ledgerRuns]
         else do
@@ -307,7 +347,7 @@ compileBundleWith allowUnderHeadings logger deployId sources = do
               , ("functionCount", toJSON (length allFunctions))
               ]
 
-          pure $ Right (fnMap, meta)
+          pure $ Right (fnMap, meta, undeclared)
 
 -- | The sentence a deployment whose every @export is refused, each as a
 -- contract rule's result, is rejected with besides the reasons, when the
@@ -328,7 +368,7 @@ processTypecheckedFile
   -> [(FilePath, Text)]  -- ^ The bundle's IMPORTs that resolve to nothing: (importing file, module)
   -> Rules.TypeCheckResult
   -> Map FilePath EvalEnv.Environment  -- ^ Import environments from shared session
-  -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport], Bool))
+  -> IO (FilePath, Either Text ([ValidatedFunction], [RefusedExport], Bool, [ExportedFunction]))
 processTypecheckedFile logger deployId filepath content moduleContext unresolved
   tcResult@Rules.TypeCheckResult{module' = resolvedModule, environment = env, entityInfo = ei, errors = tcErrors, infos = tcInfos}
   evalMap = do
@@ -459,7 +499,7 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
       else if null exports
       then do
         logRefused
-        pure (filepath, Right ([], refusedExports, onlyContracts))
+        pure (filepath, Right ([], refusedExports, onlyContracts, []))
       else do
         logRefused
         let implicitParams = extractImplicitAssumeParams tcErrors
@@ -536,7 +576,7 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
           , ("file", toJSON filepath)
           , ("exportCount", toJSON (length fns))
           ]
-        pure (filepath, Right (fns, refusedExports, onlyContracts))
+        pure (filepath, Right (fns, refusedExports, onlyContracts, exports))
 
 -- | Convert an ExportedFunction to our Function type.
 -- | What a deployment publishes for an @export: the schema of each input and

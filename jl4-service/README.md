@@ -1050,6 +1050,7 @@ What is still outside the limits:
 ## Checking a store before a rollout
 
 A restart compiles every stored deployment with the binary that is starting (see [Persistence](#persistence)). A new binary can therefore refuse a deployment that the old one served: its sources type-check differently under the new compiler, a library it imports has changed, or it no longer fits the compile limits. That is found only once the new binary is serving, as a deployment that is `failed`.
+A restart can also take a deployment and lose part of it: it leaves out a function that the new binary refuses, and it serves a function that reads a name the new binary's library no longer has, although each call that needs the name is an error.
 
 `jl4-service --check-store DIR` runs that compile first, with the new binary and the store it is about to serve.
 It compiles every deployment in `DIR` the way a restart does, under the same `--compile-timeout` and `--max-compile-memory-mb`, and no more at once than a restart compiles (one per capability).
@@ -1065,7 +1066,31 @@ travel-policy	failed	I found a problem while checking the definition of `is big`
 3 deployments: 1 ok, 2 failed
 ```
 
-Each line is the deployment's id, `ok` or `failed`, and then the number of functions it publishes or the error, separated by tabs. An error that spans lines is joined onto one. A deployment is `failed` for the reasons a restart would register it as failed: its sources do not parse or type-check, the compiler raises an error (inputs whose names collide once sanitised), its `metadata.json` does not decode, or it does not compile within the limits.
+Each line is the deployment's id, `ok` or `failed`, and then the number of functions it publishes or the error, separated by tabs. An error that spans lines is joined onto one. A deployment is `failed` when a restart would register it as failed: its sources do not parse or type-check, the compiler raises an error (inputs whose names collide once sanitised), its `metadata.json` does not decode, or it does not compile within the limits.
+It is `failed` too when it compiles and one of two things in it that worked before may stop working.
+
+**A function that was served before is not served now**, because the new binary refuses it, because the files no longer publish it, or because a function of the same name in another file would answer instead.
+What was served before is what `metadata-cache.json` lists (see [Persistence](#persistence)), so it is what the binary that compiled the store last served.
+Without a cache that can be read, a function that is refused now is a failure, and the line says that it is not recorded whether it was served before.
+
+**A name is read and never declared**, and a function or a contract needs it.
+A function that the report names may fail: some of its calls do, or all, or, with an imported file, perhaps none.
+In the file of the function, it is one with a call that reads the name.
+In a file that it imports, it is one that reads any name of that file, or that has an input whose type has a part from that file, because a file that reads such a name is not evaluated for the files that import it.
+Whether the function looks at such an input is not worked out: a guess that missed one would call a deployment `ok` that is not.
+The instance ledger is stricter in one case and less strict in the other: it runs no contract of a file that reads such a name, and with an imported file it stops only where a contract needs the name itself.
+The cache can show that the name was not declared before either, and then nothing is lost, and it does not fail the check.
+It can show that only for a name in a file with a published function, and only if the name stands for a value and not for a function; otherwise the deployment is `failed`, and the line says that it is not recorded.
+
+```
+two	failed	1 function. `second` was served before and is refused now: ...
+fees	failed	2 functions. `base fee` is read in fees.l4 and never declared, so it has no value, even when the call gives it one. Declare it in fees.l4 and deploy again. A call of `fee` may fail, because it can need the name. That was not so before.
+```
+
+What was broken before, and a name that nothing needs, is a note at the end of the line, and the deployment is `ok`.
+Which functions need a name is read from the text of the rules, so a function is named even if only some of its calls need the name.
+What fails a check, and what is only a note, was decided by Claude 2027-01-02, pending Meng's review.
+
 With `--json` the report is one JSON document instead, with each error as it is:
 
 ```json
@@ -1078,14 +1103,24 @@ With `--json` the report is one JSON document instead, with each error as it is:
       "functions": 3,
       "error": null,
       "importsBelowHeading": [],
-      "bundleCbor": { "present": false, "writtenBy": null }
+      "bundleCbor": { "present": false, "writtenBy": null },
+      "functionsNotServed": [],
+      "undeclaredNames": []
     }
   ],
   "summary": { "total": 1, "ok": 1, "failed": 0 }
 }
 ```
 
-The exit status is `0` when every deployment compiles (a store with none is `0 deployments`), `1` when any does not, and `2` when the check could not be made: the directory is not there or cannot be read, or the command line is wrong. A script can therefore stop a rollout on anything but `0`, and tell a failed deployment from a failed check.
+`status` is the verdict.
+A deployment that compiles and is `failed` has its number of `functions` and an `error` that says what would stop working.
+`functionsNotServed` is an array of `{ "name", "file", "reasons", "servedBefore", "answeredBy" }`.
+`reasons` is empty for a function that is not refused, `servedBefore` is `null` when there is no cache, and `answeredBy` is the `{ "name", "file" }` of another function that a call by that name would now get, or `null`.
+An entry fails the check unless its `servedBefore` is `false`.
+`undeclaredNames` is an array of `{ "name", "file", "reason", "functions", "contracts", "undeclaredBefore", "failsCheck" }`: the functions and the contracts are those that need the name, and `undeclaredBefore` is `null` when the cache cannot tell.
+Both arrays are empty for a deployment that does not compile.
+
+The exit status is `0` when no deployment is `failed` (a store with none is `0 deployments`), `1` when any is, and `2` when the check could not be made: the directory is not there or cannot be read, or the command line is wrong. A script can therefore stop a rollout on anything but `0`, and tell a failed deployment from a failed check.
 
 An `IMPORT` below a `§` heading is not read, and a new deploy of a bundle that holds one is refused (`import/under-heading`).
 A restart compiles a stored deployment that holds one as it is, with a warning in the log, and the check does the same, so such a deployment is `ok`.
@@ -1096,7 +1131,9 @@ The list is made for a deployment that fails for another reason too, except that
 
 A `bundle.cbor` that an older build left beside a deployment's sources is not read, and the check does not touch it. The report says `bundle.cbor present, written by an unknown build` for such a deployment, because nothing in the file says which build wrote it.
 
-The check compiles; it does not evaluate. A deployment that compiles can still answer a call differently under a new binary.
+The check compiles; it does not evaluate. A deployment that is `ok` can still answer a call differently under a new binary.
+Three things that can be lost are not found ([legalese/l4-ide#1774](https://github.com/legalese/l4-ide/issues/1774)): a contract that the new binary's ledger no longer starts, for a reason other than such a name; a contract that is no rule by itself, such as a field of a record or one written out in the request; and an input whose type has changed, so that a request which was right before is refused.
+It does not try the instances that the ledger keeps either: one whose contract still compiles can stand differently under a new binary, or have no position any more ([legalese/l4-ide#1633](https://github.com/legalese/l4-ide/issues/1633)).
 
 ## Persistence
 

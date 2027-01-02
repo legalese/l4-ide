@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, missingCasesOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, missingCasesOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer, undeclaredNameReason) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -1768,30 +1768,62 @@ notInScopeAnswer :: UndeclaredNames -> Resolved -> Maybe Text
 notInScopeAnswer undeclared r = case r of
   OutOfScope u _ ->
     let d = Map.findWithDefault (Undeclared (lastSegment u.moduleUri) [] []) u.moduleUri undeclared
-    in Just $ backquoted r <> " is read in " <> d.undeclaredFile <> " and never declared, so it has no value, even when the call gives it one. "
-         <> advice d "it" ", as a GIVEN or an ASSUME"
+    in Just $ backquoted r <> " is read in " <> d.undeclaredFile <> " and never declared, so " <> noValue
+         <> declareAdvice d "it" asInput
   _ -> do
     d <- Map.lookup (getUnique r).moduleUri undeclared
     let them = case d.undeclaredNames of
           [_] -> "it"
           _ -> "them"
     Just $ backquoted r <> " is defined in " <> d.undeclaredFile <> ", which is not evaluated, because it reads "
-      <> listed d.undeclaredNames <> " and never declares " <> them <> ". "
-      <> advice d them ""
-  where
-    advice d them how = case d.undeclaredMissing of
-      [] -> "Declare " <> them <> " in " <> d.undeclaredFile <> how <> (if Text.null how then "" else ",") <> " and deploy again."
-      missing ->
-        let (which, that) = case missing of
-              [_] -> ("which is", "that module")
-              _ -> ("which are", "those modules")
-        in d.undeclaredFile <> " imports " <> listed missing <> ", " <> which
-             <> " neither a file of the deployment nor a module of the standard library. "
-             <> "Add " <> that <> " to the deployment, or declare " <> them <> " in " <> d.undeclaredFile <> how <> ", and deploy again."
-    listed = \case
-      [] -> ""
-      [n] -> n
-      ns -> Text.intercalate ", " (init ns) <> " and " <> last ns
+      <> listedNames d.undeclaredNames <> " and never declares " <> them <> ". "
+      <> declareAdvice d them ""
+
+-- | What to do about names that a file reads and never declares: @them@ is "it"
+-- or "them", and @how@ says what to declare them as, or is empty.
+declareAdvice :: Undeclared -> Text -> Text -> Text
+declareAdvice d them how = case d.undeclaredMissing of
+  [] -> "Declare " <> them <> " in " <> d.undeclaredFile <> how <> (if Text.null how then "" else ",") <> " and deploy again."
+  missing ->
+    let (which, that) = case missing of
+          [_] -> ("which is", "that module")
+          _ -> ("which are", "those modules")
+    in d.undeclaredFile <> " imports " <> listedNames missing <> ", " <> which
+         <> " neither a file of the deployment nor a module of the standard library. "
+         <> "Add " <> that <> " to the deployment, or declare " <> them <> " in " <> d.undeclaredFile <> how <> ", and deploy again."
+
+listedNames :: [Text] -> Text
+listedNames = \case
+  [] -> ""
+  [n] -> n
+  ns -> Text.intercalate ", " (init ns) <> " and " <> last ns
+
+-- | The file that reads a name and never declares it, and why that matters, for
+-- a report that is made before any call ('UndeclaredReach'). The words are those
+-- of 'notInScopeAnswer', so that the report and the call's own answer can be
+-- matched. The last argument says whether a function of a file that imports that
+-- file needs something it defines: then the whole file is missing there, and
+-- declaring the name as an ASSUME would not help. 'Nothing' for a file that
+-- declares all it reads.
+undeclaredNameReason :: UndeclaredNames -> NormalizedUri -> Text -> Bool -> Maybe (Text, Text)
+undeclaredNameReason undeclared uri name imported = do
+  d <- Map.lookup uri undeclared
+  let file = d.undeclaredFile
+      readIn = backquoted (MkName emptyAnno (NormalName name)) <> " is read in " <> file <> " and never declared, so "
+  Just
+    ( file
+    , if imported
+        then readIn <> file <> " is not evaluated for a file that imports it, and nothing it defines has a value there. "
+          <> declareAdvice d "it" ""
+        -- not "as a GIVEN or an ASSUME", which helps a function and no contract
+        else readIn <> noValue <> declareAdvice d "it" ""
+    )
+
+-- | The two halves of a sentence that 'notInScopeAnswer' and
+-- 'undeclaredNameReason' share.
+noValue, asInput :: Text
+noValue = "it has no value, even when the call gives it one. "
+asInput = ", as a GIVEN or an ASSUME"
 
 -- | The words for an evaluation that stopped with an exception: the evaluator's
 -- own, except for a name that has no value because of a name a file reads and
